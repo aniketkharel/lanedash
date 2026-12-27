@@ -1,0 +1,223 @@
+import { loadTouchSensitivity, saveTouchSensitivity } from '../core/storage.js';
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+export function bindActionButton(element, action, immediateTouch = false) {
+  if (!element) return;
+  let touchAt = -Infinity;
+  const isTouch = (event) => event.pointerType === 'touch' || event.pointerType === 'pen';
+  if (immediateTouch) {
+    element.addEventListener('pointerdown', (event) => {
+      if (!isTouch(event) || event.button > 0) return;
+      event.preventDefault();
+      touchAt = performance.now();
+      action();
+    });
+    element.addEventListener('pointerup', (event) => {
+      if (isTouch(event)) touchAt = performance.now();
+    });
+  }
+  element.addEventListener('click', (event) => {
+    event.currentTarget.blur();
+    const syntheticTouch = isTouch(event) || event.sourceCapabilities?.firesTouchEvents || (!event.pointerType && performance.now() - touchAt < 800);
+    if (immediateTouch && event.detail !== 0 && syntheticTouch) return;
+    action();
+  });
+}
+
+export class Input {
+  constructor(stage, handlers) {
+    this.stage = stage;
+    this.handlers = handlers;
+    this.pointer = null;
+    this.heldLeft = false;
+    this.heldRight = false;
+    this.lastSteer = 0;
+    this.sensitivity = loadTouchSensitivity();
+
+    this.onKeyDown = this.onKeyDown.bind(this);
+    this.onKeyUp = this.onKeyUp.bind(this);
+    this.onBlur = this.onBlur.bind(this);
+    this.onPointerDown = this.onPointerDown.bind(this);
+    this.onPointerMove = this.onPointerMove.bind(this);
+    this.onPointerUp = this.onPointerUp.bind(this);
+    this.onPointerCancel = this.onPointerCancel.bind(this);
+
+    window.addEventListener('keydown', this.onKeyDown, { passive: false });
+    window.addEventListener('keyup', this.onKeyUp, { passive: false });
+    window.addEventListener('blur', this.onBlur);
+    stage.addEventListener('pointerdown', this.onPointerDown);
+    stage.addEventListener('pointermove', this.onPointerMove);
+    stage.addEventListener('pointerup', this.onPointerUp);
+    stage.addEventListener('pointercancel', this.onPointerCancel);
+    stage.addEventListener('lostpointercapture', this.onPointerCancel);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.onBlur(); });
+    if (typeof MutationObserver !== 'undefined') new MutationObserver(() => {
+      if (this.handlers.canPlay && !this.handlers.canPlay()) this.onBlur();
+    }).observe(stage, { attributes: true, attributeFilter: ['data-state', 'data-overlay'] });
+  }
+
+  setSensitivity(value) {
+    this.sensitivity = clamp(value, 0.5, 1.5);
+    saveTouchSensitivity(this.sensitivity);
+  }
+
+  static isInteractive(target) {
+    return target instanceof Element && Boolean(target.closest('button, a, input, select, textarea'));
+  }
+
+  static isSteerCode(code) {
+    return code === 'ArrowLeft' || code === 'KeyA' || code === 'ArrowRight' || code === 'KeyD';
+  }
+
+  updateSteer() {
+    const keyboard = (this.heldRight ? 1 : 0) - (this.heldLeft ? 1 : 0);
+    const analog = this.pointer ? this.pointer.steer : 0;
+    const value = clamp(keyboard + analog, -1, 1);
+    if (value !== this.lastSteer) {
+      this.lastSteer = value;
+      this.handlers.steer?.(value);
+    }
+  }
+
+  onKeyDown(event) {
+    if (event.defaultPrevented) return;
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (this.handlers.menuKey?.(event)) return;
+
+    const { code } = event;
+    if (Input.isInteractive(event.target) && (code === 'Space' || code === 'Enter')) return;
+
+    if (Input.isSteerCode(code)) {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (code === 'ArrowLeft' || code === 'KeyA') this.heldLeft = true;
+      else this.heldRight = true;
+      this.updateSteer();
+      return;
+    }
+
+    if (event.repeat) return;
+
+    let handled = true;
+    switch (code) {
+      case 'ArrowUp':
+      case 'KeyW':
+      case 'Space':
+      case 'ShiftLeft':
+      case 'ShiftRight':
+        this.handlers.boost?.();
+        break;
+      case 'KeyF':
+        this.handlers.fire?.();
+        break;
+      case 'Enter':
+        this.handlers.enter?.();
+        break;
+      case 'KeyR':
+        this.handlers.restart?.();
+        break;
+      case 'KeyP':
+      case 'Escape':
+        this.handlers.pause?.();
+        break;
+      case 'KeyM':
+        this.handlers.mute?.();
+        break;
+      default:
+        handled = false;
+    }
+    if (handled) event.preventDefault();
+  }
+
+  onKeyUp(event) {
+    const { code } = event;
+    if (!Input.isSteerCode(code)) return;
+    if (!this.handlers.canPlay || this.handlers.canPlay()) event.preventDefault();
+    if (code === 'ArrowLeft' || code === 'KeyA') this.heldLeft = false;
+    else this.heldRight = false;
+    this.updateSteer();
+  }
+
+  onBlur() {
+    const id = this.pointer?.id;
+    this.heldLeft = false;
+    this.heldRight = false;
+    this.pointer = null;
+    if (id !== undefined && this.stage.hasPointerCapture?.(id)) this.stage.releasePointerCapture(id);
+    this.updateSteer();
+  }
+
+  onPointerDown(event) {
+    if (this.handlers.canPlay && !this.handlers.canPlay()) return;
+    if (event.pointerType === 'mouse' && event.button !== 0) return;
+    if (Input.isInteractive(event.target) || this.pointer) return;
+    this.pointer = {
+      id: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      startTime: performance.now(),
+      steer: 0,
+      swipedUp: false,
+      maxDist: 0,
+    };
+    try {
+      this.stage.setPointerCapture(event.pointerId);
+    } catch {
+      this.pointer = null;
+    }
+  }
+
+  onPointerMove(event) {
+    if (this.handlers.canPlay && !this.handlers.canPlay()) return;
+    const pointer = this.pointer;
+    if (!pointer || pointer.id !== event.pointerId) return;
+
+    const dx = event.clientX - pointer.x;
+    const dy = event.clientY - pointer.y;
+    const absX = Math.abs(dx);
+    const absY = Math.abs(dy);
+    pointer.maxDist = Math.max(pointer.maxDist, Math.hypot(dx, dy));
+
+    const width = this.stage.clientWidth;
+    const deadzone = Math.max(8, width * 0.018);
+    const range = deadzone + Math.max(24, width * 0.085) / this.sensitivity;
+
+    let steer = 0;
+    if (absX > deadzone && absX > absY * 0.75) {
+      steer = Math.sign(dx) * clamp((absX - deadzone) / (range - deadzone), 0, 1);
+    }
+    if (steer !== pointer.steer) {
+      pointer.steer = steer;
+      this.updateSteer();
+    }
+
+    const boostThreshold = Math.max(26, width * 0.055);
+    if (!pointer.swipedUp && dy < -boostThreshold && absY > absX * 1.4) {
+      pointer.swipedUp = true;
+      pointer.steer = 0;
+      this.updateSteer();
+      this.handlers.boost?.();
+    }
+  }
+
+  onPointerUp(event) {
+    const pointer = this.pointer;
+    if (!pointer || pointer.id !== event.pointerId) return;
+    this.pointer = null;
+    try {
+      this.stage.releasePointerCapture(event.pointerId);
+    } catch {
+      this.pointer = null;
+    }
+    this.updateSteer();
+    if (!pointer.swipedUp && pointer.maxDist < 14 && performance.now() - pointer.startTime < 450) {
+      this.handlers.tap?.();
+    }
+  }
+
+  onPointerCancel(event) {
+    if (!this.pointer || this.pointer.id !== event.pointerId) return;
+    this.pointer = null;
+    this.updateSteer();
+  }
+}

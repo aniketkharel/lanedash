@@ -1,0 +1,9 @@
+﻿.git
+.editorconfig
+.gitattributes
+.gitignore
+README.md
+.vercel/
+supabase/
+.env
+.env.*

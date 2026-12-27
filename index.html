@@ -1,0 +1,1199 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <meta name="theme-color" content="#05060d" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="./assets/icons/app-192.png" />
+    <meta
+      name="description"
+      content="Lane Dash, a lightweight 2.5D arcade lane dodger game built with Three.js."
+    />
+    <title>Lane Dash</title>
+    <link
+      rel="icon"
+      type="image/png"
+      sizes="128x128"
+      href="./assets/icons/favicon.png"
+    />
+    <link rel="stylesheet" href="./styles/base.css" />
+    <link rel="stylesheet" href="./styles/hud.css" />
+    <link rel="stylesheet" href="./styles/screens.css" />
+    <link rel="stylesheet" href="./styles/menus.css" />
+    <link rel="stylesheet" href="./styles/rivals.css" />
+    <link rel="stylesheet" href="./styles/online.css" />
+    <link rel="stylesheet" href="./styles/animations.css" />
+    <link rel="stylesheet" href="./styles/responsive.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "./vendor/three/three.module.min.js"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main class="page">
+      <section
+        id="stage"
+        class="stage"
+        data-state="title"
+        data-overlay="title"
+        data-mode="endless"
+        data-cycle="night"
+        aria-label="Lane Dash game"
+      >
+        <canvas id="sky" class="layer layer-sky" aria-hidden="true"></canvas>
+        <canvas id="game" class="layer layer-game" aria-hidden="true"></canvas>
+
+        <div class="fx fx-edge" id="edgeFx" aria-hidden="true"></div>
+        <div class="fx fx-boost" aria-hidden="true"></div>
+        <div class="fx fx-hit" aria-hidden="true"></div>
+        <div class="fx fx-vignette" aria-hidden="true"></div>
+        <div class="fx fx-scan" aria-hidden="true"></div>
+
+        <header class="hud" id="hud">
+          <div class="hud-top">
+            <div class="mult" id="multBox">
+              <span class="mult-value" id="mult">x1</span>
+              <span class="mult-bar" aria-hidden="true"
+                ><i id="multBar"></i
+              ></span>
+              <span class="streak-row" id="streakRow" hidden>
+                <span class="streak-chip" id="streakChip" hidden
+                  >STREAK <b id="streakCount">0</b></span
+                >
+                <span class="shield-chip" id="shieldChip" hidden>SHIELD</span>
+              </span>
+              <span
+                class="style-chip"
+                id="styleChip"
+                data-rank="C"
+                role="img"
+                aria-label="Style rank C"
+              >
+                <span class="style-letter" id="styleRank">C</span>
+                <span class="style-info"
+                  ><span class="style-label">STYLE</span
+                  ><span class="style-bar" aria-hidden="true"
+                    ><i id="styleBar"></i></span
+                ></span>
+              </span>
+            </div>
+            <div class="score-wrap">
+              <span class="score-label">SCORE</span>
+              <span class="score" id="score">0</span>
+              <span class="best-delta" id="bestDelta" hidden></span>
+              <span class="contract-tag" id="contractTag" hidden></span>
+              <div class="perk-track" id="perkTrack" hidden>
+                <div class="perk-caption">
+                  <span id="perkNextName"></span>
+                  <span id="perkNextDistance"></span>
+                </div>
+                <div
+                  class="perk-line"
+                  id="perkProgress"
+                  role="progressbar"
+                  aria-label="Run perk progress"
+                  aria-valuemin="0"
+                  aria-valuemax="100"
+                  aria-valuenow="0"
+                >
+                  <i class="perk-fill" id="perkFill"></i>
+                  <span class="perk-nodes" aria-hidden="true"
+                    ><i></i><i></i><i></i><i></i><i></i><i></i
+                  ></span>
+                </div>
+              </div>
+            </div>
+            <div aria-hidden="true"></div>
+          </div>
+
+          <div class="race-pack" id="racePack" hidden aria-hidden="true">
+            <strong class="race-pack-rank" id="racePackRank">1</strong>
+            <span class="race-pack-rail">
+              <i></i><i></i><i></i><i></i><i></i><i></i>
+            </span>
+          </div>
+
+          <div class="race-warnings" id="raceWarnings" aria-hidden="true">
+            <span class="race-lane-warning"><b>[!]</b></span>
+            <span class="race-lane-warning"><b>[!]</b></span>
+            <span class="race-lane-warning"><b>[!]</b></span>
+          </div>
+
+          <div class="race-hud-top">
+            <div class="race-position-wrap">
+              <span class="race-label">POSITION</span>
+              <strong id="racePosition" class="race-position">1/4</strong>
+              <div
+                class="race-health"
+                id="raceHealth"
+                role="img"
+                aria-label="5 of 5 health"
+              >
+                <i></i><i></i><i></i><i></i><i></i>
+              </div>
+            </div>
+            <div class="race-progress">
+              <span class="race-label">DISTANCE</span>
+              <strong id="raceDistance">0 / 2000 m</strong>
+              <span class="race-progress-bar" aria-hidden="true"
+                ><i id="raceProgressBar"></i
+              ></span>
+              <div class="race-target" id="raceTarget" hidden>
+                <span id="raceTargetName"></span>
+                <span
+                  class="race-health target-health"
+                  id="raceTargetHealth"
+                  role="img"
+                  aria-label="Target health"
+                  ><i></i><i></i><i></i><i></i><i></i
+                ></span>
+              </div>
+              <span class="race-draft" id="raceDraft" hidden>SLIPSTREAM</span>
+              <span class="race-duel" id="raceDuel" hidden></span>
+              <div class="race-timer-row" id="raceTimerRow" hidden>
+                <strong class="race-clock" id="raceClock">1:00</strong>
+                <span class="race-score" id="raceScore">0 PTS</span>
+              </div>
+              <div class="race-momentum" id="raceMomentum" hidden>
+                <span class="race-momentum-label" id="raceMomentumLabel"
+                  >MOMENTUM</span
+                >
+                <span class="race-momentum-track" aria-hidden="true">
+                  <i id="raceMomentumFill"></i>
+                  <b id="raceMomentumRef"></b>
+                </span>
+              </div>
+              <span class="race-spectator" id="raceSpectator" hidden></span>
+            </div>
+            <div aria-hidden="true"></div>
+          </div>
+
+          <div class="hud-bottom">
+            <button
+              type="button"
+              class="boost-btn"
+              id="boostBtn"
+              aria-label="Activate nitro boost"
+              title="Boost (Space)"
+            >
+              <span class="nitro-charges" id="boostIcons" aria-hidden="true">
+                <img class="nitro-slot" src="./assets/icons/nitro.svg" alt="" />
+                <img class="nitro-slot" src="./assets/icons/nitro.svg" alt="" />
+                <img class="nitro-slot" src="./assets/icons/nitro.svg" alt="" />
+              </span>
+              <span class="boost-hint">
+                <span class="desktop-only">SPACE</span>
+                <span class="touch-only">TAP</span>
+              </span>
+              <span class="boost-state" id="boostState"></span>
+            </button>
+
+            <button
+              type="button"
+              class="fire-btn"
+              id="fireBtn"
+              aria-label="Fire round, empty magazine"
+              title="Fire (F)"
+            >
+              <img class="fire-icon" src="./assets/icons/ammo.svg" alt="" />
+              <span class="fire-count"
+                ><b id="ammoCount">0</b><small>/ 6</small></span
+              >
+              <kbd class="desktop-only">F</kbd>
+            </button>
+
+            <div class="speed-chip" role="img" aria-label="Speed">
+              <img src="./assets/icons/speed.svg" alt="" />
+              <span class="speed-readout"
+                ><b id="speedValue">0</b><small>KM/H</small></span
+              >
+            </div>
+          </div>
+        </header>
+
+        <div class="corner-actions">
+          <button
+            type="button"
+            class="icon-btn online-forfeit"
+            id="onlineForfeitBtn"
+            hidden
+            aria-label="Leave online match"
+            title="Leave match"
+          >
+            LEAVE
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            id="muteBtn"
+            aria-label="Mute sound"
+            aria-pressed="false"
+            title="Mute (M)"
+          >
+            <svg class="ico ico-sound" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9.5v5h3.6l4.9 3.8V5.7L7.6 9.5H4z" />
+              <path d="M15.8 9.2a4 4 0 0 1 0 5.6" />
+              <path d="M18.3 6.7a7.5 7.5 0 0 1 0 10.6" />
+            </svg>
+            <svg class="ico ico-muted" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 9.5v5h3.6l4.9 3.8V5.7L7.6 9.5H4z" />
+              <path d="M16.2 9.6l4.8 4.8M21 9.6l-4.8 4.8" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            class="icon-btn"
+            id="pauseBtn"
+            aria-label="Pause game"
+            title="Pause (P)"
+          >
+            <svg class="ico ico-pause" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M8.5 6v12M15.5 6v12" />
+            </svg>
+          </button>
+        </div>
+
+        <div
+          id="onlineStatus"
+          class="online-status"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+        <div id="toast" class="toast" role="status" aria-live="polite"></div>
+        <div
+          id="raceCountdown"
+          class="race-countdown"
+          role="status"
+          aria-live="polite"
+          hidden
+        ></div>
+        <div id="burstLayer" class="burst-layer" aria-hidden="true"></div>
+        <div id="scorePops" class="score-pops" aria-hidden="true"></div>
+        <div id="touchCoach" class="touch-coach touch-only" aria-hidden="true">
+          DRAG ← → TO STEER
+        </div>
+
+        <section
+          id="titleScreen"
+          class="overlay overlay-title"
+          data-menu-screen="title"
+          aria-label="Start screen"
+        >
+          <div class="brand">
+            <p class="eyebrow">
+              <span></span>ARCADE HIGHWAY · 2086<span></span>
+            </p>
+            <h1 class="logo" aria-label="Lane Dash">
+              <span class="logo-a">LANE</span><span class="logo-b">DASH</span>
+            </h1>
+            <p class="tagline">
+              Dodge the blocks. Bank the coins. Chase the sun.
+            </p>
+          </div>
+
+          <div class="title-dock">
+            <div class="title-record">
+              <span>BEST RUN</span>
+              <b id="titleBest">0</b>
+              <button
+                type="button"
+                class="menu-text-button"
+                id="installTitle"
+                hidden
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 3v12m-5-5 5 5 5-5M4 17v4h16v-4" />
+                </svg>
+                Install app
+              </button>
+            </div>
+            <p
+              class="menu-status"
+              id="installTitleHelp"
+              role="status"
+              hidden
+            ></p>
+            <button
+              type="button"
+              class="cta menu-primary"
+              id="startBtn"
+              data-initial-focus
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="currentColor" d="M8 4.5v15l12-7.5z" />
+              </svg>
+              <span>PLAY</span>
+              <kbd class="desktop-only">↵</kbd>
+            </button>
+            <div class="menu-grid title-menu-grid">
+              <button
+                type="button"
+                class="menu-button"
+                data-menu-target="daily"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="4" y="5" width="16" height="15" rx="2" />
+                  <path d="M8 3v4m8-4v4M4 10h16m-11 4h2m4 0h2m-8 3h2m4 0h2" />
+                </svg>
+                <span>Daily</span>
+              </button>
+              <button
+                type="button"
+                class="menu-button"
+                data-menu-target="multiplayer"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="9" cy="8" r="3" />
+                  <path
+                    d="M3 20v-3a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v3M16 5.5a3 3 0 0 1 0 6M17 13a5 5 0 0 1 4 5v2"
+                  />
+                </svg>
+                <span>Multiplayer</span>
+              </button>
+              <button
+                type="button"
+                class="menu-button"
+                data-menu-target="settings"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 6h16M4 12h16M4 18h16" />
+                  <circle cx="8" cy="6" r="2" fill="currentColor" />
+                  <circle cx="16" cy="12" r="2" fill="currentColor" />
+                  <circle cx="10" cy="18" r="2" fill="currentColor" />
+                </svg>
+                <span>Settings</span>
+              </button>
+            </div>
+            <div class="title-footer">
+              <p class="menu-hint desktop-only">
+                <kbd>↑</kbd><kbd>↓</kbd> Navigate <kbd>↵</kbd> Select
+              </p>
+              <button
+                type="button"
+                class="contract-button"
+                id="contractBtn"
+                title="Change run contract"
+              >
+                <span>CONTRACT</span><b id="contractName">STANDARD</b
+                ><span class="contract-medal" id="contractMedal" hidden></span>
+              </button>
+              <button
+                type="button"
+                class="menu-text-button"
+                data-menu-target="exit"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M13 5h7v14h-7M3 12h12m-4-4 4 4-4 4" />
+                </svg>
+                Quit
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="multiplayerScreen"
+          class="overlay overlay-menu"
+          data-menu-screen="multiplayer"
+          aria-label="Multiplayer"
+          inert
+        >
+          <div class="menu-shell">
+            <header class="menu-header">
+              <button
+                type="button"
+                class="menu-back"
+                data-menu-back
+                aria-label="Back to main menu"
+              >
+                <span aria-hidden="true">←</span> Back
+              </button>
+              <h2>Multiplayer</h2>
+            </header>
+            <div class="menu-card multiplayer-card">
+              <button
+                type="button"
+                class="menu-choice rivals-choice"
+                data-menu-target="rivals"
+                data-initial-focus
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0" />
+                  <path d="M9 4v5m5-4v5m5-5v5M9 9v5m5-4v5" />
+                </svg>
+                <span
+                  ><strong>Race bots</strong
+                  ><small>Offline combat race</small></span
+                >
+                <span class="choice-arrow" aria-hidden="true">›</span>
+              </button>
+              <button type="button" class="menu-choice" data-menu-target="host">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 8v8M8 12h8" />
+                </svg>
+                <span
+                  ><strong>Host room</strong
+                  ><small>Create a room for friends</small></span
+                >
+                <span class="choice-arrow" aria-hidden="true">›</span>
+              </button>
+              <button type="button" class="menu-choice" data-menu-target="join">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M13 5h7v14h-7M3 12h12m-4-4 4 4-4 4" />
+                </svg>
+                <span
+                  ><strong>Join room</strong
+                  ><small>Enter a friend's room code</small></span
+                >
+                <span class="choice-arrow" aria-hidden="true">›</span>
+              </button>
+              <p class="menu-status">Multiplayer networking coming soon.</p>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="rivalsScreen"
+          class="overlay overlay-menu"
+          data-menu-screen="rivals"
+          aria-label="Rivals race setup"
+          inert
+        >
+          <div class="menu-shell">
+            <header class="menu-header">
+              <button type="button" class="menu-back" data-menu-back>
+                <span aria-hidden="true">←</span> Back
+              </button>
+              <h2>Rivals</h2>
+            </header>
+            <div class="menu-card rivals-setup">
+              <div class="race-rules">
+                <strong id="raceRulesDistance">2 km</strong><span></span
+                ><strong id="raceRulesArmor">5 lives</strong><span></span
+                ><strong>Offline</strong>
+              </div>
+              <p class="race-rules-copy">
+                Finish first or be the last racer standing. Collect ammo and
+                nitro along the track.
+              </p>
+              <p class="rivals-contract-note" id="rivalsContractNote"></p>
+              <div class="setting-row race-format-row">
+                <span class="setting-label">Format</span>
+                <div
+                  class="race-difficulty race-format"
+                  role="group"
+                  aria-label="Race format"
+                >
+                  <button
+                    type="button"
+                    class="menu-button"
+                    data-race-format="gp"
+                    aria-pressed="true"
+                  >
+                    Grand Prix
+                  </button>
+                  <button
+                    type="button"
+                    class="menu-button"
+                    data-race-format="duel"
+                    aria-pressed="false"
+                  >
+                    Duel
+                  </button>
+                  <button
+                    type="button"
+                    class="menu-button"
+                    data-race-format="sprint"
+                    aria-pressed="false"
+                  >
+                    Sprint (60s)
+                  </button>
+                  <button
+                    type="button"
+                    class="menu-button"
+                    data-race-format="knockout"
+                    aria-pressed="false"
+                  >
+                    Knockout
+                  </button>
+                </div>
+              </div>
+              <div class="setting-row volume-row">
+                <div class="setting-label">
+                  <label for="raceBotCount">Opponents</label
+                  ><output id="raceBotCountValue" for="raceBotCount"
+                    >3 bots</output
+                  >
+                </div>
+                <input
+                  class="menu-range"
+                  type="range"
+                  id="raceBotCount"
+                  min="1"
+                  max="5"
+                  step="1"
+                  value="3"
+                  data-initial-focus
+                />
+              </div>
+              <div class="setting-row race-difficulty-row">
+                <span class="setting-label">Difficulty</span>
+                <div
+                  class="race-difficulty"
+                  role="group"
+                  aria-label="Difficulty"
+                >
+                  <button
+                    type="button"
+                    class="menu-button"
+                    data-race-difficulty="easy"
+                    aria-pressed="false"
+                  >
+                    Easy
+                  </button>
+                  <button
+                    type="button"
+                    class="menu-button"
+                    data-race-difficulty="normal"
+                    aria-pressed="true"
+                  >
+                    Normal
+                  </button>
+                  <button
+                    type="button"
+                    class="menu-button"
+                    data-race-difficulty="hard"
+                    aria-pressed="false"
+                  >
+                    Hard
+                  </button>
+                </div>
+              </div>
+              <button type="button" class="cta menu-primary" id="raceStartBtn">
+                Start race
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="hostScreen"
+          class="overlay overlay-menu"
+          data-menu-screen="host"
+          aria-label="Host room"
+          inert
+        >
+          <div class="menu-shell">
+            <header class="menu-header">
+              <button
+                type="button"
+                class="menu-back"
+                data-menu-back
+                data-initial-focus
+              >
+                <span aria-hidden="true">←</span> Back
+              </button>
+              <h2>Host room</h2>
+            </header>
+            <div class="menu-card form-card">
+              <label class="menu-field" for="hostName">Racer name</label>
+              <input
+                class="menu-input"
+                id="hostName"
+                type="text"
+                maxlength="24"
+                placeholder="Your racer name"
+                autocomplete="off"
+              />
+              <button type="button" class="cta menu-primary" id="hostCreateBtn">
+                Create room
+              </button>
+              <p class="menu-status" id="hostStatus">
+                Private 1v1 Duel beta · play one round to win, first to two
+                rounds wins the match.
+              </p>
+              <p class="online-note">
+                Online uses anonymous sign-in and a four-character room code.
+                Keep the host tab foregrounded during the match.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="joinScreen"
+          class="overlay overlay-menu"
+          data-menu-screen="join"
+          aria-label="Join room"
+          inert
+        >
+          <div class="menu-shell">
+            <header class="menu-header">
+              <button
+                type="button"
+                class="menu-back"
+                data-menu-back
+                data-initial-focus
+              >
+                <span aria-hidden="true">←</span> Back
+              </button>
+              <h2>Join room</h2>
+            </header>
+            <div class="menu-card form-card">
+              <label class="menu-field" for="joinName">Racer name</label>
+              <input
+                class="menu-input"
+                id="joinName"
+                type="text"
+                maxlength="24"
+                placeholder="Your racer name"
+                autocomplete="off"
+              />
+              <label class="menu-field" for="roomCode">Room code</label>
+              <input
+                class="menu-input room-code-input"
+                id="roomCode"
+                type="text"
+                maxlength="4"
+                placeholder="4-character code"
+                autocomplete="off"
+                autocapitalize="characters"
+                inputmode="text"
+                spellcheck="false"
+              />
+              <button type="button" class="cta menu-primary" id="joinRoomBtn">
+                Join room
+              </button>
+              <p class="menu-status" id="joinStatus">
+                Enter the four-character code shared by your friend.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="duelLobbyScreen"
+          class="overlay overlay-menu"
+          data-menu-screen="duel-lobby"
+          aria-label="Online Duel lobby"
+          inert
+        >
+          <div class="menu-shell">
+            <header class="menu-header">
+              <button
+                type="button"
+                class="menu-back"
+                id="duelLobbyBack"
+                data-initial-focus
+              >
+                <span aria-hidden="true">←</span> Back
+              </button>
+              <h2>Online Duel</h2>
+            </header>
+            <div class="menu-card duel-lobby-card">
+              <div class="duel-code-row">
+                <div>
+                  <span class="duel-code-label">ROOM CODE</span>
+                  <strong class="duel-room-code" id="duelRoomCode">----</strong>
+                </div>
+                <button
+                  type="button"
+                  class="menu-button duel-copy-btn"
+                  id="duelCopyCode"
+                >
+                  Copy code
+                </button>
+              </div>
+              <div class="duel-invite-actions">
+                <button type="button" class="menu-button" id="duelShareBtn">
+                  Share invite
+                </button>
+                <button
+                  type="button"
+                  class="menu-button"
+                  id="duelCopyInviteBtn"
+                >
+                  Copy invite link
+                </button>
+              </div>
+              <label class="duel-distance-row" id="duelDistanceRow">
+                <span>ROUND DISTANCE</span>
+                <select
+                  class="duel-distance-select"
+                  id="duelDistanceSelect"
+                  aria-label="Round distance"
+                >
+                  <option value="600">600 m · quick</option>
+                  <option value="900">900 m</option>
+                  <option value="1200">1200 m · standard</option>
+                  <option value="1500">1500 m · long</option>
+                </select>
+              </label>
+              <p class="duel-distance-note" id="duelDistanceNote" hidden>
+                ROUND DISTANCE · SET BY HOST
+              </p>
+              <p class="menu-status" id="duelLobbyStatus">Connecting…</p>
+              <div class="duel-seats" id="duelSeats" aria-live="polite"></div>
+              <button
+                type="button"
+                class="cta menu-primary"
+                id="duelReadyBtn"
+                disabled
+              >
+                Ready
+              </button>
+              <div class="duel-lobby-actions">
+                <button type="button" class="menu-button" id="duelOfflineBtn">
+                  Offline AI Duel
+                </button>
+                <button type="button" class="menu-button" id="duelLeaveBtn">
+                  Leave room
+                </button>
+              </div>
+              <p class="online-note">
+                Both players ready up before the host starts a synchronized
+                three-second countdown. This is a private friend beta; online
+                results stay separate from offline records.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="settingsScreen"
+          class="overlay overlay-menu"
+          data-menu-screen="settings"
+          aria-label="Settings"
+          inert
+        >
+          <div class="menu-shell">
+            <header class="menu-header">
+              <button type="button" class="menu-back" data-menu-back>
+                <span aria-hidden="true">←</span> Back
+              </button>
+              <h2>Settings</h2>
+            </header>
+            <div class="menu-card settings-card">
+              <div class="setting-row volume-row">
+                <div class="setting-label">
+                  <label for="volumeSlider">Volume</label
+                  ><output id="volumeValue" for="volumeSlider">55%</output>
+                </div>
+                <input
+                  class="menu-range"
+                  type="range"
+                  id="volumeSlider"
+                  min="0"
+                  max="100"
+                  step="5"
+                  value="55"
+                  data-initial-focus
+                />
+              </div>
+              <div class="setting-row sound-row">
+                <span id="soundLabel">Sound</span>
+                <button
+                  type="button"
+                  class="sound-switch"
+                  id="settingsSound"
+                  role="switch"
+                  aria-checked="true"
+                  aria-labelledby="soundLabel"
+                >
+                  <span id="soundValue">On</span
+                  ><span class="switch-track" aria-hidden="true"><i></i></span>
+                </button>
+              </div>
+              <div class="setting-row sound-row" id="hapticsRow" hidden>
+                <span id="hapticsLabel">Haptic feedback</span>
+                <button
+                  type="button"
+                  class="sound-switch"
+                  id="settingsHaptics"
+                  role="switch"
+                  aria-checked="true"
+                  aria-labelledby="hapticsLabel"
+                >
+                  <span id="hapticsValue">On</span
+                  ><span class="switch-track" aria-hidden="true"><i></i></span>
+                </button>
+              </div>
+              <div class="setting-row">
+                <div class="setting-label">
+                  <label for="touchSensitivity">Touch sensitivity</label
+                  ><output id="touchSensitivityValue" for="touchSensitivity"
+                    >100%</output
+                  >
+                </div>
+                <input
+                  class="menu-range"
+                  id="touchSensitivity"
+                  type="range"
+                  min="50"
+                  max="150"
+                  step="10"
+                  value="100"
+                />
+              </div>
+            </div>
+            <div class="menu-grid">
+              <button
+                type="button"
+                class="menu-button"
+                data-menu-target="garage"
+              >
+                Garage <span aria-hidden="true">›</span>
+              </button>
+              <button
+                type="button"
+                class="menu-button"
+                data-menu-target="controls"
+              >
+                Controls <span aria-hidden="true">›</span>
+              </button>
+            </div>
+            <button type="button" class="menu-button" id="installApp" hidden>
+              Install Lane Dash
+            </button>
+            <p class="menu-status" id="installHelp" hidden></p>
+            <p class="menu-status" id="offlineStatus" role="status" hidden></p>
+            <button type="button" class="menu-button" id="playtestReport">
+              Export playtest report
+            </button>
+            <p class="menu-status" id="playtestSummary"></p>
+          </div>
+        </section>
+
+        <section
+          id="garageScreen"
+          class="overlay overlay-menu garage-screen"
+          data-menu-screen="garage"
+          aria-label="Garage"
+          inert
+        >
+          <div class="menu-shell garage-shell">
+            <header class="menu-header">
+              <button type="button" class="menu-back" data-menu-back>
+                <span aria-hidden="true">←</span> Back
+              </button>
+              <h2>Garage</h2>
+            </header>
+            <div class="menu-card garage-card">
+              <div class="setting-label">
+                <span>Car paint</span><strong id="paintName">Ion Blue</strong>
+              </div>
+              <div
+                class="paint-options"
+                id="paintOptions"
+                role="group"
+                aria-label="Car paint options"
+              ></div>
+              <p class="paint-hint" id="paintHint"></p>
+              <p class="mastery-status" id="masteryStatus"></p>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="dailyScreen"
+          class="overlay overlay-menu"
+          data-menu-screen="daily"
+          aria-label="Daily challenges"
+          inert
+        >
+          <div class="menu-shell">
+            <header class="menu-header">
+              <button
+                type="button"
+                class="menu-back"
+                data-menu-back
+                aria-label="Back to main menu"
+              >
+                <span aria-hidden="true">←</span> Back
+              </button>
+              <h2>Daily</h2>
+            </header>
+            <div class="menu-card daily-card">
+              <div class="daily-head">
+                <div class="daily-title">
+                  <span class="daily-date" id="dailyDate">—</span>
+                  <strong id="dailyCount">0 / 3 complete</strong>
+                </div>
+                <div class="daily-best">
+                  <span>TODAY'S BEST</span><b id="dailyBest">0</b>
+                </div>
+              </div>
+              <ol class="daily-goals" id="dailyGoals"></ol>
+              <p class="daily-note" id="dailyMedalTarget"></p>
+              <p class="daily-note">
+                Daily Run uses today's shared seed and a standard contract.
+                Resets at 00:00 UTC. Goals can be completed in Endless, Daily
+                Run and Rivals.
+              </p>
+              <button
+                type="button"
+                class="cta daily-start"
+                id="dailyStartBtn"
+                data-initial-focus
+              >
+                <span>START DAILY RUN</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="controlsScreen"
+          class="overlay overlay-menu"
+          data-menu-screen="controls"
+          aria-label="Controls"
+          inert
+        >
+          <div class="menu-shell">
+            <header class="menu-header">
+              <button
+                type="button"
+                class="menu-back"
+                data-menu-back
+                data-initial-focus
+              >
+                <span aria-hidden="true">←</span> Back
+              </button>
+              <h2>Controls</h2>
+            </header>
+            <div class="menu-card controls-card">
+              <div class="control-row">
+                <span>Steer</span>
+                <div class="control-binding">
+                  <span><kbd>A</kbd><kbd>D</kbd> <kbd>←</kbd><kbd>→</kbd></span
+                  ><small>Drag left or right</small>
+                </div>
+              </div>
+              <div class="control-row">
+                <span>Boost</span>
+                <div class="control-binding">
+                  <span><kbd>SPACE</kbd><kbd>SHIFT</kbd><kbd>↑</kbd></span
+                  ><small>Swipe up or tap nitro</small>
+                </div>
+              </div>
+              <div class="control-row">
+                <span>Fire</span>
+                <div class="control-binding">
+                  <kbd>F</kbd><small>Tap ammo</small>
+                </div>
+              </div>
+              <div class="control-row">
+                <span>Pause</span>
+                <div class="control-binding">
+                  <span><kbd>P</kbd><kbd>ESC</kbd></span
+                  ><small>Tap pause</small>
+                </div>
+              </div>
+              <div class="control-row">
+                <span>Restart</span>
+                <div class="control-binding">
+                  <kbd>R</kbd><small>After a run</small>
+                </div>
+              </div>
+              <div class="control-row">
+                <span>Mute</span>
+                <div class="control-binding">
+                  <kbd>M</kbd><small>Tap sound</small>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="exitScreen"
+          class="overlay overlay-menu"
+          data-menu-screen="exit"
+          aria-label="Quit"
+          inert
+        >
+          <div class="menu-shell exit-shell">
+            <header class="menu-header">
+              <h2>See you next run</h2>
+            </header>
+            <div class="menu-card exit-card">
+              <p>
+                Your best score and settings are saved. You can close this tab
+                whenever you're ready.
+              </p>
+              <button
+                type="button"
+                class="cta menu-primary"
+                data-menu-home
+                data-initial-focus
+              >
+                Return to menu
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="overScreen"
+          class="overlay overlay-dark"
+          data-menu-screen="over"
+          aria-label="Run over"
+          inert
+        >
+          <div class="panel over-panel">
+            <p class="eyebrow"><span></span>RUN ENDED<span></span></p>
+            <h2 class="over-title">WIPEOUT</h2>
+            <div class="final-score" id="finalScore">0</div>
+            <p class="newbest" id="newBest">NEW BEST</p>
+            <p class="run-daily" id="runDaily" hidden></p>
+            <div class="result-badges" id="runBadges">
+              <span class="medal-badge" id="runMedal" hidden
+                ><i class="medal-dot"></i
+                ><span
+                  ><b id="runMedalLabel">SILVER MEDAL</b
+                  ><small id="runMedalHint"></small></span
+              ></span>
+              <span class="contract-badge" id="runContract" hidden></span>
+            </div>
+            <div class="stats">
+              <div><span>BEST</span><b id="finalBest">0</b></div>
+              <div><span>DISTANCE</span><b id="statDistance">0 m</b></div>
+              <div><span>COINS</span><b id="statCoins">0</b></div>
+              <div><span>CLOSE CALLS</span><b id="statClose">0</b></div>
+              <div><span>NITRO</span><b id="statNitro">0</b></div>
+              <div><span>SMASHED</span><b id="statSmashed">0</b></div>
+            </div>
+            <p class="run-highlights" id="runHighlights" hidden></p>
+            <ul class="daily-done" id="runDailyGoals" hidden></ul>
+            <div class="run-perks" id="runPerks" hidden>
+              <div class="perk-caption">
+                <span id="runPerkName"></span>
+                <span id="runPerkRemaining"></span>
+              </div>
+              <div class="perk-line">
+                <i class="perk-fill" id="runPerkFill"></i>
+              </div>
+            </div>
+            <p class="run-objective" id="runObjective" hidden></p>
+            <button
+              type="button"
+              class="cta"
+              id="restartBtn"
+              data-initial-focus
+            >
+              <span>RUN IT BACK</span>
+              <kbd>R</kbd>
+            </button>
+            <button type="button" class="menu-button" data-menu-home>
+              Main menu
+            </button>
+          </div>
+        </section>
+
+        <section
+          id="raceOverScreen"
+          class="overlay overlay-dark"
+          data-menu-screen="race-over"
+          aria-label="Rivals race results"
+          inert
+        >
+          <div class="panel race-over-panel">
+            <h2 class="over-title" id="raceResultTitle">Race complete</h2>
+            <div
+              class="final-score race-final-position"
+              id="raceResultPosition"
+            >
+              1/4
+            </div>
+            <div class="result-badges" id="raceBadges">
+              <span class="medal-badge" id="raceMedal" hidden
+                ><i class="medal-dot"></i
+                ><span
+                  ><b id="raceMedalLabel">SILVER MEDAL</b
+                  ><small id="raceMedalHint"></small></span
+              ></span>
+              <span class="contract-badge" id="raceContract" hidden></span>
+            </div>
+            <p class="race-seed" id="raceSeed" hidden></p>
+            <div class="stats race-result-stats">
+              <div><span>TIME</span><b id="raceResultTime">0:00</b></div>
+              <div><span>ARMOR</span><b id="raceResultHealth">5/5</b></div>
+              <div><span>HITS</span><b id="raceResultHits">0</b></div>
+              <div><span>KNOCKOUTS</span><b id="raceResultKnockouts">0</b></div>
+              <div><span>DISTANCE</span><b id="raceResultDistance">0 m</b></div>
+              <div><span>COINS</span><b id="raceResultCoins">0</b></div>
+              <div id="raceResultScoreRow" hidden>
+                <span>SCORE</span><b id="raceResultScore">0</b>
+              </div>
+            </div>
+            <ol
+              class="race-standings"
+              id="raceStandings"
+              aria-label="Race standings"
+            ></ol>
+            <ul class="daily-done" id="raceDailyGoals" hidden></ul>
+            <button
+              type="button"
+              class="cta menu-primary"
+              id="raceRestartBtn"
+              data-initial-focus
+            >
+              Rematch · same seed <kbd class="desktop-only">R</kbd>
+            </button>
+            <button type="button" class="menu-button" id="raceNewTrackBtn">
+              New track
+            </button>
+            <button type="button" class="menu-button" data-menu-home>
+              Main menu
+            </button>
+          </div>
+        </section>
+
+        <section
+          id="pauseScreen"
+          class="overlay overlay-dark"
+          data-menu-screen="pause"
+          aria-label="Paused"
+          inert
+        >
+          <div class="panel pause-panel">
+            <p class="eyebrow"><span></span>TAKE FIVE<span></span></p>
+            <h2 class="pause-title">PAUSED</h2>
+            <p class="run-objective" id="pausedObjective" hidden></p>
+            <button type="button" class="cta" id="resumeBtn" data-initial-focus>
+              <span>RESUME</span>
+              <kbd>P</kbd>
+            </button>
+            <button
+              type="button"
+              class="menu-button"
+              data-menu-target="settings"
+            >
+              Settings
+            </button>
+            <button type="button" class="menu-button" data-menu-home>
+              End run · Main menu
+            </button>
+          </div>
+        </section>
+
+        <div id="fatal" class="fatal" hidden></div>
+      </section>
+    </main>
+
+    <noscript>
+      <p class="noscript">Lane Dash needs JavaScript to run.</p>
+    </noscript>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

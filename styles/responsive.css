@@ -1,0 +1,102 @@
+@media (hover: none) and (pointer: coarse) {
+  .touch-only {
+    display: inline-flex !important;
+  }
+
+  .desktop-only {
+    display: none !important;
+  }
+
+  .cta {
+    min-height: 46px;
+  }
+
+  .title-record #installTitle { min-height: 44px; }
+
+  .icon-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .boost-btn {
+    min-height: 50px;
+    padding: 0 12px;
+    background: rgba(10, 18, 32, 0.72);
+    border: 1px solid rgba(62, 242, 214, 0.25);
+    touch-action: none;
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+  }
+
+  .fire-btn {
+    min-height: 50px;
+    min-width: 66px;
+    padding: 0 8px;
+    touch-action: none;
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+  }
+
+  .speed-chip {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    min-height: 44px;
+  }
+
+  .hud-bottom {
+    column-gap: 5px;
+  }
+
+  .stage .fx-scan {
+    display: none;
+  }
+  .fire-btn, .icon-btn, .title-dock, .overlay-menu, .overlay-dark {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+@media (max-aspect-ratio: 2/3) {
+  .page {
+    padding: 0;
+  }
+
+  .stage {
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+@media (pointer: coarse) and (orientation: landscape) {
+  .page { padding: 0; }
+  .stage {
+    height: 100dvh;
+    width: min(100vw, max(320px, calc(100dvh * 0.9)));
+    border-radius: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fx-scan {
+    display: none;
+  }
+
+  .boost-btn.ready,
+  .newbest.show {
+    animation: none;
+  }
+
+  .overlay,
+  .panel,
+  .hud {
+    transition-duration: 0.01s;
+  }
+}

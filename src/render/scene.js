@@ -1,0 +1,156 @@
+import * as THREE from 'three';
+import { VIEW, WORLD } from '../core/config.js';
+import { clamp } from '../core/utils.js';
+import { Road } from './road.js';
+import { SpeedLines } from './speedLines.js';
+import { AdaptiveQuality } from './quality.js';
+import { setInkViewport } from './ink.js';
+
+export class GameScene {
+  constructor(canvas) {
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance',
+    });
+    this.renderer.setClearColor(0x000000, 0);
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.quality = new AdaptiveQuality();
+
+    this.scene = new THREE.Scene();
+    this.scene.fog = new THREE.Fog(WORLD.fogColor, WORLD.fogNear, WORLD.fogFar);
+
+    this.camera = new THREE.PerspectiveCamera(VIEW.baseFov, VIEW.aspect, VIEW.near, VIEW.far);
+    this.camera.rotation.order = 'XYZ';
+    this.camBase = new THREE.Vector3(0, VIEW.camY, VIEW.baseDz);
+    this.baseFov = VIEW.baseFov;
+    this.horizon = VIEW.horizon;
+    this.focus = 0;
+    this.boost = 0;
+    this.shakeAmp = 0;
+    this.projectVector = new THREE.Vector3();
+
+    this.buildLights();
+    this.road = new Road(this.scene);
+    this.speedLines = new SpeedLines(this.scene);
+
+    this.resize(VIEW.aspect * 600, 600, 1);
+  }
+
+  buildLights() {
+    const hemi = new THREE.HemisphereLight(0xb9dcff, 0x3a1f52, 1.45);
+    const key = new THREE.DirectionalLight(0xfff0dc, 2.4);
+    key.position.set(-5, 9, 7);
+    const rim = new THREE.DirectionalLight(0xff5fa2, 1.15);
+    rim.position.set(6, 4, -7);
+    const fill = new THREE.DirectionalLight(0x66d9ff, 0.45);
+    fill.position.set(0, 3, 8);
+    this.scene.add(hemi, key, rim, fill);
+    this.lights = { hemi, key, rim, fill };
+  }
+
+  applyTheme(theme) {
+    const { hemi, key, rim, fill } = this.lights;
+    hemi.color.setHex(theme.hemiSky);
+    hemi.groundColor.setHex(theme.hemiGround);
+    hemi.intensity = theme.hemiIntensity;
+    key.color.setHex(theme.keyColor);
+    key.intensity = theme.keyIntensity;
+    rim.color.setHex(theme.rimColor);
+    rim.intensity = theme.rimIntensity;
+    fill.color.setHex(theme.fillColor);
+    fill.intensity = theme.fillIntensity;
+    this.scene.fog.color.setHex(theme.fogColor);
+    this.scene.fog.near = theme.fogNear;
+    this.scene.fog.far = theme.fogFar;
+    this.road.applyTheme(theme);
+  }
+
+  addShake(amount) {
+    this.shakeAmp = Math.max(this.shakeAmp, amount);
+  }
+
+  resize(w, h, dpr, horizon = VIEW.horizon) {
+    this.width = w;
+    this.height = h;
+    this.horizon = horizon;
+    this.baseDpr = dpr;
+    setInkViewport(w, h);
+    this.renderer.setPixelRatio(dpr * this.quality.scale);
+    this.renderer.setSize(w, h, false);
+
+    const aspect = w / h;
+    this.aspect = aspect;
+    // Narrow portrait screens pull the camera back to keep the lanes framed; wide stages keep the base lens
+    // so the car stays above the bottom HUD instead of sliding down into it.
+    const wide = aspect >= VIEW.aspect;
+    const k = wide ? 1 : clamp(Math.sqrt(VIEW.aspect / aspect), 0.72, 1.62);
+    const dz = VIEW.baseDz * k;
+    const tanHalfV = wide
+      ? Math.tan(THREE.MathUtils.degToRad(VIEW.baseFov * 0.5))
+      : VIEW.baseTanHalfH / (k * aspect);
+    this.baseFov = THREE.MathUtils.radToDeg(2 * Math.atan(tanHalfV));
+    this.camera.aspect = aspect;
+    this.camera.fov = this.baseFov;
+    this.camera.updateProjectionMatrix();
+    this.camBase.set(0, VIEW.camY, dz);
+  }
+
+  update(dt, { speed = 0, travel = 0, boost = 0, focus = 0 } = {}) {
+    this.boost = boost;
+    this.focus = focus;
+    this.road.update(travel);
+    this.speedLines.update(dt, { speed, boost, limitZ: this.camBase.z + 1.5 });
+  }
+
+  render(dt = 0) {
+    if (this.quality.sample(dt)) {
+      this.renderer.setPixelRatio(this.baseDpr * this.quality.scale);
+      this.renderer.setSize(this.width, this.height, false);
+    }
+    const shake = this.shakeAmp;
+    let sx = 0;
+    let sy = 0;
+    let srx = 0;
+    let sry = 0;
+    let srz = 0;
+
+    if (shake > 0.001) {
+      sx = (Math.random() * 2 - 1) * shake * 0.13;
+      sy = (Math.random() * 2 - 1) * shake * 0.1;
+      srx = (Math.random() * 2 - 1) * shake * 0.014;
+      sry = (Math.random() * 2 - 1) * shake * 0.02;
+      srz = (Math.random() * 2 - 1) * shake * 0.014;
+      this.shakeAmp *= Math.exp(-dt * 7.5);
+      if (this.shakeAmp < 0.002) this.shakeAmp = 0;
+    }
+
+    this.positionCamera(sx, sy, srx, sry, srz);
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  positionCamera(sx = 0, sy = 0, srx = 0, sry = 0, srz = 0) {
+    const fov = this.baseFov + this.boost * 2.8;
+    if (Math.abs(this.camera.fov - fov) > 0.002) {
+      this.camera.fov = fov;
+      this.camera.updateProjectionMatrix();
+    }
+    const tanHalfV = Math.tan(THREE.MathUtils.degToRad(fov * 0.5));
+    const pitch = Math.atan((1 - 2 * this.horizon) * tanHalfV);
+    this.camera.position.set(this.focus * 0.12 + sx, this.camBase.y + sy, this.camBase.z);
+    this.camera.rotation.set(-pitch + srx, sry - this.focus * 0.008, srz);
+  }
+
+  projectPoint(x, y, z) {
+    this.positionCamera();
+    this.camera.updateMatrixWorld();
+    this.projectVector.set(x, y, z).project(this.camera);
+    const visible = this.projectVector.z > -1 && this.projectVector.z < 1 && Math.abs(this.projectVector.x) <= 1.08 && Math.abs(this.projectVector.y) <= 1.08;
+    return {
+      left: (this.projectVector.x * 0.5 + 0.5) * 100,
+      top: (-this.projectVector.y * 0.5 + 0.5) * 100,
+      visible,
+    };
+  }
+}

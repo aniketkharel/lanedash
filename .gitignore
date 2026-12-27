@@ -1,0 +1,27 @@
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local editor settings
+.vscode/
+.idea/
+.temp/
+*.swp
+
+# Dependencies and generated output
+node_modules/
+dist/
+build/
+coverage/
+__pycache__/
+*.py[cod]
+
+# Local configuration and logs
+.env
+.env.*
+!.env.example
+src/net/public-config.env.js
+*.log
+
+.vercel

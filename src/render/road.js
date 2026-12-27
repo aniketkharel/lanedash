@@ -1,0 +1,221 @@
+import * as THREE from 'three';
+import { COLORS, WORLD } from '../core/config.js';
+import { mulberry32 } from '../core/utils.js';
+import { INK_COLOR } from './ink.js';
+import { applyPartColors, mergeColoredParts } from './models/shared.js';
+
+const ROAD_LENGTH = 400;
+
+function makeAsphaltTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#151a26';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  const rng = mulberry32(0xa55fa17);
+  for (let i = 0; i < 900; i += 1) {
+    const x = rng() * 256;
+    const y = rng() * canvas.height;
+    const bright = rng() < 0.52;
+    const value = Math.floor(90 + rng() * 120);
+    const alpha = 0.025 + rng() * 0.065;
+    ctx.fillStyle = bright
+      ? `rgba(${value}, ${value + 14}, ${value + 34}, ${alpha})`
+      : `rgba(0, 2, 8, ${alpha + 0.02})`;
+    const size = rng() < 0.88 ? 1 : 2;
+    ctx.fillRect(x, y, size, size);
+  }
+
+  // Long pen strokes near the shoulders and a few fine scratches on the driving surface.
+  // Baked once into the repeating texture; movement only updates the UV offset.
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 88; i += 1) {
+    const shoulder = i < 70;
+    const side = rng() < 0.5 ? -1 : 1;
+    const x = shoulder ? 128 + side * (104 + rng() * 22) : 20 + rng() * 216;
+    const y = rng() * canvas.height;
+    const length = shoulder ? 28 + rng() * 120 : 8 + rng() * 30;
+    ctx.strokeStyle = `rgba(10, 10, 15, ${shoulder ? 0.22 + rng() * 0.38 : 0.16 + rng() * 0.23})`;
+    ctx.lineWidth = shoulder ? 0.6 + rng() * 1.5 : 0.45 + rng() * 0.75;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + (rng() - 0.5) * 3.4, y + length * 0.4);
+    ctx.lineTo(x + (rng() - 0.5) * 4, y + length);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 15; i += 1) {
+    const x = 10 + rng() * 236;
+    const y = rng() * canvas.height;
+    ctx.strokeStyle = 'rgba(10, 10, 15, 0.24)';
+    ctx.lineWidth = 0.65;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + 3 + rng() * 12, y + 1 + rng() * 3);
+    ctx.stroke();
+  }
+
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(1, 26);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 2;
+  return texture;
+}
+
+function makeDashTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 32;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#0a0a0f';
+  ctx.fillRect(0, 0, 32, 128);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(5, 2, 22, 124);
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.anisotropy = 2;
+  return texture;
+}
+
+function makePostGeometry() {
+  const parts = [{ geometry: new THREE.BoxGeometry(0.16, 1.18, 0.16), color: INK_COLOR }];
+  // Inset face strips give each tube an inked frame and a dim glow layer without hidden box faces.
+  for (let face = 0; face < 4; face += 1) {
+    const angle = face * Math.PI / 2;
+    const panel = (w, h, distance, color) => {
+      const geometry = new THREE.PlaneGeometry(w, h).rotateY(angle);
+      geometry.translate(Math.sin(angle) * distance, 0, Math.cos(angle) * distance);
+      parts.push({ geometry, color });
+    };
+    panel(0.125, 1.08, 0.089, 0x71858a);
+    panel(0.078, 1.00, 0.096, 0xffffff);
+  }
+  return mergeColoredParts(parts, { outline: false }).geometry;
+}
+
+export class Road {
+  constructor(scene) {
+    this.matrix = new THREE.Matrix4();
+    this.buildSurface(scene);
+    this.buildDashes(scene);
+    this.buildPosts(scene);
+  }
+
+  buildSurface(scene) {
+    const length = ROAD_LENGTH;
+    const centerZ = -182;
+
+    const groundMaterial = new THREE.MeshBasicMaterial({ color: 0x05070f, fog: false });
+    this.asphaltTexture = makeAsphaltTexture();
+    const roadMaterial = new THREE.MeshBasicMaterial({ map: this.asphaltTexture });
+    this.groundMaterial = groundMaterial;
+    this.roadMaterial = roadMaterial;
+
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, length), groundMaterial);
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, -0.03, centerZ);
+    scene.add(ground);
+
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(WORLD.roadHalf * 2, length), roadMaterial);
+    road.rotation.x = -Math.PI / 2;
+    road.position.set(0, 0, centerZ);
+    scene.add(road);
+
+    const rails = [];
+    const strip = (w, h, x, y, color, slot) => {
+      rails.push({ geometry: new THREE.BoxGeometry(w, h, length).translate(x, y, centerZ), color, slot });
+    };
+    for (const side of [-1, 1]) {
+      const edgeX = side * WORLD.edgeLineX;
+      const guardX = side * WORLD.guardX;
+      strip(0.30, 0.008, edgeX, 0.006, 0x164441, 'glow');
+      strip(0.18, 0.032, edgeX, 0.023, INK_COLOR);
+      strip(0.095, 0.035, edgeX, 0.042, COLORS.teal, 'edge');
+      strip(0.19, 0.56, guardX, 0.29, COLORS.guard, 'guard');
+      strip(0.21, 0.045, guardX, 0.035, INK_COLOR);
+      strip(0.22, 0.065, guardX, 0.59, INK_COLOR);
+      strip(0.13, 0.035, guardX, 0.63, 0x1f8e92, 'cap');
+    }
+    const { geometry, paintRanges } = mergeColoredParts(rails, { outline: false });
+    this.railGeometry = geometry;
+    this.railPaintRanges = paintRanges;
+    scene.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true })));
+  }
+
+  buildDashes(scene) {
+    this.dashSpan = WORLD.dashCount * WORLD.dashSpacing;
+    this.dashFar = WORLD.dashNearZ - this.dashSpan;
+    const geometry = new THREE.PlaneGeometry(0.15, 2.56);
+    geometry.rotateX(-Math.PI / 2);
+    const material = new THREE.MeshBasicMaterial({
+      color: 0xb9c6d8,
+      map: makeDashTexture(),
+      transparent: true,
+      opacity: 0.94,
+      depthWrite: false,
+    });
+    this.dashMaterial = material;
+    this.dashMesh = new THREE.InstancedMesh(geometry, material, 2 * WORLD.dashCount);
+    this.dashMesh.frustumCulled = false;
+    scene.add(this.dashMesh);
+  }
+
+  buildPosts(scene) {
+    this.postSpan = WORLD.postCount * WORLD.postSpacing;
+    this.postFar = WORLD.postNearZ - this.postSpan;
+    const geometry = makePostGeometry();
+    const material = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
+    this.postMesh = new THREE.InstancedMesh(geometry, material, 2 * WORLD.postCount);
+    this.postMesh.frustumCulled = false;
+
+    const color = new THREE.Color();
+    for (let sideIndex = 0; sideIndex < 2; sideIndex += 1) {
+      for (let j = 0; j < WORLD.postCount; j += 1) {
+        const index = sideIndex * WORLD.postCount + j;
+        const accent = (j + sideIndex * 2) % 5 === 4;
+        color.set(accent ? COLORS.pink : COLORS.teal);
+        this.postMesh.setColorAt(index, color);
+      }
+    }
+    this.postMesh.instanceColor.needsUpdate = true;
+    scene.add(this.postMesh);
+  }
+
+  applyTheme(theme) {
+    this.groundMaterial.color.setHex(theme.groundColor);
+    this.roadMaterial.color.setRGB(theme.roadBoost, theme.roadBoost * 0.985, theme.roadBoost * 0.955);
+    const glow = new THREE.Color(theme.edgeColor).lerp(new THREE.Color(theme.guardColor), 0.78);
+    applyPartColors(this.railGeometry, this.railPaintRanges, {
+      glow, edge: theme.edgeColor, guard: theme.guardColor, cap: theme.capColor,
+    });
+    this.dashMaterial.color.setHex(theme.dashColor);
+  }
+
+  update(travel) {
+    const matrix = this.matrix;
+    this.asphaltTexture.offset.y = (travel * this.asphaltTexture.repeat.y / ROAD_LENGTH) % 1;
+
+    for (let line = 0; line < 2; line += 1) {
+      const x = WORLD.laneDividers[line];
+      for (let j = 0; j < WORLD.dashCount; j += 1) {
+        const z = this.dashFar + ((j * WORLD.dashSpacing + travel) % this.dashSpan);
+        matrix.makeTranslation(x, 0.022, z);
+        this.dashMesh.setMatrixAt(line * WORLD.dashCount + j, matrix);
+      }
+    }
+    this.dashMesh.instanceMatrix.needsUpdate = true;
+
+    for (let sideIndex = 0; sideIndex < 2; sideIndex += 1) {
+      const x = (sideIndex === 0 ? -1 : 1) * (WORLD.guardX + 0.62);
+      for (let j = 0; j < WORLD.postCount; j += 1) {
+        const z = this.postFar + ((j * WORLD.postSpacing + travel) % this.postSpan);
+        matrix.makeTranslation(x, 0.59, z);
+        this.postMesh.setMatrixAt(sideIndex * WORLD.postCount + j, matrix);
+      }
+    }
+    this.postMesh.instanceMatrix.needsUpdate = true;
+  }
+}
