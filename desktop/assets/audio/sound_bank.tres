@@ -1,0 +1,41 @@
+[gd_resource type="Resource" load_steps=18 format=3]
+
+[ext_resource type="Script" path="res://src/audio/sound_bank.gd" id="1"]
+[ext_resource type="AudioStream" path="res://assets/audio/ammo.wav" id="ammo"]
+[ext_resource type="AudioStream" path="res://assets/audio/boost.wav" id="boost"]
+[ext_resource type="AudioStream" path="res://assets/audio/close.wav" id="close"]
+[ext_resource type="AudioStream" path="res://assets/audio/coin.wav" id="coin"]
+[ext_resource type="AudioStream" path="res://assets/audio/crash.wav" id="crash"]
+[ext_resource type="AudioStream" path="res://assets/audio/empty.wav" id="empty"]
+[ext_resource type="AudioStream" path="res://assets/audio/engine.wav" id="engine"]
+[ext_resource type="AudioStream" path="res://assets/audio/jump.wav" id="jump"]
+[ext_resource type="AudioStream" path="res://assets/audio/menu.wav" id="menu"]
+[ext_resource type="AudioStream" path="res://assets/audio/nitro.wav" id="nitro"]
+[ext_resource type="AudioStream" path="res://assets/audio/perk.wav" id="perk"]
+[ext_resource type="AudioStream" path="res://assets/audio/roar.wav" id="rush"]
+[ext_resource type="AudioStream" path="res://assets/audio/shield.wav" id="shield"]
+[ext_resource type="AudioStream" path="res://assets/audio/shot.wav" id="shot"]
+[ext_resource type="AudioStream" path="res://assets/audio/smash.wav" id="smash"]
+
+[ext_resource type="AudioStream" path="res://assets/audio/wind.wav" id="wind"]
+
+[resource]
+script = ExtResource("1")
+engine = ExtResource("engine")
+rush = ExtResource("rush")
+wind = ExtResource("wind")
+effects = {
+"ammo": ExtResource("ammo"),
+"boost": ExtResource("boost"),
+"close": ExtResource("close"),
+"coin": ExtResource("coin"),
+"crash": ExtResource("crash"),
+"empty": ExtResource("empty"),
+"jump": ExtResource("jump"),
+"menu": ExtResource("menu"),
+"nitro": ExtResource("nitro"),
+"perk": ExtResource("perk"),
+"shield": ExtResource("shield"),
+"shot": ExtResource("shot"),
+"smash": ExtResource("smash"),
+}

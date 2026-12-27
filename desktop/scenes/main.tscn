@@ -1,0 +1,10 @@
+[gd_scene format=3 uid="uid://biutcncdtknm8"]
+
+[ext_resource type="Script" uid="uid://bgppdi3iy5sqp" path="res://src/game/game.gd" id="1"]
+[ext_resource type="Resource" path="res://assets/models/model_library.tres" id="2"]
+[ext_resource type="Resource" path="res://assets/audio/sound_bank.tres" id="3"]
+
+[node name="LaneDash" type="Node3D" unique_id=718785161]
+script = ExtResource("1")
+model_library = ExtResource("2")
+sound_bank = ExtResource("3")

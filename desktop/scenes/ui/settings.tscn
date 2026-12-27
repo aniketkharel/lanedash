@@ -1,0 +1,38 @@
+[gd_scene format=3]
+
+[node name="Settings" type="VBoxContainer"]
+
+[node name="Heading" type="Label" parent="."]
+theme_type_variation = &"DisplayLabel"
+theme_override_font_sizes/font_size = 27
+text = "SETTINGS"
+horizontal_alignment = 1
+
+[node name="VolumeLabel" type="Label" parent="."]
+text = "VOLUME"
+
+[node name="Volume" type="HSlider" parent="."]
+custom_minimum_size = Vector2(0, 40)
+max_value = 100.0
+step = 1.0
+value = 70.0
+
+[node name="Mute" type="CheckButton" parent="."]
+text = "Mute audio"
+
+[node name="Shake" type="CheckButton" parent="."]
+text = "Camera shake"
+button_pressed = true
+
+[node name="Antialias" type="CheckButton" parent="."]
+text = "Anti-aliasing (4x MSAA)"
+button_pressed = true
+
+[node name="Fullscreen" type="CheckButton" parent="."]
+text = "Fullscreen"
+
+[node name="Controls" type="Button" parent="."]
+text = "CONTROLS"
+
+[node name="Back" type="Button" parent="."]
+text = "BACK"

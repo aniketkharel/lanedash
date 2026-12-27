@@ -1,0 +1,33 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/car.glb" id="1"]
+[ext_resource type="Shader" path="res://src/render/shaders/flame.gdshader" id="2"]
+[sub_resource type="ShaderMaterial" id="Flame"]
+shader = ExtResource("2")
+[sub_resource type="QuadMesh" id="Jet"]
+size = Vector2(0.92, 2.55)
+
+[node name="PlayerCar" type="Node3D"]
+
+[node name="Visual" parent="." instance=ExtResource("1")]
+scale = Vector3(0.88, 0.88, 0.88)
+
+[node name="ExhaustLeft" type="Marker3D" parent="."]
+position = Vector3(-0.466, 0.237, 2.02)
+visible = false
+
+[node name="Jet" type="MeshInstance3D" parent="ExhaustLeft"]
+position = Vector3(0, 0, 1.275)
+rotation = Vector3(-1.570796, 0, 0)
+mesh = SubResource("Jet")
+material_override = SubResource("Flame")
+
+[node name="ExhaustRight" type="Marker3D" parent="."]
+position = Vector3(0.466, 0.237, 2.02)
+visible = false
+
+[node name="Jet" type="MeshInstance3D" parent="ExhaustRight"]
+position = Vector3(0, 0, 1.275)
+rotation = Vector3(-1.570796, 0, 0)
+mesh = SubResource("Jet")
+material_override = SubResource("Flame")

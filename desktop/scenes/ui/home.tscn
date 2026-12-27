@@ -1,0 +1,39 @@
+[gd_scene format=3]
+
+[node name="Home" type="VBoxContainer"]
+
+[node name="Heading" type="Label" parent="."]
+theme_override_font_sizes/font_size = 40
+theme_override_colors/font_color = Color(0.43, 0.95, 0.9, 1)
+horizontal_alignment = 1
+text = "LANE DASH"
+
+[node name="Detail" type="Label" parent="."]
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(0.73, 0.8, 0.91, 1)
+horizontal_alignment = 1
+autowrap_mode = 2
+text = "Dodge the blocks. Bank the coins."
+
+[node name="Play" type="Button" parent="."]
+custom_minimum_size = Vector2(0, 58)
+theme_type_variation = &"PrimaryButton"
+theme_override_font_sizes/font_size = 25
+text = "PLAY"
+
+[node name="Options" type="HBoxContainer" parent="."]
+
+[node name="Garage" type="Button" parent="Options"]
+size_flags_horizontal = 3
+text = "GARAGE"
+
+[node name="Settings" type="Button" parent="Options"]
+size_flags_horizontal = 3
+text = "SETTINGS"
+
+[node name="Controls" type="Button" parent="Options"]
+size_flags_horizontal = 3
+text = "CONTROLS"
+
+[node name="Exit" type="Button" parent="."]
+text = "QUIT"

@@ -25,3 +25,9 @@ src/net/public-config.env.js
 *.log
 
 .vercel
+
+desktop/.godot/
+
+# Native prototype generated previews
+desktop/preview-test.png
+desktop/tests/preview-test.png

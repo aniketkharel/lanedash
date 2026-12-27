@@ -228,3 +228,9 @@ race and finish a private online Duel. Try installing from the title screen on A
 then launch once with airplane mode on after the cache is ready. Switching tabs or locking the
 phone during a run should pause it and wait for you to resume. Real-phone frame pacing and touch
 comfort are still worth checking on older devices.
+
+## Native desktop edition
+
+The desktop-port branch also contains a playable native Godot 4.8 project under [desktop/](desktop/). It shares the web game's art direction and core Endless mechanics, with a 3D city and sun, native fullscreen, an editable HUD, garage, settings and remappable controls. The existing browser game continues to run from the web source folders.
+
+Open desktop/project.godot in Godot and press F5. See the [desktop README](desktop/README.md) for the model and sound asset workflow, controls and development checks, and the [desktop port plan](DESKTOP_PORT_PLAN.md) for the roadmap and current progress.

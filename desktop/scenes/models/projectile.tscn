@@ -1,0 +1,29 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Shader" path="res://src/render/shaders/tracer.gdshader" id="1"]
+[sub_resource type="ShaderMaterial" id="TrailMat"]
+shader = ExtResource("1")
+[sub_resource type="QuadMesh" id="Trail"]
+size = Vector2(0.52, 2.5)
+[sub_resource type="StandardMaterial3D" id="CoreMat"]
+shading_mode = 0
+albedo_color = Color(0.76, 0.97, 1, 1)
+
+[sub_resource type="SphereMesh" id="Core"]
+radius = 0.105
+height = 0.21
+radial_segments = 8
+rings = 4
+
+[node name="Projectile" type="Node3D"]
+
+[node name="Core" type="MeshInstance3D" parent="."]
+mesh = SubResource("Core")
+scale = Vector3(0.7, 0.7, 2.3)
+material_override = SubResource("CoreMat")
+
+[node name="Trail" type="MeshInstance3D" parent="."]
+position = Vector3(0, 0, 1.25)
+rotation = Vector3(-1.570796, 0, 0)
+mesh = SubResource("Trail")
+material_override = SubResource("TrailMat")

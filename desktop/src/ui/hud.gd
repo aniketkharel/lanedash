@@ -1,0 +1,84 @@
+extends CanvasLayer
+signal pause_requested
+signal mute_requested
+signal fullscreen_requested
+
+const Progress = preload("res://src/game/run_progress.gd")
+const SOUND_ON = preload("res://assets/ui/sound_on.svg")
+const SOUND_OFF = preload("res://assets/ui/sound_off.svg")
+const FULLSCREEN = preload("res://assets/ui/fullscreen.svg")
+const WINDOWED = preload("res://assets/ui/windowed.svg")
+const CYAN = Color("#3ef2d6")
+const GOLD = Color("#ffd35c")
+
+var notice_time: float = 0
+var boost_key: String = "SPACE"
+var fire_key: String = "F"
+@onready var notice: Label = $Root/Notice
+@onready var stats: VBoxContainer = $Root/Stats
+@onready var track: Control = $Root/Score/Progress
+@onready var nitro_chip: PanelContainer = $Root/Bottom/Nitro
+@onready var ammo_chip: PanelContainer = $Root/Bottom/Ammo
+@onready var burn: ProgressBar = $Root/Bottom/Nitro/Content/Charge
+
+func _ready() -> void:
+	var background := StyleBoxFlat.new()
+	background.bg_color=Color(0.22,0.27,0.38,0.5)
+	background.set_corner_radius_all(2)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color=CYAN
+	fill.set_corner_radius_all(2)
+	burn.add_theme_stylebox_override("background",background)
+	burn.add_theme_stylebox_override("fill",fill)
+	$Root/Actions/Pause.pressed.connect(func(): pause_requested.emit())
+	$Root/Actions/Sound.pressed.connect(func(): mute_requested.emit())
+	$Root/Actions/Fullscreen.pressed.connect(func(): fullscreen_requested.emit())
+	hide()
+
+func advance(dt: float, _travel: float) -> void:
+	notice_time=maxf(0,notice_time-dt)
+	notice.modulate.a=minf(1,notice_time*3.5)
+
+func refresh(progress, travel: float, nitro: int, ammo: int, speed: float, boost: float=0.0, cooldown: float=0.0) -> void:
+	var upcoming: String=Progress.NAMES[progress.unlocked] if progress.unlocked<6 else "ALL PERKS"
+	var remaining: int=ceili(Progress.DISTANCES[progress.unlocked]-travel) if progress.unlocked<6 else 0
+	var accent:=GOLD if progress.multiplier==5 else CYAN
+	var ring=$Root/Stats/MultiplierRing
+	ring.progress=1.0 if progress.multiplier==5 else float(progress.streak%4)/4.0
+	ring.accent=accent
+	ring.get_node("Multiplier").text="x%d" % progress.multiplier
+	ring.get_node("Multiplier").modulate=accent
+	stats.get_node("Counters/Streak").text=str(progress.streak)
+	stats.get_node("Counters/Shield").text=str(progress.shield)
+	stats.get_node("Counters/ShieldIcon").modulate=Color.WHITE if progress.shield>0 else Color(0.5,0.6,0.7,0.55)
+	var rank: String=progress.rank()
+	stats.get_node("Style/Rank").text=rank
+	stats.get_node("Style/Rank").modulate=GOLD if rank=="S" else CYAN if rank=="A" else Color.WHITE
+	$Root/Score/Value.text=str(int(progress.points))
+	$Root/Score/NextPerk.text="%s  /  %d m" % [upcoming.to_upper(),remaining] if progress.unlocked<6 else "ALL PERKS UNLOCKED"
+	track.set_run(travel,progress.unlocked)
+	nitro_chip.get_node("Content/Slots").set_charges(nitro)
+	burn.value=boost if boost>0 else 3.0*clampf(1.0-cooldown/0.9,0,1) if nitro>0 else 0.0
+	nitro_chip.get_node("Content/Key").text="BOOST  %.1fs" % boost if boost>0 else "COOLDOWN" if cooldown>0 else boost_key
+	nitro_chip.get_node("Content/Key").modulate=CYAN if boost>0 or nitro>0 and cooldown<=0 else Color.WHITE
+	$Root/Bottom/Speed/Content/SpeedRow/Value.text=str(roundi(speed*4))
+	ammo_chip.get_node("Content/Slots").set_charges(ammo,progress.fever>0)
+	ammo_chip.get_node("Content/Key").text="%s  /  %s" % [fire_key,"INF" if progress.fever>0 else str(ammo)]
+	ammo_chip.get_node("Content/Key").modulate=GOLD if progress.fever>0 else Color.WHITE
+
+func update_settings(settings) -> void:
+	boost_key=OS.get_keycode_string(settings.keys.boost).to_upper()
+	fire_key=OS.get_keycode_string(settings.keys.fire).to_upper()
+	$Root/Actions/Sound.icon=SOUND_OFF if settings.muted else SOUND_ON
+	$Root/Actions/Fullscreen.icon=WINDOWED if settings.fullscreen else FULLSCREEN
+
+func reset() -> void:
+	notice_time=0
+	notice.text=""
+	track.set_run(0,0)
+	show()
+
+func notify(message: String) -> void:
+	notice.text=message
+	notice.modulate.a=1
+	notice_time=1.6

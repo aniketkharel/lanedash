@@ -1,0 +1,271 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="Script" path="res://src/ui/hud.gd" id="1"]
+[ext_resource type="Theme" path="res://assets/ui/hud_theme.tres" id="2"]
+[ext_resource type="Texture2D" path="res://assets/ui/nitro.svg" id="3"]
+[ext_resource type="Texture2D" path="res://assets/ui/bullet.svg" id="4"]
+[ext_resource type="Texture2D" path="res://assets/ui/streak.svg" id="5"]
+[ext_resource type="Texture2D" path="res://assets/ui/shield.svg" id="6"]
+[ext_resource type="Texture2D" path="res://assets/ui/pause.svg" id="7"]
+[ext_resource type="Texture2D" path="res://assets/ui/sound_on.svg" id="8"]
+[ext_resource type="Texture2D" path="res://assets/ui/fullscreen.svg" id="9"]
+[ext_resource type="Texture2D" path="res://assets/ui/speed.svg" id="10"]
+[ext_resource type="Script" path="res://src/ui/hud_ring.gd" id="11"]
+[ext_resource type="Script" path="res://src/ui/perk_track.gd" id="12"]
+[ext_resource type="Script" path="res://src/ui/charge_slots.gd" id="13"]
+
+[node name="HUD" type="CanvasLayer"]
+layer = 2
+script = ExtResource("1")
+
+[node name="Root" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme = ExtResource("2")
+
+[node name="Stats" type="VBoxContainer" parent="Root"]
+offset_left = 20.0
+offset_top = 17.0
+offset_right = 116.0
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="MultiplierRing" type="Control" parent="Root/Stats"]
+custom_minimum_size = Vector2(72, 72)
+size_flags_horizontal = 0
+mouse_filter = 2
+script = ExtResource("11")
+
+[node name="Multiplier" type="Label" parent="Root/Stats/MultiplierRing"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_type_variation = &"DisplayLabel"
+theme_override_font_sizes/font_size = 25
+theme_override_colors/font_color = Color(0.24, 0.95, 0.84, 1)
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "x1"
+
+[node name="Counters" type="HBoxContainer" parent="Root/Stats"]
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="StreakIcon" type="TextureRect" parent="Root/Stats/Counters"]
+custom_minimum_size = Vector2(15, 18)
+texture = ExtResource("5")
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
+tooltip_text = "Coin streak"
+
+[node name="Streak" type="Label" parent="Root/Stats/Counters"]
+theme_type_variation = &"StrongLabel"
+theme_override_font_sizes/font_size = 16
+text = "0"
+tooltip_text = "Coin streak"
+
+[node name="ShieldIcon" type="TextureRect" parent="Root/Stats/Counters"]
+custom_minimum_size = Vector2(17, 18)
+texture = ExtResource("6")
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
+tooltip_text = "Shield charges"
+
+[node name="Shield" type="Label" parent="Root/Stats/Counters"]
+theme_type_variation = &"StrongLabel"
+theme_override_font_sizes/font_size = 16
+text = "0"
+tooltip_text = "Shield charges"
+
+[node name="Style" type="HBoxContainer" parent="Root/Stats"]
+mouse_filter = 2
+theme_override_constants/separation = 5
+
+[node name="Rank" type="Label" parent="Root/Stats/Style"]
+theme_type_variation = &"DisplayLabel"
+theme_override_font_sizes/font_size = 30
+theme_override_colors/font_color = Color(0.55, 0.92, 1, 1)
+text = "C"
+
+[node name="Caption" type="Label" parent="Root/Stats/Style"]
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.69, 0.77, 0.84, 1)
+vertical_alignment = 1
+text = "STYLE"
+
+[node name="Score" type="VBoxContainer" parent="Root"]
+anchor_left = 0.5
+anchor_right = 0.5
+offset_left = -125.0
+offset_right = 125.0
+offset_top = 13.0
+mouse_filter = 2
+theme_override_constants/separation = 1
+
+[node name="Caption" type="Label" parent="Root/Score"]
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.73, 0.79, 0.86, 1)
+horizontal_alignment = 1
+text = "S C O R E"
+
+[node name="Value" type="Label" parent="Root/Score"]
+theme_type_variation = &"DisplayLabel"
+theme_override_font_sizes/font_size = 39
+horizontal_alignment = 1
+text = "0"
+
+[node name="NextPerk" type="Label" parent="Root/Score"]
+theme_type_variation = &"StrongLabel"
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.98, 0.83, 0.46, 1)
+horizontal_alignment = 1
+text = "TRAIL MAGNET  /  150 m"
+
+[node name="Progress" type="Control" parent="Root/Score"]
+custom_minimum_size = Vector2(0, 16)
+mouse_filter = 2
+script = ExtResource("12")
+
+[node name="Actions" type="HBoxContainer" parent="Root"]
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -145.0
+offset_right = -18.0
+offset_top = 18.0
+mouse_filter = 2
+alignment = 2
+
+[node name="Sound" type="Button" parent="Root/Actions"]
+custom_minimum_size = Vector2(38, 38)
+focus_mode = 0
+icon = ExtResource("8")
+icon_alignment = 1
+expand_icon = true
+tooltip_text = "Mute / unmute (M)"
+
+[node name="Fullscreen" type="Button" parent="Root/Actions"]
+custom_minimum_size = Vector2(38, 38)
+focus_mode = 0
+icon = ExtResource("9")
+icon_alignment = 1
+expand_icon = true
+tooltip_text = "Fullscreen (F11)"
+
+[node name="Pause" type="Button" parent="Root/Actions"]
+custom_minimum_size = Vector2(38, 38)
+focus_mode = 0
+icon = ExtResource("7")
+icon_alignment = 1
+expand_icon = true
+tooltip_text = "Pause (Esc)"
+
+[node name="Notice" type="Label" parent="Root"]
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 0.19
+anchor_bottom = 0.19
+offset_left = -280.0
+offset_right = 280.0
+theme_type_variation = &"StrongLabel"
+theme_override_font_sizes/font_size = 23
+theme_override_colors/font_color = Color(1, 0.83, 0.39, 1)
+theme_override_colors/font_outline_color = Color(0.025, 0.03, 0.06, 1)
+theme_override_constants/outline_size = 7
+horizontal_alignment = 1
+
+[node name="Bottom" type="HBoxContainer" parent="Root"]
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -247.0
+offset_right = 247.0
+offset_top = -82.0
+offset_bottom = -16.0
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="Nitro" type="PanelContainer" parent="Root/Bottom"]
+custom_minimum_size = Vector2(145, 0)
+mouse_filter = 2
+
+[node name="Content" type="VBoxContainer" parent="Root/Bottom/Nitro"]
+mouse_filter = 2
+
+[node name="Slots" type="Control" parent="Root/Bottom/Nitro/Content"]
+custom_minimum_size = Vector2(110, 25)
+mouse_filter = 2
+script = ExtResource("13")
+icon = ExtResource("3")
+capacity = 3
+
+[node name="Charge" type="ProgressBar" parent="Root/Bottom/Nitro/Content"]
+custom_minimum_size = Vector2(0, 4)
+max_value = 3.0
+show_percentage = false
+mouse_filter = 2
+
+[node name="Key" type="Label" parent="Root/Bottom/Nitro/Content"]
+theme_type_variation = &"StrongLabel"
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.63, 0.76, 0.83, 1)
+horizontal_alignment = 1
+text = "SPACE"
+
+[node name="Speed" type="PanelContainer" parent="Root/Bottom"]
+custom_minimum_size = Vector2(150, 0)
+theme_type_variation = &"SpeedPanel"
+mouse_filter = 2
+
+[node name="Content" type="VBoxContainer" parent="Root/Bottom/Speed"]
+mouse_filter = 2
+
+[node name="SpeedRow" type="HBoxContainer" parent="Root/Bottom/Speed/Content"]
+alignment = 1
+mouse_filter = 2
+
+[node name="Icon" type="TextureRect" parent="Root/Bottom/Speed/Content/SpeedRow"]
+custom_minimum_size = Vector2(21, 19)
+texture = ExtResource("10")
+expand_mode = 1
+stretch_mode = 5
+mouse_filter = 2
+
+[node name="Value" type="Label" parent="Root/Bottom/Speed/Content/SpeedRow"]
+theme_type_variation = &"DisplayLabel"
+theme_override_font_sizes/font_size = 30
+horizontal_alignment = 1
+text = "104"
+
+[node name="Unit" type="Label" parent="Root/Bottom/Speed/Content"]
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.63, 0.76, 0.83, 1)
+horizontal_alignment = 1
+text = "KM/H"
+
+[node name="Ammo" type="PanelContainer" parent="Root/Bottom"]
+custom_minimum_size = Vector2(145, 0)
+mouse_filter = 2
+
+[node name="Content" type="VBoxContainer" parent="Root/Bottom/Ammo"]
+mouse_filter = 2
+
+[node name="Slots" type="Control" parent="Root/Bottom/Ammo/Content"]
+custom_minimum_size = Vector2(118, 25)
+mouse_filter = 2
+script = ExtResource("13")
+icon = ExtResource("4")
+capacity = 6
+
+[node name="Key" type="Label" parent="Root/Bottom/Ammo/Content"]
+theme_type_variation = &"StrongLabel"
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.63, 0.76, 0.83, 1)
+horizontal_alignment = 1
+text = "F  /  0"

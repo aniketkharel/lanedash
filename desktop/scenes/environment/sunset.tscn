@@ -1,0 +1,50 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="Shader" path="res://src/render/shaders/sky.gdshader" id="1"]
+[ext_resource type="Shader" path="res://src/render/shaders/sunset.gdshader" id="2"]
+
+[sub_resource type="ShaderMaterial" id="SkyMaterial"]
+shader = ExtResource("1")
+
+[sub_resource type="Sky" id="Atmosphere"]
+sky_material = SubResource("SkyMaterial")
+radiance_size = 2
+process_mode = 1
+
+[sub_resource type="Environment" id="Environment"]
+background_mode = 2
+sky = SubResource("Atmosphere")
+ambient_light_source = 2
+ambient_light_color = Color(0.47, 0.46, 0.72, 1)
+ambient_light_energy = 0.45
+reflected_light_source = 1
+
+[sub_resource type="SphereMesh" id="SunSphere"]
+radius = 42.0
+height = 84.0
+radial_segments = 96
+rings = 48
+
+[sub_resource type="ShaderMaterial" id="SolarSurface"]
+shader = ExtResource("2")
+
+[node name="SunsetEnvironment" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment")
+
+[node name="Sun" type="MeshInstance3D" parent="."]
+position = Vector3(0, 36, -345)
+mesh = SubResource("SunSphere")
+material_override = SubResource("SolarSurface")
+cast_shadow = 0
+
+[node name="Sunlight" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-13, 172, 0)
+light_color = Color(1, 0.65, 0.42, 1)
+light_energy = 0.75
+
+[node name="CoolFill" type="DirectionalLight3D" parent="."]
+rotation_degrees = Vector3(-42, -32, 0)
+light_color = Color(0.35, 0.63, 0.91, 1)
+light_energy = 0.3

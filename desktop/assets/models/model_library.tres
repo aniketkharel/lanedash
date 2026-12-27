@@ -1,0 +1,28 @@
+[gd_resource type="Resource" load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://src/render/models/model_library.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/models/car.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/models/barrier.tscn" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/models/cone.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://scenes/models/roadblock.tscn" id="5"]
+[ext_resource type="PackedScene" path="res://scenes/models/coin.tscn" id="6"]
+[ext_resource type="PackedScene" path="res://scenes/models/nitro.tscn" id="7"]
+[ext_resource type="PackedScene" path="res://scenes/models/ammo.tscn" id="8"]
+[ext_resource type="PackedScene" path="res://scenes/models/ramp.tscn" id="9"]
+[ext_resource type="PackedScene" path="res://scenes/models/cone_pair.tscn" id="10"]
+[ext_resource type="PackedScene" path="res://scenes/models/left.tscn" id="11"]
+[ext_resource type="PackedScene" path="res://scenes/models/right.tscn" id="12"]
+
+[resource]
+script = ExtResource("1")
+car = ExtResource("2")
+barrier = ExtResource("3")
+cone = ExtResource("4")
+roadblock = ExtResource("5")
+coin = ExtResource("6")
+nitro = ExtResource("7")
+ammo = ExtResource("8")
+ramp = ExtResource("9")
+cone_pair = ExtResource("10")
+left = ExtResource("11")
+right = ExtResource("12")

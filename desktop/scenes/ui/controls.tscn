@@ -1,0 +1,39 @@
+[gd_scene format=3]
+
+[node name="Controls" type="VBoxContainer"]
+
+[node name="Heading" type="Label" parent="."]
+theme_type_variation = &"DisplayLabel"
+theme_override_font_sizes/font_size = 27
+text = "CONTROLS"
+horizontal_alignment = 1
+
+[node name="Help" type="Label" parent="."]
+autowrap_mode = 2
+text = "Select an action to change its keyboard binding."
+
+[node name="Left" type="Button" parent="."]
+text = "STEER LEFT"
+
+[node name="Right" type="Button" parent="."]
+text = "STEER RIGHT"
+
+[node name="Boost" type="Button" parent="."]
+text = "NITRO"
+
+[node name="Fire" type="Button" parent="."]
+text = "FIRE"
+
+[node name="Trick" type="Button" parent="."]
+text = "AIR TRICK"
+
+[node name="Fixed" type="Label" parent="."]
+theme_override_font_sizes/font_size = 15
+autowrap_mode = 2
+text = "Arrows: steer  •  Esc: pause  •  F11: fullscreen  •  M: mute\nController: left stick / A boost / X fire / Y trick"
+
+[node name="Reset" type="Button" parent="."]
+text = "RESET DEFAULTS"
+
+[node name="Back" type="Button" parent="."]
+text = "BACK"
