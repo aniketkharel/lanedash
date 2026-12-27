@@ -92,32 +92,26 @@ assert.equal(shots, 3, 'Keyboard and mouse clicks must still work');
 
 const installHandlers = {};
 const titleHandlers = {};
-const appButton = { hidden: false, addEventListener: (name, fn) => { installHandlers[name] = fn; } };
-const installHelp = { hidden: true, textContent: '' };
 const titleButton = { hidden: true, addEventListener: (name, fn) => { titleHandlers[name] = fn; } };
 const titleHelp = { hidden: true, textContent: '' };
-const offlineStatus = { hidden: true, textContent: '' };
 let registered = null;
 let prompted = false;
 window.matchMedia = () => ({ matches: false });
 window.isSecureContext = true;
 window.addEventListener = (name, fn) => { installHandlers[name] = fn; };
 document.readyState = 'complete';
-document.getElementById = (id) => ({ installApp: appButton, installHelp, installTitle: titleButton, installTitleHelp: titleHelp, offlineStatus })[id];
+document.getElementById = (id) => ({ installTitle: titleButton, installTitleHelp: titleHelp })[id];
 Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
   value: { serviceWorker: { register: async (url) => { registered = url; return { active: {} }; }, ready: Promise.resolve({}) } },
 });
 setupInstall();
 assert(titleButton.hidden);
-await installHandlers.click();
-assert(installHelp.textContent.includes('Add to Home Screen'));
 installHandlers.beforeinstallprompt({ preventDefault() {}, prompt: async () => { prompted = true; }, userChoice: Promise.resolve({ outcome: 'accepted' }) });
 assert(!titleButton.hidden);
 await titleHandlers.click();
 assert(prompted);
 installHandlers.appinstalled();
-assert(appButton.hidden);
 assert(titleButton.hidden);
 Object.defineProperty(navigator, 'userAgent', { value: 'iPhone Safari', configurable: true });
 setupInstall();
@@ -128,7 +122,6 @@ assert(!titleHelp.hidden);
 registerOffline();
 await new Promise((resolve) => setTimeout(resolve, 0));
 assert.equal(registered, './sw.js');
-assert.equal(offlineStatus.textContent, 'Offline play ready');
 
 const manifest = JSON.parse(await readFile(join(root, 'manifest.webmanifest'), 'utf8'));
 assert.equal(manifest.display, 'standalone');

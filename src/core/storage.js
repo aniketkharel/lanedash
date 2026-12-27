@@ -100,7 +100,6 @@ export const CONTRACT_KEY = 'laneDash.contract';
 export const BEST_RUN_KEY = 'laneDash.bestRun';
 export const DAILY_KEY = 'laneDash.daily';
 export const PROFILE_KEY = 'laneDash.profile';
-export const PLAYTEST_KEY = 'laneDash.playtest';
 
 function loadJson(key, fallback = null) {
   try {
@@ -147,14 +146,6 @@ export function loadDailyState() {
 
 export function saveDailyState(state) {
   saveJson(DAILY_KEY, state);
-}
-
-export function loadPlaytestStats() {
-  return loadJson(PLAYTEST_KEY, null);
-}
-
-export function savePlaytestStats(stats) {
-  saveJson(PLAYTEST_KEY, stats);
 }
 
 export function defaultProfile() {

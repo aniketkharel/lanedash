@@ -47,7 +47,6 @@ import { MEDAL_ORDER, betterMedal, medalForRivals, medalForScore } from './medal
 import { NitroSystem } from './nitro.js';
 import { masteryRank, RunObjective } from './objectives.js';
 import { PERK_RULES, RunPerks } from './perks.js';
-import { PlaytestStats } from './playtest.js';
 import { RunScore } from './score.js';
 import { DriftSteering } from './steering.js';
 import { StyleSystem } from './style.js';
@@ -80,7 +79,6 @@ export class Game {
     this.perks = new RunPerks();
     this.objective = new RunObjective();
     this.runRewardUnlocks = [];
-    this.playtest = new PlaytestStats();
     this.haptics = new Haptics();
     this.daily = new DailyChallenges();
     this.waves = new WaveDirector();
@@ -297,7 +295,6 @@ export class Game {
     this.hud.toast('RUN GOAL COMPLETE', 'gold');
     this.sfx.setPiece();
     this.saveRunReward();
-    this.playtest.completeObjective();
   }
 
   recordMastery() {
@@ -438,7 +435,6 @@ export class Game {
       this.profile.objectiveRuns += 1;
       saveProfile(this.profile);
     }
-    this.playtest.begin(daily ? 'daily' : 'endless', replay);
     this.ammo = 0;
     this.boostsUsed = 0;
     this.nextWaveTravel = WORLD.firstWaveAt;
@@ -482,7 +478,6 @@ export class Game {
   }
 
   clearRace() {
-    this.playtest.end('abandoned', this.travel, this.perks.unlocked);
     this.haptics.cancel();
     this.raceScene?.clear();
     this.race = null;
@@ -546,7 +541,6 @@ export class Game {
       });
     }
     this.mode = 'rivals';
-    this.playtest.begin('rivals', replay);
     this.state = 'playing';
     this.dailyRun = false;
     this.overlayShown = false;
@@ -1115,7 +1109,6 @@ export class Game {
     if (reason === 'interruption') {
       const steering = this.mode === 'rivals' ? this.race.player.steering : this.steering;
       steering.velocity = 0;
-      this.playtest.interrupt();
     }
     this.hud.showPausedObjective(this.objective);
     this.hud.setState('paused');
@@ -1142,7 +1135,6 @@ export class Game {
   crash(barrier) {
     if (this.state !== 'playing') return;
     this.state = 'over';
-    this.playtest.end('wipeouts', this.travel, this.perks.unlocked);
     this.haptics.pulse('crash');
     this.overlayShown = false;
     this.crashT = 0;
@@ -1286,7 +1278,6 @@ export class Game {
 
   finishRace(result) {
     if (this.state === 'over') return;
-    this.playtest.end('finished', result.distance);
     this.state = 'over';
     this.overlayShown = true;
     this.hud.setState('over');

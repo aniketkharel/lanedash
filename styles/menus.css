@@ -290,7 +290,6 @@
   line-height: 1.4;
 }
 
-#installApp[hidden], #installHelp[hidden], #offlineStatus[hidden],
 #installTitle[hidden], #installTitleHelp[hidden], #hapticsRow[hidden] { display: none; }
 
 .menu-choice small {
@@ -808,3 +807,41 @@
 .contract-medal[hidden] { display: none; }
 .contract-medal[data-tier="silver"] { background: linear-gradient(135deg, #ffffff, #cfd8e6 50%, #8b98ad); color: #1c2430; }
 .contract-medal[data-tier="bronze"] { background: linear-gradient(135deg, #ffbf8d, #d68a52 55%, #8a4f25); color: #241207; }
+
+.menu-header {
+  position: relative;
+}
+
+.menu-icon-link {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid rgba(160, 190, 215, 0.24);
+  border-radius: 8px;
+  background: rgba(19, 25, 42, 0.65);
+  color: rgba(247, 242, 232, 0.86);
+  text-decoration: none;
+  transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.menu-icon-link:hover,
+.menu-icon-link:focus-visible {
+  border-color: rgba(62, 242, 214, 0.55);
+  background: rgba(62, 242, 214, 0.1);
+  color: var(--cyan);
+  outline: none;
+}
+
+.menu-icon-link:focus-visible {
+  box-shadow: 0 0 0 2px rgba(62, 242, 214, 0.35);
+}
+
+.menu-icon-link svg {
+  width: 21px;
+  height: 21px;
+  display: block;
+}

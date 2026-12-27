@@ -232,17 +232,10 @@ Supabase.
   ammo buttons. Navigate menus with the arrow keys or `W`/`A`/`S`/`D`, select with `Enter`
   or `Space`, and go back with `Esc`.
 
-## Playtesting
+## Manual testing
 
-**Settings → Export playtest report** downloads a local JSON report. It contains runs started,
-replays, wipeouts, finished races, abandoned runs, interruptions, completed objectives, average
-wipeout distance and the highest perk reached in each recorded Endless run. Unresolved starts
-include runs that are still paused or ended through a browser close/reload. The report uses
-aggregate counters, contains no player identifier and is never uploaded by the game.
-
-For a beta session, ask players to try several Endless runs, retry the Daily Run, and play one
-Rivals race. Test Android and iOS installation, launch once with airplane mode enabled after
-**Offline play ready**, and switch tabs or lock the device during a run to verify that resuming
-requires an explicit action. Ask for the exported report plus any feedback about steering,
-pickup visibility and where runs feel too difficult. Real-device frame pacing, touch comfort
-and player retention still need testing on the target phones.
+For a beta session, try several Endless runs, retry the Daily Run, play one Rivals race and
+complete a private online Duel. Test Android and iOS installation from the title screen, launch
+once with airplane mode enabled after offline setup, and switch tabs or lock the device during
+a run to verify that resuming requires an explicit action. Real-device frame pacing, touch
+comfort and player retention still need testing on the target phones.

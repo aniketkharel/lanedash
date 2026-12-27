@@ -26,7 +26,6 @@ export class Menus {
     this.hapticsRow = document.getElementById('hapticsRow');
     this.hapticsSwitch = document.getElementById('settingsHaptics');
     this.hapticsValue = document.getElementById('hapticsValue');
-    this.playtestSummary = document.getElementById('playtestSummary');
     this.paintOptions = document.getElementById('paintOptions');
     this.paintName = document.getElementById('paintName');
     this.paintHint = document.getElementById('paintHint');
@@ -75,7 +74,6 @@ export class Menus {
       if (this.game.haptics.enabled) this.game.haptics.pulse('hit');
       this.syncHaptics();
     });
-    document.getElementById('playtestReport').addEventListener('click', () => this.downloadPlaytest());
     this.raceBotCount.min = String(RACE.minBots);
     this.raceBotCount.max = String(RACE.maxBots);
     this.raceBotCount.value = String(RACE.defaultBots);
@@ -138,7 +136,6 @@ export class Menus {
     }
     this.syncAudio();
     this.syncHaptics();
-    this.syncPlaytest();
     this.syncPaint();
     this.syncRaceSetup();
     this.syncDaily();
@@ -158,7 +155,6 @@ export class Menus {
     if (screen === 'settings') {
       this.syncAudio();
       this.syncHaptics();
-      this.syncPlaytest();
     }
     if (screen === 'garage') this.syncPaint();
     if (screen === 'rivals') this.syncRaceSetup();
@@ -204,25 +200,6 @@ export class Menus {
     this.hapticsSwitch.disabled = !haptics.supported;
     this.hapticsSwitch.setAttribute('aria-checked', String(haptics.enabled));
     this.hapticsValue.textContent = haptics.enabled ? 'On' : 'Off';
-  }
-
-  syncPlaytest() {
-    const { modes } = this.game.playtest.report();
-    const runs = Object.values(modes).reduce((total, mode) => total + mode.started, 0);
-    const average = modes.endless.averageWipeoutMeters;
-    this.playtestSummary.textContent = `Local only · ${runs} ${runs === 1 ? 'run' : 'runs'} started${average === null ? '' : ` · ${average} m avg. wipeout`}`;
-  }
-
-  downloadPlaytest() {
-    const report = this.game.playtest.report();
-    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = 'lane-dash-playtest.json';
-    document.body.append(link);
-    link.click();
-    link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   syncPaint() {
