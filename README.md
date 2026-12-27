@@ -1,241 +1,230 @@
 # Lane Dash
 
-![preview](./preview.png)
+![Lane Dash preview](./preview.png)
 
-Lane Dash is a lightweight 2.5D arcade lane-dodging game built with Three.js. You drift a
-cel-shaded low-poly car down a three-lane synthwave highway, dodging barrier rows, chaining
-coins, grabbing nitro bottles and firing rounds to smash blocks. Flat-shaded 3D objects with ink
-outlines sit over a hand-drawn 2D sky that cycles from night through dawn, day and dusk, and the
-same run works on desktop and touch devices with no build step.
+Lane Dash is a small browser arcade game I built with Three.js: you drive a cel-shaded low-poly
+car down a three-lane synthwave highway, dodge barriers, chain coins, grab nitro and shoot the odd
+block out of your way. The car and obstacles are flat-shaded 3D with heavy ink outlines, sitting
+over a hand-drawn 2D sky that rolls from night into dawn, day and dusk while you play.
 
-> **Rivals update:** offline Rivals now includes 60-second Sprint, 15-second-cut Knockout,
-> targeted lane sabotage, same-lane drafting with slingshots, combo stealing, Golden Fever,
-> translucent ghost rivals and a compact proximity HUD. Rules are detailed in the Rivals
-> section below.
->
-> **Online Duel beta:** private 1v1 Duel over Supabase is implemented and verified live with two
-> browsers, including room codes, invite links, host-authoritative sync, rematch and reconnect
-> handling. Add the public Supabase URL and publishable key to enable it; setup is covered in
-> the Online Duel section below. Offline play stays unchanged without configuration.
+It runs on desktop and phones, installs as a PWA, and works offline after the first visit. There's
+no bundler or build step — Three.js, the fonts and the Supabase browser bundle are vendored right
+in the repo. You can play with keyboard or touch, race AI rivals in a few different formats, or
+play a private best-of-three Duel against a friend over Supabase.
 
-## Setup
+The live version is at [playlanedash.vercel.app](https://playlanedash.vercel.app/).
 
-Requires Python 3 (or any static file server) and a modern browser.
+## Run it locally
+
+All you need is Python 3 (or any static file server) and a modern browser.
 
 ```powershell
-cd C:\Users\anike\Projects\lane-dash
+git clone https://github.com/aniketkharel/lanedash.git
+cd lanedash
 python -m http.server 5173
 ```
 
-Open <http://localhost:5173>. There is nothing to compile, bundle or install; Three.js and
-the fonts are vendored locally. Once the offline cache has been installed, Lane Dash can run
-without an internet connection.
+Then open <http://localhost:5173>. There is nothing to compile or install. Once the service worker
+has finished caching the app shell, Lane Dash will keep working without a connection.
 
-## Mobile and PWA
+## What's in the game
 
-- **Touch controls:** drag on the road to steer and use a second finger for nitro or fire;
-  sensitivity is adjustable in Settings from 50% to 250% and saved (above 150% applies to
-  touch/pen input only; keyboard steering is unchanged). The first touch run shows a short
-  **DRAG ← → TO STEER** coach that disappears when you steer.
-- **Touch HUD:** compact speed icon + number on the left, charged nitro-can icons in the
-  centre, and the ammo button on the right. Layout adapts to viewport, orientation, safe areas
-  and sustained low frame rates (warm-up stutter is ignored; resolution scales down to 0.5× and
-  recovers). Backgrounding or blurring the page pauses a run and clears held input.
-- **Install:** Lane Dash is an installable PWA with a relative-scope manifest, standalone
-  portrait display and home-screen icons. The main menu shows **Install app** when a native
-  install prompt is available or on iOS. Settings also offers installation help; on iPhone use
-  Safari's **Share → Add to Home Screen**.
-- **Haptic feedback:** supported touch devices get short, rate-limited pulses for coins, close
-  calls and impacts. Haptics can be toggled in Settings and stop when a run pauses.
-- **Offline:** `sw.js` precaches the app shell, scripts, models, styles, local fonts, icons and
-  vendored Three.js. After the first load, Settings reports **Offline play ready** and Endless,
-  Daily Run and Rivals work without a network connection. Audio is synthesized locally.
-- **Hosting and updates:** publish the repository root to any HTTPS static host, keeping
-  relative paths intact (`vendor/`, `src/`, `styles/`, `assets/`, `manifest.webmanifest`,
-  `sw.js`). After changing app assets run `node scripts/update-offline.mjs` to regenerate
-  `sw.js`; installed clients pick up the new cache after their old game windows close.
-  `bun scripts/check-mobile.mjs` validates touch, install and offline logic, and
-  `bun scripts/check-retention.mjs` checks objectives, daily repeatability, haptics, local records
-  and interruption handling with the actual gameplay models. `bun scripts/check-render.mjs`
-  checks ink batches, shared car meshes and backdrop caches. No API server is needed for
-  Endless or offline Rivals.
+### Endless
 
-## Online Duel (Supabase beta)
+The main mode. Speed and obstacle density ramp up over the first 1,750 metres, with a wave
+generator that always leaves a reachable route through each row.
 
-Private 1v1 Duel is available from **Multiplayer → Host room / Join room** when public Supabase
-configuration is present. It keeps the best-of-three format with two human seats, four-character
-room codes and shareable `?room=CODE` links. The host chooses the round distance in the lobby:
-600 m (quick), 900 m, 1200 m (default standard) or 1500 m (long); offline AI Duel stays 600 m.
-Online play uses synchronized countdowns, host-authoritative state at 15 Hz with server-timestamp
-interpolation and local steering prediction, guest input throttled to 15 Hz plus keepalives,
-state-piggybacked feedback events, reconnect checkpoints, and a connection-lost result without
-awarding wins. Online results stay separate from offline medals, daily goals, paints and
-`rivalsWins`. Creating a room or opening an invite signs in anonymously and loads the vendored
-Supabase browser client lazily; without configuration or while offline the Host/Join screens show a
-clear unavailable state and offline play remains unchanged.
+- **Coin streak:** every four coins in a row bumps the multiplier up to `x5`. A missed coin only
+  drops it one tier, and clearing a whole coin trail gives you a one-use **Shield** that absorbs
+  the next miss. Score from every source uses the current multiplier.
+- **Nitro:** collect floating nitro cans for a three-second burn with a pickup magnet, wider FOV,
+  speed lines and blue-white exhaust flames, followed by a short rest. You can stack up to three
+  charges, shown as nitro-can icons instead of a charge bar. A pity timer makes sure one shows up
+  if you've gone five rows without a can.
+- **Ammo and firing:** an ammo crate appears on the third wave and more show up as the run gets
+  harder. Fire a tracer down your lane to smash the first barrier ahead.
+- **Close calls and smashes:** close calls use a time-based danger window so they feel the same at
+  any speed. Both close calls and barrier smashes pay 25% more while nitro is active.
+- **Style rank:** a C → B → A → S meter builds from close calls, streaks, pickups, smashes,
+  boosts and set pieces, and decays if you play too safely. Rank-ups give an instant score bonus.
+- **Perks:** each Endless run has a small progression track — Trail Magnet at 150 m, Extended
+  Shield at 350 m, Nitro Overcharge at 600 m, Twin Shot at 900 m, Style Surge at 1,300 m and
+  Fever Horizon at 1,800 m. Progress resets every run.
+- **Run goals and mastery:** Endless rotates through six small objectives (coins, close calls,
+  distance, smashes, boosts, style). Finish five to unlock **Aurora** paint. Reaching 1,800 m
+  earns a mastery clear and unlocks **Overdrive** paint; further clears earn Overdrive ranks.
+- **Set pieces:** roughly every 460 m you'll hit a named event — Coin Rush, Slalom, Ramp Row,
+  Gauntlet, Coin Gate or Zigzag.
+- **Contracts:** cycle a risk contract from the title footer. **High Stakes** gives +12% pace and
+  +50% coin value; **No Rest** removes nitro cooldown, shortens boosts by 28% and adds +10%
+  score; **FRAGILE** gives Rivals four armour and better knockout bounties. Daily runs and
+  non-matching modes always use Standard.
+- **Best-run delta:** your best run is saved as a score/time profile, and a live `±N vs best`
+  delta sits under your score while you chase it. The wipeout card tells you how close you got.
 
-To enable it: apply `supabase/migrations/20261227000000_duel_rooms.sql`, enable Anonymous Sign-Ins,
-disable Realtime **Allow public access**, copy `.env.example` to `.env.local`, set
-`SUPABASE_URL` and the public `SUPABASE_PUBLISHABLE_KEY`, then run
-`bun scripts/apply-public-config.mjs`. The generator writes the gitignored
-`src/net/public-config.env.js`, so project values are never committed to the repository. For Vercel,
-add those same two variables in **Project Settings → Environment Variables** and deploy normally;
-there is no build command. The `/api/config` serverless function reads them at runtime and the
-browser loads that public config when online play is opened. Never put a secret or service-role
-key in either place. Full setup, limits and security notes are in
-`supabase/README.md`. `bun scripts/check-network.mjs` covers the online engine, protocol,
-interpolation, reconnection, message budget and two-client in-memory integration without contacting
-Supabase.
+### Daily Run and Rivals
 
-## Features
+- **Daily challenge:** three date-seeded goals (two Endless and one Rivals), a shared seeded
+  Daily Run, a common medal target and a local best score for the day. The obstacle layout and
+  pickups come from the date seed and distance, not from your score, frame rate or boost use.
+  Daily retries stay in Daily mode; goals reset at 00:00 UTC.
+- **Grand Prix:** pick one to five AI rivals and Easy, Normal or Hard difficulty, then race
+  2,000 m on a shared track. Each rival has a bit of personality — Vex shoots, Volt collects,
+  Nyx chases, Axel brawls, Ghost mixes it up.
+- **Duel:** a best-of-three series against one AI rival, 600 m per round.
+- **Sprint:** six racers, 60 active seconds, scored by points and then distance. Everyone starts
+  with five armour and no nitro or ammo, and wipeouts put you into a two-second ghosted respawn
+  instead of ending your race.
+- **Knockout:** six racers, with the lowest-ranked racer cut every 15 seconds until one is left.
+  Same zeroed starting resources and respawn rules as Sprint.
 
-- **Drift steering:** hold `A`/`D` or `←`/`→` on desktop, or drag and hold on the road on
-  touch. Lanes are guides — release and the car settles where you leave it, including on a
-  lane divider.
-- **Coin-streak multiplier:** every 4 consecutive coins raises the multiplier one step up to
-  `x5`. A missed coin now drops the multiplier by only one tier instead of resetting to `x1`,
-  and collecting every coin in a trail grants a one-use **SHIELD** that absorbs the next miss
-  and keeps the streak alive. All score sources pay at the current multiplier.
-- **Close calls:** the danger window is now time-based (about 0.3 seconds of approach at any
-  speed), so late dodges feel equally fair at every pace. Close calls and barrier smashes pay
-  25% more while a nitro burn is active.
-- **Nitro boost:** collect floating nitro bottles (worth one charge, or two while your streak is hot),
-  then press `Space`/`Shift` or tap the nitro button for a 3-second burst of speed, pickup magnet,
-  wider FOV, speed lines and twin cyan-white exhaust flames with warm tips, followed by a short
-  rest before the next burn. Held charges are shown
-  as full nitro-can icons — one icon disappears per burn, and the button label switches to
-  `BOOSTING` / `RESTING` while a charge is burning or recovering. No charge bars. A pity
-  timer guarantees a nitro drop within five rows without one.
-- **Ammo and firing:** the third wave includes a guaranteed ammo crate, followed by drops that
-  become more frequent as the run gets harder. Press `F` or tap the ammo icon to send a tracer
-  up your lane and smash the first barrier ahead; an empty magazine clicks.
-- **Endless, fair wave generator:** speed and the chance of two blocked lanes increase over
-  the first 1,750 metres. Each previous open lane has a reachable route into the next row,
-  and consecutive coin trails require at most a one-lane swerve. Every double-blocked row is
-  followed by an easier breather row, and optional **greed coin lines** occasionally appear in
-  a lane a barrier just vacated — safe lanes stay safe, but late swerves pay extra.
-- **Style / Heat rank:** a C → B → A → S style meter fills from close calls, coin streaks, nitro
-  pickups, smashes, boosts, ammo and set pieces, and decays if you play too safe. Each rank-up
-  grants an instant score bonus and a callout.
-- **Endless perk track:** each regular run unlocks Trail Magnet at 150 m (perfect trails attract
-  coins for 2 seconds), Extended Shield at 350 m (two protected misses per perfect trail), Nitro
-  Overcharge at 600 m (boosting smashes cones), Twin Shot at 900 m (one ammo can clear two lanes),
-  Style Surge at 1,300 m (S rank earns a one-time bonus coin trail), and Fever Horizon at 1,800 m
-  (x5 and a 30-coin streak trigger 6 seconds of free shots and 50% extra coin points, once per run).
-  The compact HUD and wipeout card show distance to the next perk. Progress resets each run;
-  seeded Daily Runs and Rivals retain their own rules.
-- **Run goals and mastery:** regular Endless runs rotate through six small objectives covering
-  coins, close calls, distance, smashes, boosts and style. The start callout, pause panel and
-  wipeout card show the objective; completing five permanently unlocks Aurora paint. Reaching
-  1,800 m in a run adds one mastery clear, unlocks Overdrive paint on the first clear, and earns
-  Overdrive ranks I, II and III at 1, 3 and 10 clears. These rewards are cosmetic and saved as
-  soon as earned.
-- **Set pieces:** every ~460 m the wave generator weaves in a named event from a six-piece
-  rotation — **Coin Rush** (12 coins across all lanes), **Slalom** (three staggered barriers
-  with a guided coin path), **Ramp Row** (launch over a full-width barrier wall for a bonus and
-  three smashed blocks), **Gauntlet** (three quick blockers with a safe swerving coin line),
-  **Coin Gate** (outer-lane roadblocks squeezing a coin trail and nitro through the centre) and
-  **Zigzag** (four staggered blockers with a guided right-to-left coin path).
-- **Daily challenge + seeded run:** the Daily screen offers three date-seeded goals (two
-  Endless objectives plus one Rivals objective), a separate **Daily Run** built from today's
-  shared seed with a standard contract, a common medal target, and a persistent today's-best
-  score on the device. The daily obstacle layout and pickup quantities are determined by the
-  seed and scheduled distance, independent of player score, frame rate or boost use. Daily
-  retries stay in Daily mode. Goals track progress across Endless, Daily Run and Rivals and
-  reset at 00:00 UTC for all players.
-- **Best-run pressure:** your best run records a score/time profile. During a new run a live
-  `±N vs best` delta appears under the score, and the wipeout card highlights how close you
-  were (`43 points from your best`, `2 coins from x3`, daily-best deltas, completed goals).
-- **Risk contracts:** cycle a contract from the title footer. **High Stakes** (Endless: +12%
-  pace, coins worth +50%), **No Rest** (Endless: no nitro cooldown, 28% shorter boost, +10%
-  score) or **FRAGILE** (Rivals: 4 armor, knockouts pay +2 ammo and +1 nitro). Daily runs and
-  non-matching modes use the Standard contract.
-- **Road obstacles:** small traffic cones and directional chevron signs dominate early runs.
-  Striped barricades, paired cones and concrete roadblocks become more common with distance.
-  Chevron signs point toward an adjacent open lane. Dodges, close calls and smashes award
-  points according to the obstacle's difficulty, with the coin-streak multiplier applied.
-- **Pickup visibility:** bright gold coins, electric-blue nitro bottles and lime-green ammo crates
-  use luminous shading to stand apart from the darker road obstacles.
-- **Forgiving collisions:** hitboxes cover the car's front, sides and rear with a small margin,
-  and follow each obstacle's individual footprint. Wider obstacles leave room to steer through
-  the middle lane.
-- **Callouts and juice:** multiplier tiers, close calls, pickups, barrier smashes, a tally
-  every 1,000 points, a `NEW BEST!` shout when you pass your record, and a 6-stat wipeout
-  summary. Coin pickups fire floating score numbers (rapid coins merge into one growing `+N`),
-  a live `STREAK n` chip, spark bursts, gold/pink/teal edge flashes, speed-line surges and a
-  boost FOV kick keep the loop punchy. Best score, sound settings and car paint persist in
-  `localStorage`.
-- **Menus & garage:** main menu with Daily and contract selector, pause, results, settings,
-  garage, controls and quit screens. Settings include a volume slider, sound toggle, touch
-  sensitivity and optional haptics. Ten car paints have a live preview — four are available
-  from the start and six unlock through
-  milestones (Mint: 10 close calls, Ember: win 2 Rivals, Midnight: reach Style rank A, Chrome:
-  smash 25 barriers, Aurora: 5 run goals, Overdrive: 1 mastery clear). Locked paints show their
-  requirement, and unlocks persist in the player profile. Multiplayer includes **Rivals** offline bot races and host and join screen layouts,
-  with networked room actions awaiting networking.
-- **Medals & contract badges:** every run and race earns a Bronze, Silver or Gold medal with
-  the next target shown on the result card (`2396 pts to Gold`, `Win top 2 for Silver`,
-  `Win 2–0 for Gold`). Medals are saved per contract (Standard, High Stakes, No Rest) and per
-  Rivals difficulty, shown as small indicators on the title contract button and Rivals
-  difficulty buttons, and the active contract appears as a coloured badge on results.
-- **Rivals:** choose one to five AI rivals — each with a personality (Vex shoots, Volt collects,
-  Nyx chases, Axel brawls, Ghost mixes it up) — and Easy, Normal or Hard difficulty. **Grand
-  Prix** races run 2,000 m on a shared track, **Duel** is a best-of-three series, and the
-  six-racer **Sprint** and **Knockout** formats always field five rivals on a 6 km course.
-  Sprint lasts 60 active seconds and ranks by score, then distance; Knockout removes the
-  lowest-ranked racer every 15 seconds until one survivor remains. Both timed formats start
-  every racer with zero nitro, zero ammo and five armor, and wipeouts cause a 2-second ghosted
-  respawn instead of ending the race. Sprint and Knockout leave classic medals, daily goals and
-  paint-win records untouched.
-- **Rivals mechanics:** every racer keeps independent score, style, streak shields and coin
-  trails. **Drafting** requires holding 5–22 m behind an active rival in the same lane for 1.2 s,
-  shows a wind arc to the ghost, recharges nitro at one charge per 5 s, and grants one +25%
-  slingshot when you leave that lane. Perfect Trails and S-rank style transitions trigger a
-  combo steal against the racer exactly one rank ahead (a streak shield first, otherwise up to
-  150 points, with a 3 s cooldown). Coins and close calls fill a **Golden Fever** meter against a
-  ranked rival reference — the rival gaining momentum pushes yours back 25% of the gain. At 100
-  momentum Fever runs for 5 s with free-ammo shots (keeping the 0.7 s fire rate) and doubled coin
-  score, then locks the meter for 10 s. In timed formats, shooting an ordinary cone, cone-pair or
-  roadblock sends a 0.85 s warned lane hazard after the racer one rank ahead (rank two when you
-  lead); only that racer can hit or shoot it, and placement always leaves a reachable lane.
-  Classic Grand Prix keeps the original slipstream, comeback ammo/nitro trickle, rubber-banding
-  and 2,000 m rules; Easy still starts with one nitro, and ammo/nitro rows still mirror into
-  every open lane. The HUD adds a timer, score, momentum bar with rival reference marker, a
-  six-dot pack rail, projected lane warnings, and at most two nearest rivals shown as inked
-  translucent ghosts with distance pills — all six racers stay in the simulation.
-- **Day/night cycle:** the world runs a 2.5-minute loop (night → dawn → day → dusk → night) that
-  keeps moving across runs, races, menus and pauses. Sky gradient, stars, sun height/colours,
-  striped sun cut-outs, clouds, skyline, warm window lights, fog, road tint, neon edges and
-  the Three.js key/fill/rim lights all cross-fade together, and night falls back to the exact
-  neon look. A light HUD scrim keeps scores and icons readable in daylight.
-- **Compact HUD:** multiplier + streak chip, score and a small Endless perk track up top;
-  a small speed icon + number, nitro-can charge icons and an ammo button along the bottom.
-- **Comic art:** two-tone cel shading, bold ink outlines, rear-glass reflection slashes and
-  hatch marks on the car panels, an inked skyline, and a moving, hand-lined asphalt texture.
-  Dark-framed neon rails, posts and lane dashes share the synthwave day/night palette with
-  the illustrated obstacles, coins, nitro bottles and ammo. Drifting lean, contact shadows,
-  boost streaks, camera shake, crash spin and the existing HUD are retained.
-- **Performance:** the player car and rivals share one baked model and ink batch (5 vehicle
-  draw calls for the player, 4 per rival), with independent paint buffers. A shared flame sprite
-  adds one draw call per boosting car. The road uses 5
-  draw calls including instanced posts and dashes. Skyline masks, hatch art, stars, windows
-  and the sun buffer are cached offscreen; the theme composite is updated 4 times a second.
-  Sparks/popups are bounded DOM pools, and
-  adaptive resolution drops further (down to 0.5×) before recovering on sustained smooth
-  frames.
-- **Procedural audio & music:** engine note that rises with speed, synthesised UI, pickup,
-  boost, firing and crash sounds, a coin blip that climbs a pentatonic ladder with your streak,
-  and a lightweight scheduled synth bed (bass + arpeggio) whose intensity follows Style rank
-  and opens up during nitro. Everything is generated with WebAudio — no audio files.
-- **Controls:** hold-to-steer, `Space`/`Shift`/`↑` boost, `F` fire, `Enter` start, `P`/`Esc`
-  pause, `R` restart, `M` mute; on touch, drag to steer and use the on-screen nitro and
-  ammo buttons. Navigate menus with the arrow keys or `W`/`A`/`S`/`D`, select with `Enter`
-  or `Space`, and go back with `Esc`.
+In the timed modes every racer has their own score, style rank, shields and coin trails. Drafting
+behind an active rival in the same lane for 1.2 seconds recharges nitro and gives you a +25%
+slingshot when you pull out of their lane. Completing a trail or hitting S rank lets you steal
+from the racer one rank ahead (their shield first, otherwise up to 150 points). Coins and close
+calls fill a Golden Fever meter; when it fills, you get five seconds of free shots and double coin
+score, then the meter locks for ten seconds. Shooting a cone, cone-pair or roadblock sends a
+telegraphed lane hazard after the racer ahead — it only affects them, and the game always leaves
+them a reachable lane.
 
-## Manual testing
+Sprint and Knockout results don't touch classic medals, daily goals or paint-win records. Classic
+Grand Prix keeps the original slipstream, comeback trickle and rubber-banding, and the older
+2,000 m format.
 
-For a beta session, try several Endless runs, retry the Daily Run, play one Rivals race and
-complete a private online Duel. Test Android and iOS installation from the title screen, launch
-once with airplane mode enabled after offline setup, and switch tabs or lock the device during
-a run to verify that resuming requires an explicit action. Real-device frame pacing, touch
-comfort and player retention still need testing on the target phones.
+### Online Duel (Supabase)
+
+Private 1v1 Duel lives under **Multiplayer → Host room / Join room** when Supabase is configured.
+
+- The host sets the round distance in the lobby: **600 m** (quick), **900 m**, **1200 m**
+  (default) or **1500 m** (long). Offline AI Duel stays at 600 m.
+- Rooms get a four-character code and a shareable `?room=CODE` link.
+- The host runs the authoritative simulation and sends compact state at 15 Hz. The guest gets
+  immediate local steering prediction, host-timestamp interpolation, a reconnect grace window
+  with a resume countdown, and a clear connection-lost result if the other side disappears.
+- Online matches stay separate from offline medals, daily goals, paint unlocks and Rivals wins.
+- Opening Host or Join signs in anonymously and loads the vendored Supabase client lazily. If
+  nothing is configured, or you're offline, those screens tell you online play is unavailable and
+  everything else keeps working.
+
+To set it up yourself:
+
+1. Apply `supabase/migrations/20261227000000_duel_rooms.sql` to your Supabase project.
+2. Enable **Anonymous Sign-Ins** in Authentication settings.
+3. Turn off **Allow public access** in Realtime settings so private-channel policies are enforced.
+4. Copy `.env.example` to `.env.local` and fill in `SUPABASE_URL` and
+   `SUPABASE_PUBLISHABLE_KEY`.
+5. Run `bun scripts/apply-public-config.mjs` for local development. It writes the gitignored
+   `src/net/public-config.env.js`, so project values never end up in Git.
+
+For Vercel, add those same two variables in **Project Settings → Environment Variables** and
+deploy normally. There is no build command: `api/config.js` is a tiny serverless function that
+returns only the public URL and publishable key from the runtime environment, and the browser
+fetches `/api/config` when you open online play. Never put a `service_role` or `sb_secret_...`
+key in either place. More detail on the schema, policies and limits is in
+[`supabase/README.md`](supabase/README.md).
+
+## Mobile, offline and install
+
+- **Touch controls:** drag on the road to steer and use a second finger for nitro or fire.
+  Touch sensitivity runs from 50% to 250% in Settings and is saved per device — values above 150%
+  only affect touch/pen input, so keyboard steering stays the same. A short
+  **DRAG ← → TO STEER** coach shows on your first touch run.
+- **Haptics:** supported phones get short vibration pulses for coins, close calls, hits and
+  crashes, with longer pulses for the big hits. You can toggle haptics in Settings; turning them
+  on gives you a test buzz. iPhones and some browsers don't expose the vibration API, so the
+  setting stays hidden there.
+- **Adaptive rendering:** the canvas drops resolution down to 0.5× if frames stay slow and
+  climbs back when things are smooth again. Warm-up stutters are ignored. Blurring or hiding the
+  page pauses a run and clears held inputs.
+- **Install:** Lane Dash is a proper PWA with standalone portrait display and home-screen icons.
+  The title screen shows **Install app** when your browser offers an install prompt (or on iOS,
+  where it explains Share → Add to Home Screen). Settings keeps the audio, haptics and touch
+  sensitivity controls.
+- **Offline:** `sw.js` precaches the app shell, scripts, models, styles, fonts, icons and vendored
+  Three.js. After the first load you can play Endless, Daily Run and offline Rivals with no
+  connection. All audio is generated with WebAudio, so there are no sound files to cache.
+
+If you change anything under `src/`, `styles/`, `assets/` or `vendor/`, regenerate the service
+worker cache with:
+
+```powershell
+node scripts/update-offline.mjs
+```
+
+Installed clients pick up the new cache once their old game windows are closed and the page is
+reloaded.
+
+## Art, audio and feel
+
+- **Comic look:** two-tone cel shading, thick ink outlines, rear-glass reflection slashes, hatch
+  marks on the car panels, an inked skyline and moving hand-lined asphalt. Neon rails, posts and
+  lane dashes share the synthwave palette with the obstacles, coins, nitro and ammo.
+- **Day/night loop:** a 2.5-minute cycle moves the sun, sky, stars, clouds, skyline lights, fog
+  and road tint together. Night settles back into the original neon look.
+- **Pickups vs obstacles:** coins are bright lemon-gold discs with a pale center, nitro bottles
+  are electric blue and ammo crates are lime green. Cones are red-orange with white bands and a
+  dark base, so they don't get confused with coins at speed.
+- **Procedural sound:** engine pitch follows speed, UI and gameplay sounds are synthesized, the
+  coin blip climbs a pentatonic ladder with your streak, and a lightweight bass/arpeggio bed
+  follows your Style rank and opens up during nitro.
+- **Performance:** the player and rivals share one baked car model and ink batch, with separate
+  paint buffers. The road uses instanced posts and dashes, skyline/sky art is cached offscreen,
+  sparks and score popups are bounded DOM pools, and resolution adapts before effect quality
+  does.
+
+## Controls
+
+| Action | Desktop | Touch |
+| --- | --- | --- |
+| Steer | Hold `A`/`D` or `←`/`→` | Drag left or right |
+| Boost | `Space`, `Shift` or `↑` | Swipe up or tap nitro |
+| Fire | `F` | Tap ammo |
+| Start / Restart | `Enter` / `R` | Tap buttons |
+| Pause | `P` or `Esc` | Tap pause |
+| Mute | `M` | Tap mute |
+
+Menus work with the arrow keys or `W`/`A`/`S`/`D`, `Enter`/`Space` to select, and `Esc` to go
+back. The Settings header has a small GitHub icon linking back to
+[the repo](https://github.com/aniketkharel/lanedash).
+
+## Project layout and checks
+
+```text
+index.html                  entry page and menu markup
+src/main.js                 boot and wiring
+src/game/                   game loop, modes, steering, scoring, Rivals simulation
+src/render/                 Three.js scene, ink shader, road, cars and low-poly models
+src/ui/                     HUD, menus, input, haptics, feedback, install/offline helpers
+src/core/                   tuning config, storage, utilities
+src/net/                    online Duel protocol, controllers and Supabase transport
+styles/                     responsive CSS
+assets/icons/               app icons, favicons and HUD SVG icons
+vendor/                     local Three.js and Supabase browser bundle (with licenses)
+api/config.js               Vercel runtime config endpoint for online play
+supabase/                   SQL migration and online setup guide
+scripts/                    offline cache generator and test scripts
+sw.js                       generated service worker cache
+```
+
+There's no npm dependency tree; the checks run with Bun and plain Node.
+
+```powershell
+bun scripts/check-mobile.mjs      # touch input, install, offline cache, storage limits
+bun scripts/check-retention.mjs   # objectives, daily fairness, haptics, persistence
+bun scripts/check-render.mjs      # car batching, ink, road instancing, cached art
+bun scripts/check-rivals.mjs      # Sprint/Knockout, sabotage, drafting, Fever, snapshots
+bun scripts/check-network.mjs     # online protocol, interpolation, reconnect, rematch
+```
+
+`check-network.mjs` runs a full two-client Duel over an in-memory transport without touching
+Supabase. I also tested the deployed flow live with two browsers: anonymous sign-in, room codes,
+invite links, ready-up, synced countdown, steering and firing, round changes, results, rematch,
+forfeit and connection-lost cleanup.
+
+## Manual testing notes
+
+If you're trying it with other people, run a few Endless runs, retry the Daily Run, play a Rivals
+race and finish a private online Duel. Try installing from the title screen on Android and iOS,
+then launch once with airplane mode on after the cache is ready. Switching tabs or locking the
+phone during a run should pause it and wait for you to resume. Real-phone frame pacing and touch
+comfort are still worth checking on older devices.
