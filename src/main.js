@@ -97,9 +97,11 @@ function init() {
   const sensitivityValue = document.getElementById('touchSensitivityValue');
   const syncSensitivity = () => {
     const percent = Math.round(input.sensitivity * 100);
+    const min = Number(sensitivity.min) || 50;
+    const max = Number(sensitivity.max) || 250;
     sensitivity.value = String(percent);
     sensitivityValue.textContent = `${percent}%`;
-    sensitivity.style.setProperty('--range-fill', `${percent - 50}%`);
+    sensitivity.style.setProperty('--range-fill', `${((percent - min) / (max - min)) * 100}%`);
   };
   sensitivity.addEventListener('input', () => {
     input.setSensitivity(Number(sensitivity.value) / 100);

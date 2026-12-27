@@ -3,6 +3,8 @@ export const MUTED_KEY = 'laneDash.muted';
 export const VOLUME_KEY = 'laneDash.volume';
 export const PAINT_KEY = 'laneDash.paint';
 export const TOUCH_KEY = 'laneDash.touchSensitivity';
+export const TOUCH_SENSITIVITY_MIN = 0.5;
+export const TOUCH_SENSITIVITY_MAX = 2.5;
 export const HAPTICS_KEY = 'laneDash.haptics';
 
 export function loadHaptics() {
@@ -15,8 +17,11 @@ export function saveHaptics(enabled) {
 
 export function loadTouchSensitivity() {
   try {
-    const value = Number(window.localStorage.getItem(TOUCH_KEY));
-    return value >= 0.5 && value <= 1.5 ? value : 1;
+    const raw = window.localStorage.getItem(TOUCH_KEY);
+    if (raw === null || raw === '') return 1;
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value <= 0) return 1;
+    return Math.min(TOUCH_SENSITIVITY_MAX, Math.max(TOUCH_SENSITIVITY_MIN, value));
   } catch { return 1; }
 }
 

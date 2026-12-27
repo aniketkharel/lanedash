@@ -34,7 +34,8 @@ without an internet connection.
 ## Mobile and PWA
 
 - **Touch controls:** drag on the road to steer and use a second finger for nitro or fire;
-  sensitivity is adjustable in Settings and saved. The first touch run shows a short
+  sensitivity is adjustable in Settings from 50% to 250% and saved (above 150% applies to
+  touch/pen input only; keyboard steering is unchanged). The first touch run shows a short
   **DRAG ← → TO STEER** coach that disappears when you steer.
 - **Touch HUD:** compact speed icon + number on the left, charged nitro-can icons in the
   centre, and the ammo button on the right. Layout adapts to viewport, orientation, safe areas

@@ -1,4 +1,4 @@
-import { loadTouchSensitivity, saveTouchSensitivity } from '../core/storage.js';
+import { loadTouchSensitivity, saveTouchSensitivity, TOUCH_SENSITIVITY_MAX, TOUCH_SENSITIVITY_MIN } from '../core/storage.js';
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
 export function bindActionButton(element, action, immediateTouch = false) {
@@ -57,7 +57,7 @@ export class Input {
   }
 
   setSensitivity(value) {
-    this.sensitivity = clamp(value, 0.5, 1.5);
+    this.sensitivity = clamp(Number(value) || 1, TOUCH_SENSITIVITY_MIN, TOUCH_SENSITIVITY_MAX);
     saveTouchSensitivity(this.sensitivity);
   }
 
@@ -153,6 +153,7 @@ export class Input {
     if (Input.isInteractive(event.target) || this.pointer) return;
     this.pointer = {
       id: event.pointerId,
+      type: event.pointerType,
       x: event.clientX,
       y: event.clientY,
       startTime: performance.now(),
@@ -180,7 +181,9 @@ export class Input {
 
     const width = this.stage.clientWidth;
     const deadzone = Math.max(8, width * 0.018);
-    const range = deadzone + Math.max(24, width * 0.085) / this.sensitivity;
+    const touchPointer = pointer.type === 'touch' || pointer.type === 'pen';
+    const sensitivity = touchPointer ? this.sensitivity : Math.min(this.sensitivity, 1.5);
+    const range = deadzone + Math.max(24, width * 0.085) / sensitivity;
 
     let steer = 0;
     if (absX > deadzone && absX > absY * 0.75) {
