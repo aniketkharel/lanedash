@@ -3,6 +3,7 @@
 .gitattributes
 .gitignore
 README.md
+scripts/
 .vercel/
 supabase/
 .env

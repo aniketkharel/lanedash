@@ -78,9 +78,10 @@ disable Realtime **Allow public access**, copy `.env.example` to `.env.local`, s
 `SUPABASE_URL` and the public `SUPABASE_PUBLISHABLE_KEY`, then run
 `bun scripts/apply-public-config.mjs`. The generator writes the gitignored
 `src/net/public-config.env.js`, so project values are never committed to the repository. For Vercel,
-add those same two variables in **Project Settings → Environment Variables**; `vercel.json` runs the
-generator during the build and fails with a clear message if either is missing. Never put a secret
-or service-role key in either place. Full setup, limits and security notes are in
+add those same two variables in **Project Settings → Environment Variables** and deploy normally;
+there is no build command. The `/api/config` serverless function reads them at runtime and the
+browser loads that public config when online play is opened. Never put a secret or service-role
+key in either place. Full setup, limits and security notes are in
 `supabase/README.md`. `bun scripts/check-network.mjs` covers the online engine, protocol,
 interpolation, reconnection, message budget and two-client in-memory integration without contacting
 Supabase.

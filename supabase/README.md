@@ -38,14 +38,18 @@ bun scripts/apply-public-config.mjs
 ```
 
 The generator writes the gitignored `src/net/public-config.env.js` and refuses secret keys; do not
-commit that file. `src/net/public-config.js` only contains the empty loader defaults. On Vercel, add
-`SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in Project Settings → Environment Variables for the
-environments you deploy; the included `vercel.json` runs `node scripts/apply-public-config.mjs` as
-the build command so the generated file exists only in the processed deployment; the build fails
-with a clear message if either variable is missing. For an intentionally offline-only local build,
-leave the variables unset and do not run the generator; the default loader reports "Online play is
-not configured" while offline play stays available. Locally, run the generator once after filling
-`.env.local`.
+commit that file. `src/net/public-config.js` only contains the empty loader defaults.
+
+**Vercel (recommended):** add `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in Project Settings →
+Environment Variables for the environments you deploy, then deploy normally with no build command.
+`api/config.js` is a small serverless function that returns only the public URL and publishable key
+from those runtime env vars; the browser fetches `/api/config` when online play is opened. If the
+variables are missing, online play shows its unavailable state while offline play still works.
+`.env.local` is not uploaded.
+
+**Local development:** fill `.env.local` and run `bun scripts/apply-public-config.mjs` once to create
+the gitignored `src/net/public-config.env.js`; a plain static server cannot run `/api/config`. Leave
+it ungenerated to use the offline-only state locally.
 
 ## 3. What is protected where
 
