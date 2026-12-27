@@ -1,6 +1,6 @@
 import { loadHaptics, saveHaptics } from '../core/storage.js';
 
-const PULSES = { coin: 15, closeCall: 20, hit: 38, crash: 65 };
+const PULSES = { coin: 25, closeCall: 35, hit: 60, crash: 110 };
 
 export class Haptics {
   constructor() {

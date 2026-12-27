@@ -72,6 +72,7 @@ export class Menus {
     this.soundSwitch.addEventListener('click', () => this.toggleMute());
     this.hapticsSwitch.addEventListener('click', () => {
       this.game.haptics.setEnabled(!this.game.haptics.enabled);
+      if (this.game.haptics.enabled) this.game.haptics.pulse('hit');
       this.syncHaptics();
     });
     document.getElementById('playtestReport').addEventListener('click', () => this.downloadPlaytest());
