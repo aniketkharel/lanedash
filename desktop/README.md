@@ -70,6 +70,8 @@ Daily runs, LAN multiplayer and the dev flags `--classic`, `--smoke`, `--preview
 
 LAN rooms support up to six human racers over UDP port 7777. Open **LAN Multiplayer**, enter a callsign and host or join by private IPv4 address. The host picks the format and difficulty; everyone sees the same three-second countdown and shared day/night clock. Each racer has five lives, and wipeouts cost one life and briefly slow you down.
 
+**LAN is experimental.** Local socket and lobby checks have passed. Real matches across separate computers with different local network and firewall configurations still need verification. The host opens UDP 7777 for the lifetime of the room, including the results screen so rematches work. A joining player uses a temporary UDP port. Leaving the room, disconnecting or removing the LAN session closes the corresponding socket.
+
 | Format | How it ends |
 | --- | --- |
 | Sprint | Highest score after 60 seconds |
@@ -145,6 +147,8 @@ godot --headless --path desktop --script res://tests/lan_loopback.gd -- --host
 godot --headless --path desktop --script res://tests/lan_loopback.gd -- --guest
 ```
 
+Run `godot --headless --path desktop --script res://tests/lan_port_check.gd` with UDP 7777 available to verify socket release, reconnecting, host shutdown and session teardown on one machine.
+
 The LAN transport is a small UDP protocol; there is no dedicated server or internet matchmaking. Matchmaking and accounts belong to the web edition.
 
 ## Checks and benchmarks
@@ -195,8 +199,20 @@ This repo shares its root with the web edition. Always import `desktop/project.g
 - `.gitignore` excludes `/desktop/addons/`, `/desktop/demo/`, `/desktop/road_demos/`, the @icons picker, `.godot/`, exports and local logs. I removed the unused wide preview sandbox, old local demo clutter, orphaned icons and dead combat helpers in the final cleanup pass.
 - Git attributes enforce LF line endings and mark binary assets; `.editorconfig` uses tabs for GDScript and shaders.
 
-Export presets are not committed yet; export builds are intended for `desktop/exports/` and are ignored. Keep keys in the ignored export cache.
+### Windows beta build
+
+`desktop/export_presets.cfg` is committed and defines the **Windows Desktop** release preset. Project metadata is set in `project.godot` (`config/version = 0.1.0-beta.1`, app icon and dark boot splash); the app icon comes from the web edition's `app-512.png` and a matching multi-size `.ico` lives in `assets/ui/`.
+
+Build the beta from the repo root with:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File desktop/tools/build_windows_beta.ps1 -Godot "C:\path\to\Godot_v4.8-stable_win64_console.exe"
+```
+
+The script runs `--wide-check` and `--smoke` first (pass `-SkipTests` to skip them), imports assets, exports the release build with an embedded PCK, and moves Terrain3D's Windows release DLL from beside the exe into `addons/terrain_3d/bin/` — the exported `.gdextension` resolves its library at that relative addon path, so keep that folder next to `LaneDash.exe`. It then adds `README.txt`, third-party license texts, a zip archive and a `.sha256` file under the ignored `desktop/exports/` folder.
+
+The current artifact is `desktop/exports/LaneDash-0.1.0-beta.1-win64.zip` (~40 MB compressed; the single-file `LaneDash.exe` is ~103 MB with the PCK embedded) and `desktop/exports/LaneDash-beta-win64/` is the unzipped stage. The exported build was verified from a fresh extraction of the zip: `--wide-check`, `--smoke` and a windowed `--title-shot` all pass with the Terrain3D valley loading and no missing-extension warnings. The exe is unsigned, so Windows SmartScreen may warn on first launch; testers can use **More info → Run anyway**. Testers' saves and logs live in `%APPDATA%\Godot\app_userdata\Lane Dash`. Export output and credentials are ignored by Git; only the preset, icons and build script are committed.
 
 ## Known gaps / next pass
 
-The wide highway is the default solo experience, but classic-only features are still waiting to be ported: contracts, heat gates, Daily mini-contracts, the boss, weather and AI rivals. Ghost playback, styles, combat, ramps, cosmetics, settings and LAN/classic already work. The next useful pass is a real LAN playtest with the new overhead marker and a focused balance pass on ammo/ramp rewards before bringing LimboAI in for wide rivals.
+The wide highway is the default solo experience. Contracts, heat gates, Daily mini-contracts, the boss, weather and AI rivals are still waiting to be ported from the classic mode. Ghost playback, styles, combat, ramps, cosmetics and settings are available, and the classic LAN mode is ready for further playtesting. The next useful pass is a real LAN playtest with the new overhead marker and a focused balance pass on ammo/ramp rewards before bringing LimboAI in for wide rivals.

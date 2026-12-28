@@ -28,6 +28,9 @@ func _ready() -> void:
 	multiplayer.server_disconnected.connect(func(): close(); lost_connection.emit())
 	multiplayer.connection_failed.connect(func(): close(); lost_connection.emit())
 
+func _exit_tree() -> void:
+	close()
+
 func host(player_name: String) -> Error:
 	close()
 	var peer:=ENetMultiplayerPeer.new()
@@ -237,7 +240,7 @@ func close() -> void:
 	round_id+=1
 	racers.clear()
 	last_attack.clear()
-	if multiplayer.multiplayer_peer:
+	if multiplayer and multiplayer.multiplayer_peer:
 		multiplayer.multiplayer_peer.close()
 		multiplayer.multiplayer_peer=null
 

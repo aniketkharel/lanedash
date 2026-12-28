@@ -1,16 +1,23 @@
 # Lane Dash
 
+**[Download the latest desktop release on GitHub](https://github.com/aniketkharel/lanedash/releases)**
+
 ![Lane Dash preview](./preview.png)
 
-Lane Dash is a small browser arcade game I built with Three.js: you drive a cel-shaded low-poly
-car down a three-lane synthwave highway, dodge barriers, chain coins, grab nitro and shoot the odd
-block out of your way. The car and obstacles are flat-shaded 3D with heavy ink outlines, sitting
-over a hand-drawn 2D sky that rolls from night into dawn, day and dusk while you play.
+Lane Dash started as a small arcade game I built with Three.js, with the idea of making a PWA
+I could play on my phone or in a browser on my PC. I got so hooked on playing it myself that I
+kept thinking of things I wanted to add. Eventually, I took the same idea into Godot Engine and
+built a native desktop version, keeping the synthwave art style and arcade feel I loved.
 
-It runs on desktop and phones, installs as a PWA, and works offline after the first visit. There's
-no bundler or build step — Three.js, the fonts and the Supabase browser bundle are vendored right
-in the repo. You can play with keyboard or touch, race AI rivals in a few different formats, or
-play a private best-of-three Duel against a friend over Supabase.
+In the original web edition, you drive a cel-shaded low-poly car down a three-lane synthwave
+highway, dodge barriers, chain coins, grab nitro and shoot the odd block out of your way. The car
+and obstacles are flat-shaded 3D with heavy ink outlines, sitting over a hand-drawn 2D sky that
+rolls from night into dawn, day and dusk while you play.
+
+The web version runs on desktop and phones, installs as a PWA, and works offline after the first
+visit. There's no bundler or build step — Three.js, the fonts and the Supabase browser bundle
+are vendored right in the repo. You can play with keyboard or touch, race AI rivals in a few
+different formats, or play a private best-of-three Duel against a friend over Supabase.
 
 The live version is at [playlanedash.vercel.app](https://playlanedash.vercel.app/).
 
@@ -232,5 +239,7 @@ comfort are still worth checking on older devices.
 ## Native desktop edition
 
 The [desktop project](desktop/) is a native Godot 4.8 edition built around a wide seven-lane solo highway with boost ramps, trick/slam air moves, bullet and missile perks, a Terrain3D valley and a floating marker so you can spot your own car in LAN packs. It also includes local LAN rooms, a garage, separate music/effects volume controls and remappable keys, all in the same comic-inked style.
+
+**LAN multiplayer is experimental.** Local connection and socket cleanup checks have passed, but complete LAN matches across separate computers still need proper playtesting.
 
 Open [desktop/project.godot](desktop/project.godot) in Godot and press F5. See the [desktop README](desktop/README.md) for the model and sound asset workflow, controls, Git setup and development checks. Both editions share this repository.
