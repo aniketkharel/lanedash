@@ -8,6 +8,7 @@ const HAZARDS = {
 	"right": {"half_width":0.85, "pass":5, "close":15, "smash":25},
 	"barrier": {"half_width":0.88, "pass":7, "close":20, "smash":35},
 	"roadblock": {"half_width":1.04, "pass":10, "close":30, "smash":50},
+	"mine": {"half_width":0.55, "pass":5, "close":16, "smash":24},
 }
 
 static func is_hazard(kind: String) -> bool:

@@ -12,6 +12,8 @@ Open Godot 4.8 (standard edition), import [project.godot](project.godot), and pr
 | Nitro | Space | A |
 | Fire | F | X |
 | Air trick | Q | Y |
+| Shockwave Slam (airborne) | S / Down | B |
+| Active reload / Rail-Beam | F at sweet spot (at 0/5 ammo) | X |
 | Start or retry | Enter | |
 | Pause or resume | Esc | |
 | Fullscreen | F11 | |
@@ -114,6 +116,15 @@ Open [billboard.tscn](scenes/environment/billboard.tscn) to adjust Headline, Sub
 
 The day/night cycle lives in [day_cycle.gd](src/render/day_cycle.gd). It ports the web `dayCycle.js` four-keyframe interpolation (`night`, `dawn`, `day`, `dusk`) at 4 Hz over a 150-second loop, with editable palette data adapted to the muted comic look. Races start at dusk (`RACE_START_SECONDS = 112.5`); the title keeps the sunset composition. Theme updates change sky/sun uniforms, ambient and directional lights, skyline windows, mountain/terrain haze, road tones, scenery ink shading, lit windows/neon and streetlamp glow without rebuilding meshes, materials or skies. Sun position/scale is smoothed between updates. [asphalt.gdshader](src/render/shaders/asphalt.gdshader), [terrain.gdshader](src/render/shaders/terrain.gdshader), [scenery_ink.gdshader](src/render/shaders/scenery_ink.gdshader), [skyline.gdshader](src/render/shaders/skyline.gdshader) and [mountain.gdshader](src/render/shaders/mountain.gdshader) expose shared theme uniforms.
 
+## Sensory juice, stunts, rivals and ghost garage
+
+- **GameEvents autoload** ([game_events.gd](src/core/game_events.gd)) is the shared signal bus for `obstacle_smashed`, `multiplier_changed`, `boss_defeated`, `fever_started`, hitstop, reload, slam and rail-beam events.
+- **Camera and juice:** [camera_rig.gd](src/render/camera_rig.gd) lerps FOV 65→85 from base speed to max multiplier + Nitro, adds spring-damped lane-bank roll and trauma shake. [juice_overlay.gd](src/ui/juice_overlay.gd) + [juice_overlay.gdshader](src/render/shaders/juice_overlay.gdshader) draw radial inked speed lines, a 1-frame black/white comic invert flash and `trigger_hitstop(duration, flash_invert)` (0.05× time-scale for 0.035 s).
+- **Four-stem music:** [dynamic_audio_manager.gd](src/audio/dynamic_audio_manager.gd) plays synchronized `bass`, `drums`, `arp` and `lead` loops from `assets/audio/music/` (regenerate with [generate_music.mjs](tools/generate_music.mjs)); arp fades in at X3 and lead at X5/Fever.
+- **Stunts:** [stunt_pool.gd](src/render/stunt_pool.gd) preallocates inked glowing ramps, shockwave rings, rail beams, spike mines and debris chunks at `_ready()`. Ramps launch a parabola with slight slow-mo apex; S/Down in air triggers Shockwave Slam (15 m hazard conversion into coins, hitstop and cyan ring). At 0/5 ammo an active-reload slider appears in the HUD; hitting F in the sweet spot refills to 5 and arms the next shot as a Piercing Rail-Beam that vaporizes the lane ahead.
+- **Boss & contracts:** [rival_boss_controller.gd](src/game/rival_boss_controller.gd) spawns THE INTERCEPTOR every 500 m with lane-shift telegraphs, spike mines, rear weak spot (shoot it or Nitro-ram from behind), multi-hitstop defeat, coin shower and persistent boss-win unlock progress. [contract_manager.gd](src/game/contract_manager.gd) drives the home CONTRACT selector: Standard 1.0×, Hyper Traffic 1.5×, Glass Cannon 2.0× and Overdrive Speed 2.5× with spacing/speed/glass-cannon changes and Gold Medal payouts saved in `profile.cfg`.
+- **Ghost & garage hub:** [ghost_recorder.gd](src/game/ghost_recorder.gd) records 20 Hz snapshots (`time`, `lane`, `pos_y`, `is_boosting`), saves the highest-scoring solo run to `user://best_ghost.dat`, and replays a translucent inked **PB GHOST** car in later runs. [garage_hub.tscn](scenes/ui/garage_hub.tscn) + [garage_hub.gd](src/ui/garage_hub.gd) provide a full-screen live 3D garage turntable toggled by **GARAGE VIEW / HIGHWAY VIEW**, cycling wraps, exhaust flame colors and hood turret attachments ([car_cosmetics.gd](src/render/models/car_cosmetics.gd)); Interceptor Pink flame unlocks at 1 boss win and Interceptor Rail turret at 2.
+
 ## Menus, sound and effects
 
 The [UI scenes](scenes/ui/) define the home, settings, controls, garage and HUD. Keep the named nodes that the scripts in src/ui use, or update their paths when renaming them. Shared styles live in [menu_theme.tres](assets/ui/menu_theme.tres) and [hud_theme.tres](assets/ui/hud_theme.tres); the original Bungee and Chakra Petch fonts are retained. Menu panels, icon buttons and HUD meters have small reusable scripts.
@@ -138,11 +149,12 @@ godot --path desktop -- --preview --drive --difficulty=Hard --cycle-at=0
 godot --path desktop -- --preview --drive --difficulty=Hard --cycle-at=37.5
 godot --path desktop -- --preview --drive --difficulty=Hard --cycle-at=75
 godot --path desktop -- --preview --drive --difficulty=Hard --cycle-at=112.5
+godot --path desktop -- --preview --garage-hub --fullscreen
 godot --path desktop -- --boost-demo
 godot --path desktop -- --benchmark --benchmark-seconds=20 --fullscreen
 ```
 
-The smoke test covers menus, settings, difficulty selection (keyboard/controller actions), per-difficulty best migration, day/night phases and wrap, pause/retry cycle behavior, progression, weapons, nitro, collision feedback and the scenery pool. The seeded [lan_track_check.gd](tests/lan_track_check.gd) compares Easy, Normal and Hard at two step sizes and perk states, verifies first pickup waves, repeat intervals and safe lanes, and confirms Normal keeps its original 290-encounter schedule (Easy 239, Hard 315). Preview options include `--title`, `--settings`, `--controls`, `--garage`, `--twin-shot`, `--impact`, `--portrait`, `--difficulty=` and `--cycle-at=<seconds>`; fixed cycle times 0 / 37.5 / 75 / 112.5 capture night / dawn / day / dusk. The road-at option captures a protected run at a chosen distance. The benchmark reports FPS and 95th-percentile frame time.
+The smoke test covers menus, settings, difficulty selection (keyboard/controller actions), per-difficulty best migration, day/night phases and wrap, pause/retry cycle behavior, camera rig/hitstop/audio stems, pooled ramps/shockwave/rail beams/debris, active reload, boss encounters and rewards, contract effects, ghost save/load/replay, garage hub cosmetics, progression, weapons, nitro, collision feedback and the scenery pool. The seeded [lan_track_check.gd](tests/lan_track_check.gd) compares Easy, Normal and Hard at two step sizes and perk states, verifies first pickup waves, repeat intervals and safe lanes, and confirms Normal keeps its original 290-encounter schedule (Easy 239, Hard 315). Preview options include `--title`, `--settings`, `--controls`, `--garage`, `--twin-shot`, `--impact`, `--portrait`, `--difficulty=` and `--cycle-at=<seconds>`; fixed cycle times 0 / 37.5 / 75 / 112.5 capture night / dawn / day / dusk. The road-at option captures a protected run at a chosen distance. The benchmark reports FPS and 95th-percentile frame time.
 
 For LAN testing, run both of these in separate terminals. The first hosts a room and the second joins it on the same machine. The [lan_game_check.gd](tests/lan_game_check.gd) harness can be used the same way to verify the full game integration.
 

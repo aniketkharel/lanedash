@@ -1,4 +1,4 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://src/ui/hud.gd" id="1"]
 [ext_resource type="Theme" path="res://assets/ui/hud_theme.tres" id="2"]
@@ -13,6 +13,7 @@
 [ext_resource type="Script" path="res://src/ui/hud_ring.gd" id="11"]
 [ext_resource type="Script" path="res://src/ui/perk_track.gd" id="12"]
 [ext_resource type="Script" path="res://src/ui/charge_slots.gd" id="13"]
+[ext_resource type="Script" path="res://src/ui/reload_meter.gd" id="14"]
 
 [node name="HUD" type="CanvasLayer"]
 layer = 2
@@ -171,6 +172,23 @@ icon_alignment = 1
 expand_icon = true
 tooltip_text = "Pause (Esc)"
 
+[node name="Reload" type="Control" parent="Root"]
+visible = false
+layout_mode = 1
+anchors_preset = 7
+anchor_left = 0.5
+anchor_top = 1.0
+anchor_right = 0.5
+anchor_bottom = 1.0
+offset_left = -150.0
+offset_top = -154.0
+offset_right = 150.0
+offset_bottom = -98.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+script = ExtResource("14")
+
 [node name="Notice" type="Label" parent="Root"]
 anchor_left = 0.5
 anchor_right = 0.5
@@ -268,7 +286,7 @@ custom_minimum_size = Vector2(138, 28)
 mouse_filter = 2
 script = ExtResource("13")
 icon = ExtResource("4")
-capacity = 6
+capacity = 5
 
 [node name="Key" type="Label" parent="Root/Bottom/Ammo/Content"]
 theme_type_variation = &"StrongLabel"

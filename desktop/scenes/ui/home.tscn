@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/ui/play.svg" id="1"]
 [ext_resource type="Texture2D" path="res://assets/ui/garage.svg" id="2"]
@@ -8,6 +8,7 @@
 [ext_resource type="Texture2D" path="res://assets/ui/trophy.svg" id="6"]
 [ext_resource type="Script" path="res://src/ui/icon_button.gd" id="7"]
 [ext_resource type="Texture2D" path="res://assets/ui/difficulty.svg" id="8"]
+[ext_resource type="Texture2D" path="res://assets/ui/contract.svg" id="9"]
 
 [node name="Home" type="VBoxContainer"]
 theme_override_constants/separation = 14
@@ -65,6 +66,20 @@ script = ExtResource("7")
 caption = "NORMAL"
 glyph = ExtResource("8")
 glyph_size = 23.0
+gap = 8.0
+
+[node name="ContractRow" type="HBoxContainer" parent="."]
+
+[node name="Contract" type="Button" parent="ContractRow"]
+custom_minimum_size = Vector2(0, 40)
+size_flags_horizontal = 3
+theme_type_variation = &"GhostButton"
+theme_override_font_sizes/font_size = 13
+tooltip_text = "Contract heat modifier (Left/Right to change)"
+script = ExtResource("7")
+caption = "STANDARD 1.0x"
+glyph = ExtResource("9")
+glyph_size = 21.0
 gap = 8.0
 
 [node name="Options" type="HBoxContainer" parent="."]

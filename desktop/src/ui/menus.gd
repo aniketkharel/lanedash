@@ -3,15 +3,21 @@ signal action_requested
 signal title_requested
 signal settings_changed
 signal difficulty_changed(difficulty: String)
+signal contract_changed(contract: String)
+signal garage_view_toggled(enabled: bool)
 
 const SettingsData = preload("res://src/core/settings.gd")
 const Difficulty = preload("res://src/game/difficulty.gd")
+const Contract = preload("res://src/game/contract_manager.gd")
 const Appearance = preload("res://src/render/models/car_appearance.gd")
 const ICON_TROPHY = preload("res://assets/ui/trophy.svg")
 const ICON_PAUSE = preload("res://assets/ui/pause.svg")
 const ICON_STREAK = preload("res://assets/ui/streak.svg")
 const ICON_BACK = preload("res://assets/ui/back.svg")
 const ICON_QUIT = preload("res://assets/ui/quit.svg")
+const ICON_GARAGE = preload("res://assets/ui/garage.svg")
+const ICON_PLAY = preload("res://assets/ui/play.svg")
+const CarCosmetics = preload("res://src/render/models/car_cosmetics.gd")
 var settings: SettingsData
 var model_library: Resource
 var current_page: String = "home"
@@ -19,22 +25,27 @@ var home_mode: String = "title"
 var controls_parent: String = "home"
 var binding: String = ""
 var garage_car: Node3D
+var garage_view_active: bool=false
 
 @onready var screen: Control = $Screen
 @onready var card: PanelContainer = $Screen/Card
 @onready var home: VBoxContainer = $Screen/Card/Home
 @onready var difficulty_button: Button = $Screen/Card/Home/PlayRow/Difficulty
+@onready var contract_button: Button = $Screen/Card/Home/ContractRow/Contract
 @onready var options: VBoxContainer = $Screen/Card/Settings
 @onready var controls: VBoxContainer = $Screen/Card/Controls
 @onready var garage: VBoxContainer = $Screen/Card/Garage
+@onready var view_toggle: Button = $Screen/ViewToggle
 
 func _ready() -> void:
 	home.get_node("PlayRow/Play").pressed.connect(func(): action_requested.emit())
 	difficulty_button.pressed.connect(func(): _cycle_difficulty(1))
+	contract_button.pressed.connect(func(): _cycle_contract(1))
 	home.get_node("Options/Garage").pressed.connect(func(): show_page("garage"))
 	home.get_node("Options/Settings").pressed.connect(func(): show_page("settings"))
 	home.get_node("Options/Controls").pressed.connect(func(): open_controls("home"))
 	home.get_node("Exit").pressed.connect(_exit_home)
+	view_toggle.pressed.connect(_toggle_garage_view)
 	options.get_node("Volume").value_changed.connect(_volume)
 	options.get_node("Mute").toggled.connect(func(value): settings.muted=value; changed())
 	options.get_node("Shake").toggled.connect(func(value): settings.screen_shake=value; changed())
@@ -87,7 +98,7 @@ func _build_garage() -> void:
 	view.look_at(Vector3(0,0.65,0))
 	view.fov=35
 	view.current=true
-	Appearance.apply(garage_car,settings.paint)
+	CarCosmetics.apply(garage_car,null,settings.paint,settings.exhaust_color,settings.turret_style,0)
 	garage.get_node("PaintName").text=Appearance.NAMES[settings.paint].to_upper()
 
 func _process(dt: float) -> void:
@@ -96,6 +107,7 @@ func _process(dt: float) -> void:
 
 func refresh_settings() -> void:
 	difficulty_button.caption=Difficulty.label(settings.difficulty)
+	contract_button.caption=Contract.caption(settings.contract)
 	options.get_node("Volume").set_value_no_signal(settings.volume*100)
 	options.get_node("VolumeLabel").text="VOLUME  %d%%" % roundi(settings.volume*100)
 	options.get_node("Mute").set_pressed_no_signal(settings.muted)
@@ -117,6 +129,25 @@ func _cycle_difficulty(direction: int) -> void:
 	changed()
 	difficulty_changed.emit(settings.difficulty)
 
+func _toggle_garage_view() -> void:
+	if current_page!="home" or home_mode!="title":
+		return
+	set_garage_view(not garage_view_active)
+	garage_view_toggled.emit(garage_view_active)
+
+func set_garage_view(active: bool) -> void:
+	garage_view_active=active
+	if view_toggle:
+		view_toggle.caption="HIGHWAY VIEW" if active else "GARAGE VIEW"
+		view_toggle.glyph=ICON_PLAY if active else ICON_GARAGE
+
+func _cycle_contract(direction: int) -> void:
+	if home_mode!="title" or current_page!="home":
+		return
+	settings.set_contract(Contract.next(settings.contract,direction))
+	changed()
+	contract_changed.emit(settings.contract)
+
 func set_title_best(best: int, difficulty: String) -> void:
 	settings.set_difficulty(difficulty)
 	difficulty_button.caption=Difficulty.label(settings.difficulty)
@@ -129,7 +160,7 @@ func _volume(value: float) -> void:
 
 func _paint(direction: int) -> void:
 	settings.paint=posmod(settings.paint+direction,Appearance.NAMES.size())
-	Appearance.apply(garage_car,settings.paint)
+	CarCosmetics.apply(garage_car,null,settings.paint,settings.exhaust_color,settings.turret_style,0)
 	garage.get_node("PaintName").text=Appearance.NAMES[settings.paint].to_upper()
 	changed()
 
@@ -144,15 +175,25 @@ func _bind(action: String) -> void:
 	controls.get_node("Help").text="Press a key for %s  (Esc to cancel)" % action
 
 func _input(event: InputEvent) -> void:
-	if binding=="" and screen.visible and current_page=="home" and home_mode=="title" and difficulty_button.has_focus():
-		if event.is_action_pressed("ui_left"):
-			get_viewport().set_input_as_handled()
-			_cycle_difficulty(-1)
-			return
-		if event.is_action_pressed("ui_right"):
-			get_viewport().set_input_as_handled()
-			_cycle_difficulty(1)
-			return
+	if binding=="" and screen.visible and current_page=="home" and home_mode=="title":
+		if difficulty_button.has_focus():
+			if event.is_action_pressed("ui_left"):
+				get_viewport().set_input_as_handled()
+				_cycle_difficulty(-1)
+				return
+			if event.is_action_pressed("ui_right"):
+				get_viewport().set_input_as_handled()
+				_cycle_difficulty(1)
+				return
+		elif contract_button.has_focus():
+			if event.is_action_pressed("ui_left"):
+				get_viewport().set_input_as_handled()
+				_cycle_contract(-1)
+				return
+			if event.is_action_pressed("ui_right"):
+				get_viewport().set_input_as_handled()
+				_cycle_contract(1)
+				return
 	if binding=="" or not screen.visible or not event is InputEventKey or not event.pressed or event.echo: return
 	get_viewport().set_input_as_handled()
 	var key: int=event.physical_keycode
@@ -181,6 +222,10 @@ func show_page(page: String) -> void:
 	$Screen/Shade.visible=page!="home" or home_mode!="title"
 	$Screen/Logo.visible=page=="home" and home_mode=="title"
 	$Screen/Tagline.visible=page=="home" and home_mode=="title"
+	$Screen/ViewToggle.visible=page=="home" and home_mode=="title"
+	if page!="home" and garage_view_active:
+		set_garage_view(false)
+		garage_view_toggled.emit(false)
 	card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM if page=="home" else Control.PRESET_CENTER)
 	card.offset_left=-280
 	card.offset_right=280
@@ -249,8 +294,12 @@ func show_menu(heading: String, detail: String, action: String) -> void:
 		badge_icon.texture=ICON_STREAK
 		exit_button.caption="MAIN MENU"
 		exit_button.glyph=ICON_BACK
+	if home_mode!="title" and garage_view_active:
+		set_garage_view(false)
+		garage_view_toggled.emit(false)
 	home.get_node("PlayRow/Play").caption=action
 	home.get_node("PlayRow/Difficulty").visible=home_mode=="title"
+	home.get_node("ContractRow").visible=home_mode=="title"
 	home.get_node("Options/Garage").visible=home_mode!="pause"
 	screen.show()
 	show_page("home")

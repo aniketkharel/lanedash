@@ -14,6 +14,10 @@ config/name="Lane Dash Desktop Prototype"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.8")
 
+[autoload]
+
+GameEvents="*res://src/core/game_events.gd"
+
 [display]
 
 window/size/viewport_width=600

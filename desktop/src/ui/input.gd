@@ -13,6 +13,7 @@ static func pressed(settings: Settings, action: String) -> bool:
 	if Input.is_physical_key_pressed(settings.keys[action]): return true
 	if action=="left": return Input.is_physical_key_pressed(KEY_LEFT)
 	if action=="right": return Input.is_physical_key_pressed(KEY_RIGHT)
+	if action=="boost" and Input.is_physical_key_pressed(KEY_W): return true
 	var pads := Input.get_connected_joypads()
 	if pads.is_empty(): return false
 	match action:
@@ -20,3 +21,9 @@ static func pressed(settings: Settings, action: String) -> bool:
 		"fire": return Input.is_joy_button_pressed(pads[0],JOY_BUTTON_X)
 		"trick": return Input.is_joy_button_pressed(pads[0],JOY_BUTTON_Y)
 	return false
+
+static func slam() -> bool:
+	if Input.is_physical_key_pressed(KEY_S) or Input.is_physical_key_pressed(KEY_DOWN): return true
+	var pads := Input.get_connected_joypads()
+	if pads.is_empty(): return false
+	return Input.is_joy_button_pressed(pads[0],JOY_BUTTON_B)

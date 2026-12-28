@@ -5,9 +5,13 @@ var wave: int = 0
 var last_ammo: int = 0
 var last_nitro: int = 0
 var preset: Dictionary = Difficulty.preset("Normal")
+var spacing_scale: float = 1.0
 
 func set_difficulty(value: String = "Normal") -> void:
 	preset = Difficulty.preset(value)
+
+func set_contract_spacing(scale: float) -> void:
+	spacing_scale=clampf(scale,0.5,1.5)
 
 func reset() -> void:
 	row=0
@@ -29,7 +33,7 @@ func advance(dx: float, travel: float, progress, trails: Dictionary, rng: Random
 	if row>0: return
 	var wave_distance:=travel+row if shared_track else travel
 	var offset: float=-row if shared_track else 0.0
-	row+=lerpf(float(preset.spacing_early),float(preset.spacing_late),clampf(wave_distance/1750,0,1))
+	row+=lerpf(float(preset.spacing_early),float(preset.spacing_late),clampf(wave_distance/1750,0,1))*spacing_scale
 	wave+=1
 	var lane:=rng.randi_range(0,2)
 	var kind:=choose_obstacle(wave_distance,rng)

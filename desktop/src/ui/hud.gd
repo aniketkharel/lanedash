@@ -21,6 +21,7 @@ var fire_key: String = "F"
 @onready var ammo_chip: PanelContainer = $Root/Bottom/Ammo
 @onready var burn: ProgressBar = $Root/Bottom/Nitro/Content/Charge
 @onready var cycle_label: Label = $Root/Score/Cycle
+@onready var reload_meter: Control = $Root/Reload
 
 func _ready() -> void:
 	var background := StyleBoxFlat.new()
@@ -40,7 +41,7 @@ func advance(dt: float, _travel: float) -> void:
 	notice_time=maxf(0,notice_time-dt)
 	notice.modulate.a=minf(1,notice_time*3.5)
 
-func refresh(progress, travel: float, nitro: int, ammo: int, speed: float, boost: float=0.0, cooldown: float=0.0) -> void:
+func refresh(progress, travel: float, nitro: int, ammo: int, speed: float, boost: float=0.0, cooldown: float=0.0, rail_ready: bool=false) -> void:
 	var upcoming: String=Progress.NAMES[progress.unlocked] if progress.unlocked<6 else "ALL PERKS"
 	var remaining: int=ceili(Progress.DISTANCES[progress.unlocked]-travel) if progress.unlocked<6 else 0
 	var accent:=GOLD if progress.multiplier==5 else CYAN
@@ -64,8 +65,12 @@ func refresh(progress, travel: float, nitro: int, ammo: int, speed: float, boost
 	nitro_chip.get_node("Content/Key").modulate=CYAN if boost>0 or nitro>0 and cooldown<=0 else Color.WHITE
 	$Root/Bottom/Speed/Content/SpeedRow/Value.text=str(roundi(speed*4))
 	ammo_chip.get_node("Content/Slots").set_charges(ammo,progress.fever>0)
-	ammo_chip.get_node("Content/Key").text="%s  /  %s" % [fire_key,"INF" if progress.fever>0 else str(ammo)]
-	ammo_chip.get_node("Content/Key").modulate=GOLD if progress.fever>0 else Color.WHITE
+	if rail_ready and ammo>0:
+		ammo_chip.get_node("Content/Key").text="RAIL BEAM READY"
+		ammo_chip.get_node("Content/Key").modulate=CYAN
+	else:
+		ammo_chip.get_node("Content/Key").text="%s  /  %s" % [fire_key,"INF" if progress.fever>0 else str(ammo)]
+		ammo_chip.get_node("Content/Key").modulate=GOLD if progress.fever>0 else Color.WHITE
 
 func update_settings(settings) -> void:
 	boost_key=OS.get_keycode_string(settings.keys.boost).to_upper()
@@ -77,7 +82,13 @@ func reset() -> void:
 	notice_time=0
 	notice.text=""
 	track.set_run(0,0)
+	reload_meter.visible=false
+	reload_meter.set_state(false,0.5,0.38,0.62)
 	show()
+
+func set_reload(active: bool, cursor: float, sweet_min: float, sweet_max: float) -> void:
+	reload_meter.visible=active
+	reload_meter.set_state(active,cursor,sweet_min,sweet_max)
 
 func notify(message: String) -> void:
 	notice.text=message

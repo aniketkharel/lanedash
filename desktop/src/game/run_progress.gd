@@ -15,9 +15,11 @@ var fever: float = 0
 var fever_used: bool = false
 var surge_used: bool = false
 var surge_queued: bool = false
+var score_multiplier: float = 1.0
+var glass_cannon: bool = false
 
 func advance(dt: float, distance: float, dx: float) -> String:
-	points += dx * 0.8 * multiplier
+	points += dx * 0.8 * multiplier * score_multiplier
 	magnet = maxf(0, magnet-dt)
 	magnet_cooldown = maxf(0, magnet_cooldown-dt)
 	fever = maxf(0, fever-dt)
@@ -46,15 +48,17 @@ func heat(amount: float) -> void:
 	style_idle=0
 	var after := rank()
 	if before!=after:
-		points += (600 if after=="S" else 300 if after=="A" else 120)*multiplier
+		points += (600 if after=="S" else 300 if after=="A" else 120)*multiplier*score_multiplier
 
 func coin() -> void:
 	streak+=1
 	multiplier=mini(5,1+int(streak/4.0))
-	points+=roundi(10*multiplier*(1.5 if fever>0 else 1.0))
+	points+=roundi(10*multiplier*(1.5 if fever>0 else 1.0)*score_multiplier)
 	heat(2.5)
 
 func miss() -> bool:
+	if glass_cannon:
+		return false
 	if shield>0:
 		shield-=1
 		return true
@@ -63,11 +67,11 @@ func miss() -> bool:
 	return false
 
 func perfect_trail() -> void:
-	shield=2 if unlocked>=2 else 1
+	shield=0 if glass_cannon else (2 if unlocked>=2 else 1)
 	if unlocked>=1 and magnet_cooldown<=0:
 		magnet=2
 		magnet_cooldown=6
 
 func bonus(amount: int, heat_amount: float=0.0) -> void:
-	points+=amount*multiplier
+	points+=amount*multiplier*score_multiplier
 	if heat_amount>0: heat(heat_amount)

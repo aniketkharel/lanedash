@@ -5,6 +5,9 @@ const Appearance = preload("res://src/render/models/car_appearance.gd")
 const Difficulty = preload("res://src/game/difficulty.gd")
 const Storage = preload("res://src/core/storage.gd")
 const DayCycle = preload("res://src/render/day_cycle.gd")
+const Collision = preload("res://src/game/collision.gd")
+const Contract = preload("res://src/game/contract_manager.gd")
+const CarCosmetics = preload("res://src/render/models/car_cosmetics.gd")
 
 static func smoke_test(game: Node) -> void:
 	# Headless runs validate audio resources without starting a dummy audio driver playback.
@@ -26,16 +29,21 @@ static func smoke_test(game: Node) -> void:
 	# Round-trip settings in the machine-local test folder.
 	var temp := OS.get_temp_dir().path_join("lane-dash-desktop")
 	DirAccess.make_dir_recursive_absolute(temp)
+	game.ghost.save_path=temp.path_join("smoke-ghost.dat")
 	var config_path := temp.path_join("settings-check.cfg")
 	var test_settings := SettingsData.new()
 	test_settings.volume=0.41
 	test_settings.paint=3
 	test_settings.difficulty="Hard"
+	test_settings.contract="glass"
+	test_settings.exhaust_color=1
+	test_settings.turret_style=1
 	test_settings.keys["fire"]=KEY_G
 	test_settings.save_settings(config_path)
 	var loaded := SettingsData.new()
 	loaded.load_settings(config_path)
 	assert(is_equal_approx(loaded.volume,0.41) and loaded.paint==3 and loaded.keys.fire==KEY_G and loaded.difficulty=="Hard")
+	assert(loaded.contract=="glass" and loaded.exhaust_color==1 and loaded.turret_style==1)
 	# Solo bests stay separate per difficulty, and legacy profile.best migrates to Normal.
 	var profile_path:=temp.path_join("profile-check.cfg")
 	var legacy:=ConfigFile.new()
@@ -117,6 +125,42 @@ static func smoke_test(game: Node) -> void:
 	assert(game.objects.size()>0)
 	assert(game.playing)
 	assert(game.active_difficulty=="Hard" and game.day_cycle.cycle_time>DayCycle.RACE_START_SECONDS+1.0)
+	# Stage 1: camera rig FOV/roll/trauma, hitstop flash and 4-stem music mixing.
+	assert(game.camera_rig.camera==game.camera and game.music.players.size()==4)
+	game.camera_rig.begin_race()
+	game.camera_rig.roll=0.0
+	game.camera_rig.roll_velocity=0.0
+	game.camera_rig.update_rig(1.0/60.0,0.0,0.0,false,1,26.0,26.0,47.0,true)
+	assert(absf(game.camera_rig.fov-65.0)<0.1)
+	for i in range(30):
+		game.camera_rig.update_rig(1.0/60.0,0.0,4.0,false,1,26.0,26.0,47.0,true)
+	assert(absf(game.camera_rig.roll)>0.002)
+	game.camera_rig.fov=65.0
+	for i in range(120):
+		game.camera_rig.update_rig(1.0/60.0,0.0,0.0,true,5,47.0,26.0,47.0,true)
+	assert(game.camera_rig.fov>83.0)
+	game.camera_rig.begin_race()
+	Engine.time_scale=1.0
+	game.juice.trigger_hitstop(0.035,true)
+	assert(Engine.time_scale<0.1)
+	assert(float(game.juice.material.get_shader_parameter("invert_flash"))>0.5 and game.juice.rect.visible)
+	var hitstop_wait_start:=Time.get_ticks_msec()
+	while Engine.time_scale<0.9 and Time.get_ticks_msec()-hitstop_wait_start<600:
+		await game.get_tree().process_frame
+	assert(Engine.time_scale>=0.9)
+	game.juice.reset_fx()
+	game.music.start_race()
+	GameEvents.multiplier_changed.emit(3,1)
+	for i in range(8): game.music._process(1.0/60.0)
+	assert(game.music.targets.arp>0.3 and game.music.targets.lead<0.01)
+	GameEvents.multiplier_changed.emit(5,3)
+	for i in range(8): game.music._process(1.0/60.0)
+	assert(game.music.targets.lead>0.3)
+	GameEvents.multiplier_changed.emit(1,5)
+	GameEvents.fever_started.emit(6.0)
+	for i in range(8): game.music._process(1.0/60.0)
+	assert(game.music.targets.arp>0.3 and game.music.targets.lead>0.3)
+	game.music.start_race()
 	# Exercise swept shot collision, particle activation, pause and resume.
 	game.spawn("cone",1,-4)
 	var target: Node3D=game.objects.back().node
@@ -149,6 +193,193 @@ static func smoke_test(game: Node) -> void:
 	assert(game.playing and game.travel==0 and game.ammo==0 and game.nitro==0)
 	assert(game.active_difficulty=="Hard" and game.wave_director.preset.id=="Hard")
 	assert(game.day_cycle.phase=="dusk" and is_equal_approx(game.day_cycle.cycle_time,DayCycle.RACE_START_SECONDS))
+	# Stage 2: pooled ramp/mine/shockwave/beam/debris, apex slow-mo, slam and active reload.
+	assert(game.stunt_pool.ramps.size()==4 and game.stunt_pool.shockwaves.size()==3 and game.stunt_pool.beams.size()==2 and game.stunt_pool.mines.size()==12 and game.stunt_pool.debris.size()==24)
+	var pool_nodes:=game.get_tree().get_node_count()
+	game.spawn("ramp",1,-4.0)
+	assert(game.get_tree().get_node_count()==pool_nodes)
+	game.spawn("mine",2,-4.0)
+	assert(game.get_tree().get_node_count()==pool_nodes)
+	game.reset()
+	game.spawn("barrier",0,-4.0)
+	game.spawn("cone_pair",2,-8.0)
+	var slam_score_before: float=game.progress.points
+	game._perform_shockwave_slam()
+	assert(game.objects.all(func(item): return not Collision.is_hazard(item.kind)))
+	assert(game.objects.any(func(item): return item.kind=="coin"))
+	assert(game.progress.points>slam_score_before)
+	assert(game.stunt_pool.shockwaves.any(func(wave): return wave.active))
+	var slam_wait:=Time.get_ticks_msec()
+	while Engine.time_scale<0.9 and Time.get_ticks_msec()-slam_wait<600:
+		await game.get_tree().process_frame
+	assert(Engine.time_scale>=0.9)
+	game.juice.reset_fx()
+	game.reset()
+	game.jump=0.5
+	game._physics_process(1.0/60.0)
+	assert(Engine.time_scale>0.6 and Engine.time_scale<0.8)
+	game.jump=0.0
+	game._physics_process(1.0/60.0)
+	assert(is_equal_approx(Engine.time_scale,1.0))
+	game.reset()
+	game._physics_process(1.0/60.0)
+	assert(game.reload_active and game.hud.reload_meter.visible)
+	game.reload_cursor=(game.reload_sweet_min+game.reload_sweet_max)*0.5
+	game._attempt_active_reload()
+	assert(game.ammo==5 and game.rail_beam_ready and not game.reload_active)
+	game.spawn("barrier",0,-6.0)
+	var barrier_node: Node3D=game.objects.back().node
+	game.spawn("cone_pair",0,-11.0)
+	var cone_pair_node: Node3D=game.objects.back().node
+	game.spawn("cone",1,-6.0)
+	var center_cone: Node3D=game.objects.back().node
+	game.car.position.x=-2.35
+	game._fire_rail_beam()
+	assert(not game.objects.any(func(item): return item.node==barrier_node or item.node==cone_pair_node))
+	assert(game.objects.any(func(item): return item.node==center_cone))
+	assert(game.stunt_pool.beams.any(func(beam): return beam.active))
+	game._start_active_reload()
+	game.reload_cursor=0.02
+	game.reload_fail_cooldown=0.0
+	game._attempt_active_reload()
+	assert(game.reload_active and game.reload_fail_cooldown>0.0)
+	game.juice.reset_fx()
+	game.reset()
+	# Stage 3: contract selector/effects, boss spawn, mines, weak-spot defeat and rewards.
+	var original_contract: String=game.settings.contract
+	var profile_backup_exists:=FileAccess.file_exists("user://profile.cfg")
+	var profile_backup: PackedByteArray=PackedByteArray()
+	if profile_backup_exists:
+		profile_backup=FileAccess.get_file_as_bytes("user://profile.cfg")
+	game.menus.show_menu("LANE DASH","%d POINTS" % game.best,"PLAY")
+	var contract_button: Button=game.menus.home.get_node("ContractRow/Contract")
+	contract_button.grab_focus()
+	await game.get_tree().process_frame
+	assert(contract_button.has_focus())
+	var contract_before: String=game.settings.contract
+	var contract_event:=InputEventAction.new()
+	contract_event.action="ui_right"
+	contract_event.pressed=true
+	game.menus._input(contract_event)
+	assert(game.settings.contract==Contract.next(contract_before,1))
+	while game.settings.contract!="glass":
+		contract_button.pressed.emit()
+	assert(game.settings.contract=="glass")
+	game.reset()
+	assert(game.contract.id=="glass" and is_equal_approx(game.progress.score_multiplier,2.0))
+	assert(game.progress.glass_cannon and is_equal_approx(game.wave_director.spacing_scale,0.92))
+	game.progress.unlocked=2
+	game.progress.perfect_trail()
+	assert(game.progress.shield==0)
+	var base_progress:=Progress.new()
+	var boosted_progress:=Progress.new()
+	boosted_progress.score_multiplier=2.0
+	base_progress.bonus(100)
+	boosted_progress.bonus(100)
+	assert(boosted_progress.points==base_progress.points*2.0)
+	var gold_path:=temp.path_join("gold-check.cfg")
+	if FileAccess.file_exists(gold_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(gold_path))
+	Storage.add_gold_medal(200,gold_path)
+	assert(Storage.load_gold_medals(gold_path)==1)
+	game.settings.set_contract(original_contract)
+	game.menus.changed()
+	game._contract_changed(original_contract)
+	game.reset()
+	var boss_node_count:=game.get_tree().get_node_count()
+	game.boss.spawn_at(500.0,1)
+	assert(game.boss.active and game.boss.boss_node.visible and game.boss.health==4)
+	game.boss.mine_timer=0.0
+	game.boss.update_boss(0.02,0.0,500.0,0.0,false,game._boss_spawn_mine)
+	assert(game.objects.any(func(item): return item.kind=="mine"))
+	assert(game.get_tree().get_node_count()==boss_node_count)
+	game.boss.shift_interval=0.0
+	game.boss.update_boss(0.02,0.0,500.0,0.0,false,game._boss_spawn_mine)
+	assert(game.boss.telegraph_time>0.0)
+	assert(game.boss.update_boss(0.02,0.0,500.0,0.0,true,game._boss_spawn_mine)!="defeat")
+	game.boss.health=1
+	if game.boss.damage(1,"weakspot"):
+		game._on_boss_defeated()
+	assert(not game.boss.active and not game.boss.boss_node.visible)
+	assert(game.objects.filter(func(item): return item.kind=="coin").size()>=9)
+	assert(game.boss.next_boss_distance>=500.0)
+	game.boss.spawn_at(1000.0,1)
+	game.boss.boss_node.position=Vector3(0.0,0.0,-2.0)
+	assert(game.boss.update_boss(0.016,0.0,1000.0,0.0,true,func(_lane,_z): pass)=="defeat")
+	game.boss.spawn_at(1500.0,0)
+	game.boss.health=4
+	game.boss.boss_node.position=Vector3(-2.35,0.0,-8.0)
+	game.car.position.x=-2.35
+	game._fire_rail_beam()
+	assert(game.boss.health==2)
+	if profile_backup_exists:
+		var restore_file:=FileAccess.open("user://profile.cfg",FileAccess.WRITE)
+		restore_file.store_buffer(profile_backup)
+		restore_file.close()
+	else:
+		var profile_abs:=ProjectSettings.globalize_path("user://profile.cfg")
+		if FileAccess.file_exists("user://profile.cfg"):
+			DirAccess.remove_absolute(profile_abs)
+	game.juice.reset_fx()
+	game.reset()
+	# Stage 4: ghost record/replay and live 3D garage hub with cosmetics.
+	var ghost_old_path: String=game.ghost.save_path
+	var ghost_path:=temp.path_join("ghost-check.dat")
+	if FileAccess.file_exists(ghost_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(ghost_path))
+	game.ghost.save_path=ghost_path
+	game.ghost.begin_run(true)
+	for i in range(12):
+		game.ghost.record_frame(0.05,float(i)*0.05,lerpf(-1.0,1.0,float(i)/11.0),0.4*float(i%3),i>6)
+	assert(game.ghost.end_run(12345.0) and FileAccess.file_exists(ghost_path))
+	game.ghost.ghost_data=PackedFloat32Array()
+	game.ghost.best_score=0.0
+	assert(game.ghost.load_best(ghost_path))
+	assert(game.ghost.ghost_data.size()>=8 and is_equal_approx(game.ghost.best_score,12345.0))
+	game.ghost.update_ghost(0.25)
+	assert(game.ghost.ghost_visible and game.ghost.ghost_car.visible)
+	game.ghost.update_ghost(99.0)
+	assert(not game.ghost.ghost_visible and not game.ghost.ghost_car.visible)
+	game.ghost.save_path=ghost_old_path
+	game.reset()
+	for i in range(5):
+		game._physics_process(1.0/60.0)
+	assert(game.ghost.recording_active and game.ghost.record_count>0)
+	assert(game.garage_hub!=null and game.menus.view_toggle!=null)
+	assert(not game.garage_hub.visible)
+	game.playing=false
+	game.audio.set_engine(0,false)
+	game.menus.show_menu("LANE DASH","%d POINTS" % game.best,"PLAY")
+	game.menus.view_toggle.pressed.emit()
+	assert(game.menus.garage_view_active and game.garage_hub.visible and game.garage_hub.active)
+	var orig_paint: int=int(game.settings.paint)
+	var orig_flame: int=int(game.settings.exhaust_color)
+	var orig_turret: int=int(game.settings.turret_style)
+	game.garage_hub.wrap_button.pressed.emit()
+	assert(int(game.settings.paint)==posmod(orig_paint+1,Appearance.NAMES.size()))
+	game.garage_hub.flame_button.pressed.emit()
+	assert(int(game.settings.exhaust_color)!=orig_flame)
+	game.garage_hub.turret_button.pressed.emit()
+	assert(int(game.settings.turret_style)!=orig_turret)
+	var jet:=game.car.get_node_or_null("ExhaustLeft/Jet") as MeshInstance3D
+	assert(jet!=null and jet.material_override is ShaderMaterial)
+	assert((jet.material_override as ShaderMaterial).get_shader_parameter("flame_primary")!=null)
+	var cosmetics:=game.car.get_node_or_null("Cosmetics") as Node3D
+	assert(cosmetics!=null)
+	var resolved_turret: int=CarCosmetics.resolved_turret(int(game.settings.turret_style),game.boss_wins)
+	var turret_style:=cosmetics.get_node_or_null("Style%d" % resolved_turret) as Node3D
+	assert(turret_style!=null and turret_style.visible)
+	assert(CarCosmetics.unlocked_flames(0)==2 and CarCosmetics.unlocked_turrets(0)==2)
+	assert(CarCosmetics.unlocked_flames(1)==3 and CarCosmetics.unlocked_turrets(2)==3)
+	game.menus.view_toggle.pressed.emit()
+	assert(not game.menus.garage_view_active and not game.garage_hub.visible)
+	game.settings.paint=orig_paint
+	game.settings.exhaust_color=orig_flame
+	game.settings.turret_style=orig_turret
+	game.menus.changed()
+	game._cosmetics_changed("paint")
+	game.juice.reset_fx()
+	game.reset()
 	# Fixed cycle captures/frames keep the HUD phase label in sync.
 	for entry in [[0.0,"night"],[37.5,"dawn"],[75.0,"day"],[112.5,"dusk"]]:
 		game.day_cycle.set_cycle_time(entry[0])
@@ -245,6 +476,11 @@ static func capture_preview(game: Node) -> void:
 			game.playing=false
 			game.day_cycle.set_cycle_time(float(arg.trim_prefix("--cycle-at=")))
 			suffix="cycle-"+game.day_cycle.phase
+	if "--garage-hub" in args:
+		game.menus.show_menu("LANE DASH","%d POINTS" % game.best,"PLAY")
+		game.menus.set_garage_view(true)
+		game.menus.garage_view_toggled.emit(true)
+		suffix="garage-hub"
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var image := game.get_viewport().get_texture().get_image()
