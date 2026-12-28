@@ -3,14 +3,15 @@ const Geometry = preload("res://src/render/models/shared.gd")
 const WireShader = preload("res://src/render/shaders/mountain.gdshader")
 const SkylineShader = preload("res://src/render/shaders/skyline.gdshader")
 
-static func build(parent: Node3D, geometry: Geometry, _rng: RandomNumberGenerator) -> void:
+static func build(parent: Node3D, geometry: Geometry, _rng: RandomNumberGenerator) -> Dictionary:
 	var root:=Node3D.new()
 	root.name="Horizon"
 	parent.add_child(root)
-	_build_skyline(root)
-	_build_mountains(root,geometry)
+	var skyline:=_build_skyline(root)
+	var mountains:=_build_mountains(root,geometry)
+	return {"skyline_material":skyline,"mountain_materials":mountains}
 
-static func _build_skyline(parent: Node3D) -> void:
+static func _build_skyline(parent: Node3D) -> ShaderMaterial:
 	var quad:=QuadMesh.new()
 	quad.size=Vector2(660,80)
 	var mesh:=MeshInstance3D.new()
@@ -31,13 +32,16 @@ static func _build_skyline(parent: Node3D) -> void:
 	material.set_shader_parameter("center_gap",0.017)
 	mesh.material_override=material
 	parent.add_child(mesh)
+	return material
 
-static func _build_mountains(parent: Node3D, geometry: Geometry) -> void:
+static func _build_mountains(parent: Node3D, geometry: Geometry) -> Array:
 	var far_palette: Array=[Color("#514355"),Color("#57475c"),Color("#493c50"),Color("#604a5c")]
 	var near_palette: Array=[Color("#302d40"),Color("#3c3449"),Color("#30283b"),Color("#473749")]
+	var materials:Array=[]
 	for side in [-1,1]:
-		_add_ridge(parent,geometry,side,-360.0,-402.0,72.0,385.0,8.0,36.0,far_palette,Color("#211e2b"),0.35,900+side,0.35)
-		_add_ridge(parent,geometry,side,-238.0,-277.0,66.0,355.0,3.0,31.0,near_palette,Color("#171821"),0.46,400+side,0.55)
+		materials.append(_add_ridge(parent,geometry,side,-360.0,-402.0,72.0,385.0,8.0,36.0,far_palette,Color("#211e2b"),0.35,900+side,0.35))
+		materials.append(_add_ridge(parent,geometry,side,-238.0,-277.0,66.0,355.0,3.0,31.0,near_palette,Color("#171821"),0.46,400+side,0.55))
+	return materials
 
 static func _add_tri(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3, color: Color) -> void:
 	var normal:=(p1-p0).cross(p2-p0)
@@ -52,7 +56,7 @@ static func _add_tri(st: SurfaceTool, p0: Vector3, p1: Vector3, p2: Vector3, col
 		st.set_uv(bary[k])
 		st.add_vertex(points[k])
 
-static func _add_ridge(parent: Node3D, geometry: Geometry, side: int, z_base: float, z_crest: float, inner_x: float, outer_x: float, base_h: float, peak_h: float, palette: Array, wire_color: Color, wire_alpha: float, seed_value: int, outline_width: float) -> void:
+static func _add_ridge(parent: Node3D, geometry: Geometry, side: int, z_base: float, z_crest: float, inner_x: float, outer_x: float, base_h: float, peak_h: float, palette: Array, wire_color: Color, wire_alpha: float, seed_value: int, outline_width: float) -> ShaderMaterial:
 	var local:=RandomNumberGenerator.new()
 	local.seed=seed_value
 	var cols:=14
@@ -122,3 +126,4 @@ static func _add_ridge(parent: Node3D, geometry: Geometry, side: int, z_base: fl
 	ink_node.material_override=geometry.material(Color("#0a0a0f"))
 	ink_node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(ink_node)
+	return material

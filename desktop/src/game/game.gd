@@ -8,6 +8,7 @@ const Geometry = preload("res://src/render/models/shared.gd")
 const Backdrop = preload("res://src/render/backdrop.gd")
 const Road = preload("res://src/render/road.gd")
 const Roadside = preload("res://src/render/roadside.gd")
+const DayCycle = preload("res://src/render/day_cycle.gd")
 @export var highway_billboards: Array[String] = ["COIN RUSH", "X5 MULTIPLIER", "LANE DASH"]
 @export var gantry_guides: Array[String] = ["MILESTONE"]
 const ModelLibrary = preload("res://src/render/models/model_library.gd")
@@ -25,6 +26,7 @@ const SoundBank = preload("res://src/audio/sound_bank.gd")
 
 const SpeedLines = preload("res://src/render/speed_lines.gd")
 const WaveDirector = preload("res://src/game/wave_director.gd")
+const Difficulty = preload("res://src/game/difficulty.gd")
 const Hud = preload("res://scenes/ui/hud.tscn")
 const Menus = preload("res://scenes/ui/menus.tscn")
 const Settings = preload("res://src/core/settings.gd")
@@ -33,6 +35,7 @@ const Storage = preload("res://src/core/storage.gd")
 var geometry = Geometry.new()
 var road = Road.new()
 var roadside = Roadside.new()
+var day_cycle = DayCycle.new()
 var ground_glow = GroundGlow.new()
 var particles = ImpactParticles.new()
 var feedback = ScreenFeedback.new()
@@ -69,6 +72,8 @@ var playing: bool = false
 var paused: bool = false
 var wipeout_pending: bool = false
 var best: int = 0
+var active_difficulty: String = "Normal"
+var difficulty_preset: Dictionary = Difficulty.preset("Normal")
 var camera: Camera3D
 var flames: Array[Node3D] = []
 var rng := RandomNumberGenerator.new()
@@ -94,10 +99,13 @@ func _ready() -> void:
 	audio=ArcadeAudio.new()
 	audio.bank=sound_bank
 	add_child(audio)
-	best=Storage.load_best()
+	active_difficulty=Difficulty.resolve(settings.difficulty)
+	difficulty_preset=Difficulty.preset(active_difficulty)
+	best=Storage.load_best(active_difficulty)
 	camera=Backdrop.build(self,geometry,rng,environment_scene)
 	road.build(self,geometry,gantry_guides)
 	roadside.build(self,geometry,highway_billboards)
+	day_cycle.bind(self,geometry,road,roadside,camera)
 	car=model_library.instantiate("car")
 	add_child(car)
 	car.position.z=Backdrop.TITLE_CAR_Z
@@ -123,9 +131,11 @@ func _ready() -> void:
 	menus.action_requested.connect(_start_or_resume)
 	menus.title_requested.connect(return_to_title)
 	menus.settings_changed.connect(apply_settings)
+	menus.difficulty_changed.connect(_difficulty_changed)
 	setup_lan()
 	apply_settings()
 	speed_lines.build(self,geometry,rng)
+	day_cycle.show_title()
 	show_menu("LANE DASH", "%d POINTS" % best, "PLAY")
 	if "--smoke" in OS.get_cmdline_user_args():
 		Checks.smoke_test.call_deferred(self)
@@ -151,7 +161,16 @@ func spawn(kind: String, lane: int, z: float, trail_id: int = -1) -> void:
 		_: ground_glow.add_glow(root,Vector2(2.15,1.3),Color(0,0,0,0.8))
 	objects.append({"node":root,"kind":kind,"trail":trail_id,"passed":false,"threat":false})
 
-func reset() -> void:
+func reset(difficulty_id: String = "") -> void:
+	if difficulty_id!="":
+		active_difficulty=Difficulty.resolve(difficulty_id)
+	elif lan.running:
+		active_difficulty=Difficulty.resolve(lan.difficulty)
+	else:
+		active_difficulty=Difficulty.resolve(settings.difficulty)
+	difficulty_preset=Difficulty.preset(active_difficulty)
+	wave_director.set_difficulty(active_difficulty)
+	speed=float(difficulty_preset.start_speed)
 	respawn=0
 	draft_time=0
 	draft_rewarded=false
@@ -197,6 +216,7 @@ func reset() -> void:
 	playing=true
 	paused=false
 	wipeout_pending=false
+	day_cycle.start_race(lan.running)
 	menus.hide_menu()
 	for f in flames: f.hide()
 
@@ -211,9 +231,11 @@ func _physics_process(dt: float) -> void:
 	if wipeout_pending:
 		car.rotation.z=lerpf(car.rotation.z,0.23,1-exp(-9*dt))
 	if lan.running: update_lan(dt)
+	if lan.running: day_cycle.drive_lan(lan.elapsed,dt)
 	if paused or not playing:
 		audio.set_engine(0,false)
 		return
+	day_cycle.advance_solo(dt)
 	var steer := Controls.steering(settings)
 	velocity=lerpf(velocity,steer*8.2,1-exp(-13*dt))
 	car.position.x=clampf(car.position.x+velocity*dt,-2.85,2.85)
@@ -230,7 +252,7 @@ func _physics_process(dt: float) -> void:
 		f.visible=boost>0
 		f.scale.z=1.05+sin(travel*3)*0.13
 	respawn=maxf(0,respawn-dt)
-	speed=minf(47,26+travel*0.012)*(1.38 if boost>0 else 1)*(0.58 if respawn>0 else 1.0)*(1.25 if slingshot>0 else 1.0)
+	speed=minf(float(difficulty_preset.max_speed),float(difficulty_preset.start_speed)+travel*float(difficulty_preset.speed_per_metre))*(1.38 if boost>0 else 1)*(0.58 if respawn>0 else 1.0)*(1.25 if slingshot>0 else 1.0)
 	audio.set_engine(speed,true,boost>0,dt)
 	var dx:=speed*dt
 	vehicle_motion.advance(dx,velocity)
@@ -473,7 +495,15 @@ func notify(message: String) -> void:
 	if "SMASH" in message or "CLOSE CALL" in message: shake=0.18
 
 func save_best() -> void:
-	Storage.save_best(best)
+	Storage.save_best(best,active_difficulty)
+
+func _difficulty_changed(difficulty_id: String) -> void:
+	if playing or paused or wipeout_pending:
+		return
+	active_difficulty=Difficulty.resolve(difficulty_id)
+	difficulty_preset=Difficulty.preset(active_difficulty)
+	best=Storage.load_best(active_difficulty)
+	menus.set_title_best(best,active_difficulty)
 
 func apply_settings() -> void:
 	audio.set_volume(settings.volume,settings.muted)
@@ -491,13 +521,18 @@ func return_to_title() -> void:
 	for rival in remote_cars.values(): rival.queue_free()
 	remote_cars.clear()
 	lan_ui.hide()
+	active_difficulty=Difficulty.resolve(settings.difficulty)
+	difficulty_preset=Difficulty.preset(active_difficulty)
+	best=Storage.load_best(active_difficulty)
 	reset()
 	playing=false
 	audio.set_engine(0,false)
 	car.position.z=Backdrop.TITLE_CAR_Z
 	car_shadow.position.z=car.position.z
 	Backdrop.title_view(camera)
+	day_cycle.show_title()
 	hud.hide()
+	menus.refresh_settings()
 	show_menu("LANE DASH","%d POINTS" % best,"PLAY")
 func toggle_pause() -> void:
 	if not playing: return
@@ -506,14 +541,14 @@ func toggle_pause() -> void:
 		return
 	paused=not paused
 	if paused:
-		show_menu("PAUSED","Take a breath","RESUME")
+		show_menu("PAUSED","%s  •  Take a breath" % Difficulty.label(active_difficulty),"RESUME")
 	else:
 		menus.hide_menu()
 func finish_wipeout() -> void:
 	await get_tree().create_timer(0.32).timeout
 	if not wipeout_pending: return
 	wipeout_pending=false
-	show_menu("WIPEOUT","%d points / %.0f m / Best %d" % [int(progress.points),travel,best],"RUN IT BACK")
+	show_menu("WIPEOUT","%s  •  %d points / %.0f m / Best %d" % [Difficulty.label(active_difficulty),int(progress.points),travel,best],"RUN IT BACK")
 func toggle_fullscreen() -> void:
 	settings.fullscreen=not settings.fullscreen
 	menus.changed()
@@ -551,7 +586,7 @@ func setup_lan() -> void:
 		lan_rng.seed=seed_value
 		for rival in remote_cars.values(): rival.queue_free()
 		remote_cars.clear()
-		reset()
+		reset(lan.difficulty)
 		lan_ui.race_view())
 	lan.finished.connect(func(results):
 		playing=false

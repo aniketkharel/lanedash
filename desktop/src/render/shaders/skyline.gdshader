@@ -7,6 +7,10 @@ uniform vec4 window_cool : source_color = vec4(0.55, 0.9, 0.92, 1.0);
 uniform vec4 neon_a : source_color = vec4(0.0, 0.96, 0.83, 1.0);
 uniform vec4 neon_b : source_color = vec4(1.0, 0.165, 0.52, 1.0);
 uniform vec4 ink_color : source_color = vec4(0.0392157, 0.0392157, 0.0588235, 1.0);
+uniform vec4 haze_color : source_color = vec4(0.30, 0.20, 0.26, 1.0);
+uniform float haze_mix = 0.0;
+uniform float window_brightness = 1.0;
+uniform float neon_brightness = 1.0;
 uniform float seed = 3.7;
 uniform float height_scale = 1.0;
 uniform float center_gap = 0.022;
@@ -49,23 +53,24 @@ void fragment() {
 		float lit=step(0.87,wseed)*step(0.25,wf.x)*step(wf.x,0.72)*step(0.28,wf.y)*step(wf.y,0.70);
 		float far_enough=step(0.06,near_top-y);
 		vec3 wcol=mix(window_color.rgb,window_cool.rgb,step(0.70,hash(wid.x*1.13+wid.y*2.21+seed*4.0)));
-		color=mix(color,wcol,lit*far_enough*0.56);
+		color=mix(color,wcol,clamp(lit*far_enough*0.56*window_brightness,0.0,1.0));
 		float sign_pick=hash(near_id*4.13+seed*2.0);
 		if (sign_pick>0.985 && y>0.10 && y<0.10+0.22*sign_pick) {
 			vec3 sc=mod(floor(near_id*0.37*4.0),2.0)<0.5?neon_a.rgb:neon_b.rgb;
-			if (wf.x>0.15 && wf.x<0.85) color=mix(color,sc,0.30);
+			if (wf.x>0.15 && wf.x<0.85) color=mix(color,sc,clamp(0.30*neon_brightness,0.0,1.0));
 		}
 	}
 	if (alpha>0.0 && y<far_top && y>=near_top) {
 		vec2 wgrid=vec2(x*380.0,y*72.0);
 		vec2 wf=fract(wgrid);
 		float lit=step(0.90,hash(floor(wgrid.x)*2.1+floor(wgrid.y)*4.7+seed*3.0))*step(0.25,wf.x)*step(wf.x,0.7);
-		color=mix(color,window_color.rgb,lit*0.25);
+		color=mix(color,window_color.rgb,clamp(lit*0.25*window_brightness,0.0,1.0));
 	}
 	if (antenna>0.5) {
 		color=ink_color.rgb;
 		alpha=1.0;
 	}
+	color=mix(color,haze_color.rgb,haze_mix);
 	float hatch=step(0.82,fract(x*920.0+y*90.0));
 	color=mix(color,ink_color.rgb,max(ink_edge*0.85,hatch*0.14));
 	ALBEDO=color;

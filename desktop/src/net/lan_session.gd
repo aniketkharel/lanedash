@@ -1,4 +1,5 @@
 extends Node
+const Difficulty = preload("res://src/game/difficulty.gd")
 signal race_started(seed_value: int, format: String)
 signal room_changed
 signal finished(results: Array)
@@ -12,6 +13,7 @@ const PORT=7777
 const MAX_RACERS=6
 var racers: Dictionary={}
 var mode: String="Sprint"
+var difficulty: String="Normal"
 var running: bool=false
 var elapsed: float=0.0
 var sample_timer: float=0.0
@@ -34,6 +36,7 @@ func host(player_name: String) -> Error:
 	if error!=OK: return error
 	local_state={"name":player_name}
 	multiplayer.multiplayer_peer=peer
+	difficulty=Difficulty.resolve(difficulty)
 	racers[1]=new_racer(player_name)
 	room_changed.emit()
 	return OK
@@ -78,39 +81,54 @@ func register(player_name: String) -> void:
 	var id:=multiplayer.get_remote_sender_id()
 	racers[id]=new_racer(player_name)
 	sync_roster.rpc(racers)
+	sync_difficulty.rpc_id(id,difficulty)
 
 @rpc("authority","call_local","reliable")
 func sync_roster(data: Dictionary) -> void:
 	racers=data.duplicate(true)
 	room_changed.emit()
 
-func start(format: String) -> void:
+func set_difficulty(value: String) -> void:
+	if not multiplayer.is_server() or running or countdown>0: return
+	difficulty=Difficulty.resolve(value)
+	sync_difficulty.rpc(difficulty)
+
+@rpc("authority","call_local","reliable")
+func sync_difficulty(value: String) -> void:
+	difficulty=Difficulty.resolve(value)
+	room_changed.emit()
+
+func start(format: String, difficulty_id: String = "Normal") -> void:
 	if not multiplayer.is_server() or racers.size()<2 or running or countdown>0: return
+	difficulty=Difficulty.resolve(difficulty_id)
 	round_id+=1
 	countdown=3.0
 	last_attack.clear()
 	last_wipeout.clear()
 	for id in racers: racers[id]=new_racer(racers[id].name)
 	sync_roster.rpc(racers)
-	prepare.rpc(round_id,randi(),format)
+	prepare.rpc(round_id,randi(),format,difficulty)
 
 @rpc("authority","call_local","reliable")
-func prepare(id: int, seed_value: int, format: String) -> void:
+func prepare(id: int, seed_value: int, format: String, difficulty_id: String = "Normal") -> void:
 	round_id=id
 	mode=format
+	difficulty=Difficulty.resolve(difficulty_id)
 	countdown=3.0
 	countdown_started.emit()
+	room_changed.emit()
 	if multiplayer.is_server():
 		await get_tree().create_timer(3.0).timeout
 		if round_id==id and countdown>0 and racers.size()>=2:
-			begin.rpc(seed_value,format)
+			begin.rpc(seed_value,format,difficulty)
 		elif round_id==id:
 			countdown=0
 			room_changed.emit()
 
 @rpc("authority","call_local","reliable")
-func begin(seed_value: int, format: String) -> void:
+func begin(seed_value: int, format: String, difficulty_id: String = "Normal") -> void:
 	mode=format
+	difficulty=Difficulty.resolve(difficulty_id)
 	countdown=0
 	running=true
 	elapsed=0
@@ -152,7 +170,7 @@ func accept_state(id: int,state: Dictionary) -> void:
 	var racer: Dictionary=racers[id]
 	var distance:=float(state.get("distance",0))
 	if not is_finite(distance): return
-	racer.distance=maxf(racer.distance,minf(distance,elapsed*75.0+20.0))
+	racer.distance=maxf(racer.distance,minf(distance,elapsed*Difficulty.max_rate(difficulty)+20.0))
 	racer.score=maxi(racer.score,clampi(int(state.get("score",0)),0,10000000))
 	racer.x=clampf(float(state.get("x",0)),-2.85,2.85)
 	racer.boost=bool(state.get("boost",false))

@@ -1,11 +1,13 @@
 extends CanvasLayer
 signal back_requested
+const Difficulty = preload("res://src/game/difficulty.gd")
 var session: Node
 var card: PanelContainer
 var status: Label
 var name_input: LineEdit
 var address_input: LineEdit
 var formats: OptionButton
+var difficulties: OptionButton
 var start_button: Button
 var standings: Label
 var perk_status: Label
@@ -17,10 +19,10 @@ func _ready() -> void:
 	card=PanelContainer.new()
 	add_child(card)
 	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	card.offset_left=-240
-	card.offset_right=240
-	card.offset_top=-230
-	card.offset_bottom=230
+	card.offset_left=-250
+	card.offset_right=250
+	card.offset_top=-255
+	card.offset_bottom=255
 	card.theme=preload("res://assets/ui/menu_theme.tres")
 	var column:=VBoxContainer.new()
 	card.add_child(column)
@@ -38,10 +40,19 @@ func _ready() -> void:
 	column.add_child(address_input)
 	button(column,"HOST ROOM",func(): report(session.host(name_input.text)))
 	button(column,"JOIN ROOM",func(): report(session.join(address_input.text,name_input.text)))
+	var race_settings:=HBoxContainer.new()
+	column.add_child(race_settings)
 	formats=OptionButton.new()
+	formats.size_flags_horizontal=Control.SIZE_EXPAND_FILL
 	for format in ["Sprint","Distance","Knockout"]: formats.add_item(format)
-	column.add_child(formats)
-	start_button=button(column,"START RACE",func(): session.start(formats.get_item_text(formats.selected)))
+	race_settings.add_child(formats)
+	difficulties=OptionButton.new()
+	difficulties.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	for id in Difficulty.IDS: difficulties.add_item(id)
+	difficulties.tooltip_text="Host chooses the race difficulty"
+	difficulties.item_selected.connect(func(index): session.set_difficulty(difficulties.get_item_text(index)); refresh())
+	race_settings.add_child(difficulties)
+	start_button=button(column,"START RACE",func(): session.start(formats.get_item_text(formats.selected),difficulties.get_item_text(difficulties.selected)))
 	status=Label.new()
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
 	column.add_child(status)
@@ -96,7 +107,15 @@ func report(error: Error) -> void:
 	refresh()
 
 func refresh() -> void:
-	start_button.disabled=not multiplayer.has_multiplayer_peer() or not multiplayer.is_server() or session.racers.size()<2 or session.running or session.countdown>0
+	var online: bool=multiplayer.has_multiplayer_peer()
+	var host: bool=online and multiplayer.is_server()
+	var locked: bool=bool(session.running) or float(session.countdown)>0.0
+	start_button.disabled=not host or session.racers.size()<2 or locked
+	formats.disabled=not host or locked
+	difficulties.disabled=not host or locked
+	var difficulty_index: int=Difficulty.IDS.find(Difficulty.resolve(str(session.difficulty)))
+	if difficulty_index>=0:
+		difficulties.select(difficulty_index)
 	if session.racers.is_empty(): return
 	var names:Array[String]=[]
 	for racer in session.racers.values(): names.append(racer.name)
@@ -124,7 +143,7 @@ func lobby_view() -> void:
 func update_race() -> void:
 	var left: int=maxi(0,ceili(60-session.elapsed)) if session.mode=="Sprint" else maxi(0,ceili(session.next_cut-session.elapsed)) if session.mode=="Knockout" else 0
 	var heading_text:="DISTANCE / 1200m" if session.mode=="Distance" else "%s  %02d:%02d"%[session.mode.to_upper(),left/60,left%60]
-	var lines:Array[String]=[heading_text]
+	var lines:Array[String]=[heading_text+"  •  "+Difficulty.label(session.difficulty)]
 	var rank:=0
 	for id in session.ranked():
 		rank+=1
@@ -134,7 +153,7 @@ func update_race() -> void:
 
 func results(result: Array) -> void:
 	lobby_view()
-	var names:Array[String]=["RESULTS"]
+	var names:Array[String]=["RESULTS  •  "+Difficulty.label(session.difficulty)]
 	for racer in result: names.append("%s  %d points"%[racer.name,racer.score])
 	status.text="\n".join(names)
 	start_button.text="REMATCH"

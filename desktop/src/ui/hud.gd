@@ -20,6 +20,7 @@ var fire_key: String = "F"
 @onready var nitro_chip: PanelContainer = $Root/Bottom/Nitro
 @onready var ammo_chip: PanelContainer = $Root/Bottom/Ammo
 @onready var burn: ProgressBar = $Root/Bottom/Nitro/Content/Charge
+@onready var cycle_label: Label = $Root/Score/Cycle
 
 func _ready() -> void:
 	var background := StyleBoxFlat.new()
@@ -82,3 +83,6 @@ func notify(message: String) -> void:
 	notice.text=message
 	notice.modulate.a=1
 	notice_time=1.6
+
+func set_cycle(phase: String) -> void:
+	cycle_label.text=phase.to_upper()

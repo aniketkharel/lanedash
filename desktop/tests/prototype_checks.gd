@@ -2,6 +2,9 @@ extends RefCounted
 const Progress = preload("res://src/game/run_progress.gd")
 const SettingsData = preload("res://src/core/settings.gd")
 const Appearance = preload("res://src/render/models/car_appearance.gd")
+const Difficulty = preload("res://src/game/difficulty.gd")
+const Storage = preload("res://src/core/storage.gd")
+const DayCycle = preload("res://src/render/day_cycle.gd")
 
 static func smoke_test(game: Node) -> void:
 	# Headless runs validate audio resources without starting a dummy audio driver playback.
@@ -27,11 +30,37 @@ static func smoke_test(game: Node) -> void:
 	var test_settings := SettingsData.new()
 	test_settings.volume=0.41
 	test_settings.paint=3
+	test_settings.difficulty="Hard"
 	test_settings.keys["fire"]=KEY_G
 	test_settings.save_settings(config_path)
 	var loaded := SettingsData.new()
 	loaded.load_settings(config_path)
-	assert(is_equal_approx(loaded.volume,0.41) and loaded.paint==3 and loaded.keys.fire==KEY_G)
+	assert(is_equal_approx(loaded.volume,0.41) and loaded.paint==3 and loaded.keys.fire==KEY_G and loaded.difficulty=="Hard")
+	# Solo bests stay separate per difficulty, and legacy profile.best migrates to Normal.
+	var profile_path:=temp.path_join("profile-check.cfg")
+	var legacy:=ConfigFile.new()
+	legacy.set_value("profile","best",4321)
+	legacy.save(profile_path)
+	assert(Storage.load_best("Normal",profile_path)==4321 and Storage.load_best("Hard",profile_path)==0)
+	Storage.save_best(700,"Hard",profile_path)
+	assert(Storage.load_best("Hard",profile_path)==700 and Storage.load_best("Normal",profile_path)==4321)
+	Storage.save_best(2200,"Normal",profile_path)
+	assert(Storage.load_best("Normal",profile_path)==2200 and Storage.load_best("Hard",profile_path)==700)
+	# Day cycle keyframe phases, wrap and interpolation.
+	assert(DayCycle.phase_name(0.0)=="night" and DayCycle.phase_name(37.5)=="dawn" and DayCycle.phase_name(75.0)=="day" and DayCycle.phase_name(112.5)=="dusk")
+	var cycle_a:=DayCycle.sample(0.0)
+	var cycle_b:=DayCycle.sample(DayCycle.DAY_CYCLE_SECONDS)
+	assert(cycle_a.sky_zenith.is_equal_approx(cycle_b.sky_zenith) and is_equal_approx(float(cycle_a.sun_y),float(cycle_b.sun_y)))
+	assert(DayCycle.sample(10.0).key_energy!=DayCycle.sample(80.0).key_energy)
+	var cycle_wrap_before:=DayCycle.sample(DayCycle.DAY_CYCLE_SECONDS-0.05)
+	var cycle_wrap_after:=DayCycle.sample(0.05)
+	var wrap_color_gap:=absf(cycle_wrap_before.sky_zenith.r-cycle_wrap_after.sky_zenith.r)+absf(cycle_wrap_before.sky_zenith.g-cycle_wrap_after.sky_zenith.g)+absf(cycle_wrap_before.sky_zenith.b-cycle_wrap_after.sky_zenith.b)
+	assert(wrap_color_gap<0.03)
+	var normal_preset:=Difficulty.preset("Normal")
+	assert(is_equal_approx(float(normal_preset.start_speed),26.0) and is_equal_approx(float(normal_preset.max_speed),47.0) and is_equal_approx(float(normal_preset.speed_per_metre),0.012))
+	assert(is_equal_approx(float(normal_preset.spacing_early),38.0) and is_equal_approx(float(normal_preset.spacing_late),32.0))
+	assert(float(normal_preset.cone_pair_unlock)==350.0 and float(normal_preset.double_block_unlock)==350.0 and int(normal_preset.double_block_every)==4)
+	assert(float(normal_preset.roadblock_unlock)==750.0 and int(normal_preset.pickup_repeat)==5)
 	# Test real menu button connections and the preview car.
 	game.menus.home.get_node("Options/Settings").pressed.emit()
 	assert(game.menus.current_page=="settings")
@@ -47,8 +76,33 @@ static func smoke_test(game: Node) -> void:
 	assert(paint_mesh!=null and paint_mesh.get_surface_override_material(0) is StandardMaterial3D)
 	game.menus.garage.get_node("Back").pressed.emit()
 	assert(game.menus.current_page=="home")
-	game.menus.home.get_node("Play").pressed.emit()
+	# Difficulty selector: keyboard/controller focus, saving, persistence and Hard profile.
+	var original_difficulty: String=game.settings.difficulty
+	game.menus.show_page("home")
+	var difficulty_button: Button=game.menus.home.get_node("PlayRow/Difficulty")
+	difficulty_button.grab_focus()
+	var start_difficulty: String=game.settings.difficulty
+	var right_event:=InputEventAction.new()
+	right_event.action="ui_right"
+	right_event.pressed=true
+	game.menus._input(right_event)
+	assert(game.settings.difficulty==Difficulty.next(start_difficulty,1))
+	assert(game.active_difficulty==game.settings.difficulty and game.best==Storage.load_best(game.settings.difficulty))
+	var left_event:=InputEventAction.new()
+	left_event.action="ui_left"
+	left_event.pressed=true
+	game.menus._input(left_event)
+	assert(game.settings.difficulty==start_difficulty)
+	while game.settings.difficulty!="Hard":
+		difficulty_button.pressed.emit()
+	assert(game.settings.difficulty=="Hard" and game.active_difficulty=="Hard")
+	var saved_settings:=SettingsData.new()
+	saved_settings.load_settings()
+	assert(saved_settings.difficulty=="Hard")
+	game.menus.home.get_node("PlayRow/Play").pressed.emit()
 	assert(game.playing and game.ammo==0 and game.nitro==0)
+	assert(game.active_difficulty=="Hard" and game.wave_director.preset.id=="Hard")
+	assert(game.day_cycle.phase=="dusk" and is_equal_approx(game.day_cycle.cycle_time,DayCycle.RACE_START_SECONDS))
 	assert(game.audio.bank.effects["boost"].resource_path.ends_with("assets/audio/boost.wav"))
 	assert(game.audio.bank.rush!=null and game.audio.bank.wind!=null)
 	game.nitro=1
@@ -62,6 +116,7 @@ static func smoke_test(game: Node) -> void:
 	assert(game.travel>30)
 	assert(game.objects.size()>0)
 	assert(game.playing)
+	assert(game.active_difficulty=="Hard" and game.day_cycle.cycle_time>DayCycle.RACE_START_SECONDS+1.0)
 	# Exercise swept shot collision, particle activation, pause and resume.
 	game.spawn("cone",1,-4)
 	var target: Node3D=game.objects.back().node
@@ -71,8 +126,13 @@ static func smoke_test(game: Node) -> void:
 	assert(game.particles.cursor>0 and game.particles.ring_cursor>0)
 	game.toggle_pause()
 	assert(game.paused and game.menus.home_mode=="pause")
-	game.menus.home.get_node("Play").pressed.emit()
+	var paused_cycle: float=game.day_cycle.cycle_time
+	for i in range(10): game._physics_process(1.0/60.0)
+	assert(is_equal_approx(game.day_cycle.cycle_time,paused_cycle))
+	game.menus.home.get_node("PlayRow/Play").pressed.emit()
 	assert(not game.paused)
+	game._physics_process(1.0/60.0)
+	assert(game.day_cycle.cycle_time>paused_cycle)
 	# Wipeouts should play their feedback before opening results, then retry cleanly.
 	var original_best: int=game.best
 	game.best=2147483647
@@ -83,11 +143,21 @@ static func smoke_test(game: Node) -> void:
 	await game.get_tree().process_frame
 	await game.get_tree().create_timer(0.4).timeout
 	assert(game.menus.home_mode=="wipeout" and not game.wipeout_pending)
+	assert(game.active_difficulty=="Hard" and game.menus.home.get_node("RunBadge/Row/Texts/Detail").text.begins_with("HARD"))
 	game.best=original_best
-	game.menus.home.get_node("Play").pressed.emit()
+	game.menus.home.get_node("PlayRow/Play").pressed.emit()
 	assert(game.playing and game.travel==0 and game.ammo==0 and game.nitro==0)
+	assert(game.active_difficulty=="Hard" and game.wave_director.preset.id=="Hard")
+	assert(game.day_cycle.phase=="dusk" and is_equal_approx(game.day_cycle.cycle_time,DayCycle.RACE_START_SECONDS))
+	# Fixed cycle captures/frames keep the HUD phase label in sync.
+	for entry in [[0.0,"night"],[37.5,"dawn"],[75.0,"day"],[112.5,"dusk"]]:
+		game.day_cycle.set_cycle_time(entry[0])
+		assert(game.day_cycle.phase==entry[1] and game.hud.cycle_label.text==String(entry[1]).to_upper())
+	game.settings.set_difficulty(original_difficulty)
+	game.menus.changed()
+	game._difficulty_changed(original_difficulty)
 	game.audio.stop_all()
-	print("DESKTOP SMOKE PASSED: settings, menus, progression, projectile impact, pause, wipeout and retry")
+	print("DESKTOP SMOKE PASSED: settings, difficulty, best migration, day cycle, menus, progression, projectile impact, pause, wipeout and retry")
 	await game.get_tree().create_timer(0.2).timeout
 	game.get_tree().quit()
 
@@ -120,6 +190,14 @@ static func _check_scenery_pool(game: Node) -> void:
 static func capture_preview(game: Node) -> void:
 	var args := OS.get_cmdline_user_args()
 	var suffix := "title"
+	for arg in args:
+		if arg.begins_with("--difficulty="):
+			game.settings.set_difficulty(arg.trim_prefix("--difficulty="))
+			game.active_difficulty=game.settings.difficulty
+			game.difficulty_preset=Difficulty.preset(game.active_difficulty)
+			game.best=Storage.load_best(game.active_difficulty)
+			game.menus.refresh_settings()
+			game.menus.set_title_best(game.best,game.active_difficulty)
 	if "--cyan" in args:
 		Appearance.apply(game.car,0)
 		Appearance.apply(game.menus.garage_car,0)
@@ -162,6 +240,11 @@ static func capture_preview(game: Node) -> void:
 			game.particles.burst(Vector3(2.35,0.75,-7),Color("#ffb34e"),38,1.2)
 			for i in range(6): game.particles.advance(1.0/60.0,0)
 			suffix="impact"
+	for arg in args:
+		if arg.begins_with("--cycle-at="):
+			game.playing=false
+			game.day_cycle.set_cycle_time(float(arg.trim_prefix("--cycle-at=")))
+			suffix="cycle-"+game.day_cycle.phase
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw
 	var image := game.get_viewport().get_texture().get_image()

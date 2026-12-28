@@ -19,11 +19,15 @@ Open Godot 4.8 (standard edition), import [project.godot](project.godot), and pr
 
 Fresh profiles open fullscreen. Settings offers volume, mute, camera shake, fullscreen and 4x MSAA. The Controls page lets you remap the five gameplay keyboard bindings. The Garage shows the actual car with five paint choices. Preferences and best scores are saved locally, and the UI adapts to widescreen and narrow windows.
 
+A compact **Easy / Normal / Hard** selector sits beside Play on the home screen (click or press Left/Right while focused). Each preset changes starting and top speed, acceleration, row spacing, cone-pair/double-block/roadblock unlock distances, double-block frequency and pickup repeat intervals; the first ammo (wave 3) and nitro (wave 5) waves, six perk milestones, collision clearances and steering response stay the same. Normal keeps the original tuning. The chosen difficulty is saved, shown in home, pause and wipeout UI, retained on retry, and keeps a separate solo best score per preset (legacy `profile.best` migrates to Normal).
+
+Races begin at dusk and run a 150-second day/night cycle (dusk → night → dawn → day → dusk). The sky, striped sun, stars, city windows, mountains, terrain, road, scenery shading, lights and neon/lamp glow all blend through the cycle; the home title keeps the sunset composition. The current phase is shown subtly under the score. Solo time advances only while racing and freezes on pause; retry restarts at dusk. In LAN the cycle follows the host's shared match clock with a smoothed visual clock.
+
 ## Race with friends (LAN)
 
 1. Open **LAN Multiplayer**, enter a callsign and select Host Room.
 2. Friends on the same local network enter the host's private IPv4 address and select Join Room. A room supports up to six human racers over UDP port 7777.
-3. Choose a race format, start the three-second countdown, race, then return to the lobby for a rematch.
+3. The host chooses a race format and difficulty (Easy, Normal or Hard) side by side; guests see the host's selection. Start the three-second countdown, race, then return to the lobby for a rematch. Difficulty is locked during countdown and racing and can be changed between rounds. The host's choice overrides each player's solo preference only for that LAN race; the shared day/night phase follows the host's elapsed match clock.
 
 | Format | Win condition |
 | --- | --- |
@@ -100,11 +104,15 @@ Pickups use a ground-level root and raised Visual child. The coin's centre is cu
 | [roadside_meshes.gd](src/render/roadside_meshes.gd) | Palms, rocks, outcrops, lamps and cables |
 | [roadside_stop.gd](src/render/roadside_stop.gd) | Fuel stop, arcade and motor shop details |
 | [city.gd](src/render/city.gd) | Skyline, mountains and matching inked ridge crests |
-| [Shaders](src/render/shaders/) | Comic shading, outlines, road/terrain textures, sky, haze, neon and effects |
+| [day_cycle.gd](src/render/day_cycle.gd) | Editable 150 s day/night keyframes, 4 Hz theme updates, lights, sun and shared shader theme uniforms |
+| [difficulty.gd](src/game/difficulty.gd) | Easy/Normal/Hard presets and LAN distance sanity rate |
+| [Shaders](src/render/shaders/) | Comic shading, outlines, road/terrain textures, sky, sun, haze, neon and effects |
 
 We use ten 40 m road chunks and ten matching roadside chunks. They scroll past the car and wrap by 400 m when a chunk's Z exceeds 45 m. Two reusable gantries scroll separately with exact 250 m spacing. All scenery is created at startup, then recycled by changing transforms, visibility and milestone text.
 
-Open [billboard.tscn](scenes/environment/billboard.tscn) to adjust Headline, Subline, Palette and Brightness. The labels fit automatically. The LaneDash node's Highway Billboards array supplies the runtime text (COIN RUSH, X5 MULTIPLIER, LANE DASH); Gantry Guides sets the overhead labels. The default MILESTONE includes the actual distance. The current environment uses a sunset theme; the planned day/night cycle is described in the [handover](../DESKTOP_PORT_PLAN.md#day-and-night-cycle).
+Open [billboard.tscn](scenes/environment/billboard.tscn) to adjust Headline, Subline, Palette and Brightness. The labels fit automatically. The LaneDash node's Highway Billboards array supplies the runtime text (COIN RUSH, X5 MULTIPLIER, LANE DASH); Gantry Guides sets the overhead labels. The default MILESTONE includes the actual distance.
+
+The day/night cycle lives in [day_cycle.gd](src/render/day_cycle.gd). It ports the web `dayCycle.js` four-keyframe interpolation (`night`, `dawn`, `day`, `dusk`) at 4 Hz over a 150-second loop, with editable palette data adapted to the muted comic look. Races start at dusk (`RACE_START_SECONDS = 112.5`); the title keeps the sunset composition. Theme updates change sky/sun uniforms, ambient and directional lights, skyline windows, mountain/terrain haze, road tones, scenery ink shading, lit windows/neon and streetlamp glow without rebuilding meshes, materials or skies. Sun position/scale is smoothed between updates. [asphalt.gdshader](src/render/shaders/asphalt.gdshader), [terrain.gdshader](src/render/shaders/terrain.gdshader), [scenery_ink.gdshader](src/render/shaders/scenery_ink.gdshader), [skyline.gdshader](src/render/shaders/skyline.gdshader) and [mountain.gdshader](src/render/shaders/mountain.gdshader) expose shared theme uniforms.
 
 ## Menus, sound and effects
 
@@ -126,11 +134,15 @@ godot --headless --path desktop --script res://tests/lan_track_check.gd
 godot --path desktop -- --preview --drive --fullscreen
 godot --path desktop -- --preview --boost --fullscreen
 godot --path desktop -- --preview --drive --road-at=465 --fullscreen
+godot --path desktop -- --preview --drive --difficulty=Hard --cycle-at=0
+godot --path desktop -- --preview --drive --difficulty=Hard --cycle-at=37.5
+godot --path desktop -- --preview --drive --difficulty=Hard --cycle-at=75
+godot --path desktop -- --preview --drive --difficulty=Hard --cycle-at=112.5
 godot --path desktop -- --boost-demo
 godot --path desktop -- --benchmark --benchmark-seconds=20 --fullscreen
 ```
 
-The smoke test covers menus, settings, progression, weapons, nitro, collision feedback, pause, retry and the scenery pool. Preview options also include --title, --settings, --controls, --garage, --twin-shot, --impact and --portrait. The road-at option captures a protected run at a chosen distance. The benchmark reports FPS and 95th-percentile frame time.
+The smoke test covers menus, settings, difficulty selection (keyboard/controller actions), per-difficulty best migration, day/night phases and wrap, pause/retry cycle behavior, progression, weapons, nitro, collision feedback and the scenery pool. The seeded [lan_track_check.gd](tests/lan_track_check.gd) compares Easy, Normal and Hard at two step sizes and perk states, verifies first pickup waves, repeat intervals and safe lanes, and confirms Normal keeps its original 290-encounter schedule (Easy 239, Hard 315). Preview options include `--title`, `--settings`, `--controls`, `--garage`, `--twin-shot`, `--impact`, `--portrait`, `--difficulty=` and `--cycle-at=<seconds>`; fixed cycle times 0 / 37.5 / 75 / 112.5 capture night / dawn / day / dusk. The road-at option captures a protected run at a chosen distance. The benchmark reports FPS and 95th-percentile frame time.
 
 For LAN testing, run both of these in separate terminals. The first hosts a room and the second joins it on the same machine. The [lan_game_check.gd](tests/lan_game_check.gd) harness can be used the same way to verify the full game integration.
 
@@ -143,4 +155,4 @@ Settings and scores live in Godot's user data directory. Screenshots, measuremen
 
 ## Next development pass
 
-Selectable Easy, Normal and Hard race settings and a smooth day/night cycle are the next features. The LAN host controls difficulty, while the sky follows the shared race clock. The [desktop port plan](../DESKTOP_PORT_PLAN.md#handover-for-the-next-desktop-pass) contains the current handover, tuning values, implementation notes and verification checklist.
+Selectable Easy/Normal/Hard race settings and the smooth day/night cycle are implemented. The [desktop port plan](../DESKTOP_PORT_PLAN.md) keeps the handover notes, tuning values and verification checklist for this pass and the ideas after it.

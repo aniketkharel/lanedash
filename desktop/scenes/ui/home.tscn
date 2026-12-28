@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=10 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/ui/play.svg" id="1"]
 [ext_resource type="Texture2D" path="res://assets/ui/garage.svg" id="2"]
@@ -7,6 +7,7 @@
 [ext_resource type="Texture2D" path="res://assets/ui/quit.svg" id="5"]
 [ext_resource type="Texture2D" path="res://assets/ui/trophy.svg" id="6"]
 [ext_resource type="Script" path="res://src/ui/icon_button.gd" id="7"]
+[ext_resource type="Texture2D" path="res://assets/ui/difficulty.svg" id="8"]
 
 [node name="Home" type="VBoxContainer"]
 theme_override_constants/separation = 14
@@ -42,8 +43,12 @@ theme_override_font_sizes/font_size = 27
 text = "0 POINTS"
 autowrap_mode = 2
 
-[node name="Play" type="Button" parent="."]
+[node name="PlayRow" type="HBoxContainer" parent="."]
+theme_override_constants/separation = 10
+
+[node name="Play" type="Button" parent="PlayRow"]
 custom_minimum_size = Vector2(0, 68)
+size_flags_horizontal = 3
 theme_type_variation = &"PrimaryButton"
 theme_override_font_sizes/font_size = 27
 script = ExtResource("7")
@@ -51,6 +56,16 @@ caption = "PLAY"
 glyph = ExtResource("1")
 glyph_size = 28.0
 gap = 12.0
+
+[node name="Difficulty" type="Button" parent="PlayRow"]
+custom_minimum_size = Vector2(154, 68)
+theme_override_font_sizes/font_size = 15
+tooltip_text = "Race difficulty (Left/Right to change)"
+script = ExtResource("7")
+caption = "NORMAL"
+glyph = ExtResource("8")
+glyph_size = 23.0
+gap = 8.0
 
 [node name="Options" type="HBoxContainer" parent="."]
 theme_override_constants/separation = 10

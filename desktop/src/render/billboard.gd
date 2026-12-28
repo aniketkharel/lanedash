@@ -26,6 +26,10 @@ const PALETTES := [
 	set(value):
 		brightness = value
 		_refresh()
+var theme_boost: float = 1.0:
+	set(value):
+		theme_boost = value
+		_refresh()
 
 func _ready() -> void:
 	_refresh()
@@ -40,10 +44,11 @@ func _refresh() -> void:
 	if screen == null or border == null or headline_label == null or subline_label == null:
 		return
 	var p: Dictionary = PALETTES[clampi(palette, 0, PALETTES.size() - 1)]
-	var dark: Color = _scaled(p.dark, brightness)
-	var mid: Color = _scaled(p.mid, brightness)
-	var accent: Color = _scaled(p.accent, brightness)
-	var text_col: Color = _scaled(p.text, brightness)
+	var boost := brightness * theme_boost
+	var dark: Color = _scaled(p.dark, boost)
+	var mid: Color = _scaled(p.mid, boost)
+	var accent: Color = _scaled(p.accent, boost)
+	var text_col: Color = _scaled(p.text, boost)
 	var screen_mat := screen.get_active_material(0) as ShaderMaterial
 	if screen_mat:
 		screen_mat.set_shader_parameter("tint_a", dark)

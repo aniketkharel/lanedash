@@ -54,7 +54,7 @@ func build(parent: Node3D, geometry: Geometry, billboard_texts: Array=[]) -> voi
 		chunk.name="RoadsideChunk_%d" % i
 		root.add_child(chunk)
 		chunk.position.z=INITIAL_Z-float(i)*CHUNK_LEN
-		var info: Dictionary={"slot":i,"palms":[],"tufts":[],"rocks":[],"outcrops":[],"lamps":[],"poles":[],"wires":[],"fence":null,"barricade":null,"billboard":null,"stop":null}
+		var info: Dictionary={"slot":i,"palms":[],"tufts":[],"rocks":[],"outcrops":[],"lamps":[],"poles":[],"wires":[],"fence":null,"barricade":null,"billboard":null,"panel":null,"stop":null}
 		for side in [-1,1]:
 			var lamp:=Node3D.new()
 			chunk.add_child(lamp)
@@ -120,6 +120,7 @@ func build(parent: Node3D, geometry: Geometry, billboard_texts: Array=[]) -> voi
 		var bb:=_build_billboard_rig(geometry)
 		chunk.add_child(bb.rig)
 		info.billboard=bb.rig
+		info.panel=bb.panel
 		bb.panel.set("headline",str(billboards[i%billboards.size()]))
 		bb.panel.set("palette",i%3)
 		bb.panel.set("brightness",0.82)
@@ -232,6 +233,24 @@ func _utility_active(slot: int, side: int) -> bool:
 	# Connected lines occur only in selected runs, with clear breaks between them.
 	var phase:=posmod(slot,15)
 	return (phase>=5 and phase<=8 and side==1) or (phase>=10 and phase<=13 and side==-1)
+
+func apply_theme(theme: Dictionary) -> void:
+	var lamp_boost: float=float(theme.get("lamp_boost",1.0))
+	var shadow_alpha: float=float(theme.get("shadow_alpha",0.76))
+	var billboard_boost: float=float(theme.get("billboard_boost",1.0))
+	if halo_material:
+		halo_material.set_shader_parameter("tint",Color(1.0,0.84,0.60,clampf(0.46*lamp_boost,0.0,1.0)))
+	if lamp_pool_material:
+		lamp_pool_material.set_shader_parameter("tint",Color(0.86,0.63,0.39,clampf(0.19*lamp_boost,0.0,1.0)))
+	if shadow_material:
+		shadow_material.set_shader_parameter("tint",Color(0.01,0.01,0.02,clampf(shadow_alpha,0.0,1.0)))
+	if tuft_material:
+		var tone: Color=theme.get("scenery_tint",Color.WHITE)
+		tuft_material.albedo_color=Color(clampf(tone.r,0.0,1.0),clampf(tone.g,0.0,1.0),clampf(tone.b,0.0,1.0),1.0)
+	for info in data:
+		var panel: Variant=info.get("panel")
+		if panel!=null:
+			panel.set("theme_boost",billboard_boost)
 
 func _prepare_assets(geometry: Geometry) -> void:
 	palm_meshes.clear()

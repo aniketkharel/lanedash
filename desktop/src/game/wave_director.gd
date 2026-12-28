@@ -1,8 +1,13 @@
 extends RefCounted
+const Difficulty = preload("res://src/game/difficulty.gd")
 var row: float = 0
 var wave: int = 0
 var last_ammo: int = 0
 var last_nitro: int = 0
+var preset: Dictionary = Difficulty.preset("Normal")
+
+func set_difficulty(value: String = "Normal") -> void:
+	preset = Difficulty.preset(value)
 
 func reset() -> void:
 	row=0
@@ -13,8 +18,8 @@ func reset() -> void:
 func choose_obstacle(travel: float, rng: RandomNumberGenerator) -> String:
 	if wave%9==0: return "ramp"
 	var chance := rng.randf()
-	if travel>750 and chance<0.20: return "roadblock"
-	if travel>350 and chance<0.38: return "cone_pair"
+	if travel>float(preset.roadblock_unlock) and chance<0.20: return "roadblock"
+	if travel>float(preset.cone_pair_unlock) and chance<0.38: return "cone_pair"
 	if chance<0.60: return "cone"
 	if chance<0.78: return "left" if rng.randf()<0.5 else "right"
 	return "barrier"
@@ -24,7 +29,7 @@ func advance(dx: float, travel: float, progress, trails: Dictionary, rng: Random
 	if row>0: return
 	var wave_distance:=travel+row if shared_track else travel
 	var offset: float=-row if shared_track else 0.0
-	row+=lerpf(38,32,clampf(wave_distance/1750,0,1))
+	row+=lerpf(float(preset.spacing_early),float(preset.spacing_late),clampf(wave_distance/1750,0,1))
 	wave+=1
 	var lane:=rng.randi_range(0,2)
 	var kind:=choose_obstacle(wave_distance,rng)
@@ -37,14 +42,14 @@ func advance(dx: float, travel: float, progress, trails: Dictionary, rng: Random
 		row+=25
 		return
 	spawn.call(kind,lane,-105+offset)
-	if wave_distance>350 and wave%4==0 and kind!="ramp":
+	if wave_distance>float(preset.double_block_unlock) and wave%int(preset.double_block_every)==0 and kind!="ramp":
 		spawn.call("cone",(lane+2)%3,-105+offset)
 	trails[wave]={"remaining":4,"missed":false}
 	for i in range(4): spawn.call("coin",free_lane,-99-i*4+offset,wave)
-	if wave==3 or (wave>3 and wave-last_ammo>=5):
+	if wave==3 or (wave>3 and wave-last_ammo>=int(preset.pickup_repeat)):
 		spawn.call("ammo",free_lane,-115+offset)
 		last_ammo=wave
-	elif wave==5 or (wave>5 and wave-last_nitro>=5):
+	elif wave==5 or (wave>5 and wave-last_nitro>=int(preset.pickup_repeat)):
 		spawn.call("nitro",free_lane,-115+offset)
 		last_nitro=wave
 	if shared_track and progress.surge_queued:

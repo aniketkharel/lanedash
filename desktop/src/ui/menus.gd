@@ -2,8 +2,10 @@ extends CanvasLayer
 signal action_requested
 signal title_requested
 signal settings_changed
+signal difficulty_changed(difficulty: String)
 
 const SettingsData = preload("res://src/core/settings.gd")
+const Difficulty = preload("res://src/game/difficulty.gd")
 const Appearance = preload("res://src/render/models/car_appearance.gd")
 const ICON_TROPHY = preload("res://assets/ui/trophy.svg")
 const ICON_PAUSE = preload("res://assets/ui/pause.svg")
@@ -21,12 +23,14 @@ var garage_car: Node3D
 @onready var screen: Control = $Screen
 @onready var card: PanelContainer = $Screen/Card
 @onready var home: VBoxContainer = $Screen/Card/Home
+@onready var difficulty_button: Button = $Screen/Card/Home/PlayRow/Difficulty
 @onready var options: VBoxContainer = $Screen/Card/Settings
 @onready var controls: VBoxContainer = $Screen/Card/Controls
 @onready var garage: VBoxContainer = $Screen/Card/Garage
 
 func _ready() -> void:
-	home.get_node("Play").pressed.connect(func(): action_requested.emit())
+	home.get_node("PlayRow/Play").pressed.connect(func(): action_requested.emit())
+	difficulty_button.pressed.connect(func(): _cycle_difficulty(1))
 	home.get_node("Options/Garage").pressed.connect(func(): show_page("garage"))
 	home.get_node("Options/Settings").pressed.connect(func(): show_page("settings"))
 	home.get_node("Options/Controls").pressed.connect(func(): open_controls("home"))
@@ -91,6 +95,7 @@ func _process(dt: float) -> void:
 		garage_car.rotation.y+=dt*0.45
 
 func refresh_settings() -> void:
+	difficulty_button.caption=Difficulty.label(settings.difficulty)
 	options.get_node("Volume").set_value_no_signal(settings.volume*100)
 	options.get_node("VolumeLabel").text="VOLUME  %d%%" % roundi(settings.volume*100)
 	options.get_node("Mute").set_pressed_no_signal(settings.muted)
@@ -104,6 +109,19 @@ func changed() -> void:
 	settings.save_settings()
 	refresh_settings()
 	settings_changed.emit()
+
+func _cycle_difficulty(direction: int) -> void:
+	if home_mode!="title" or current_page!="home":
+		return
+	settings.set_difficulty(Difficulty.next(settings.difficulty,direction))
+	changed()
+	difficulty_changed.emit(settings.difficulty)
+
+func set_title_best(best: int, difficulty: String) -> void:
+	settings.set_difficulty(difficulty)
+	difficulty_button.caption=Difficulty.label(settings.difficulty)
+	if home_mode=="title":
+		home.get_node("RunBadge/Row/Texts/Detail").text="%d POINTS" % best
 
 func _volume(value: float) -> void:
 	settings.volume=value/100.0
@@ -126,6 +144,15 @@ func _bind(action: String) -> void:
 	controls.get_node("Help").text="Press a key for %s  (Esc to cancel)" % action
 
 func _input(event: InputEvent) -> void:
+	if binding=="" and screen.visible and current_page=="home" and home_mode=="title" and difficulty_button.has_focus():
+		if event.is_action_pressed("ui_left"):
+			get_viewport().set_input_as_handled()
+			_cycle_difficulty(-1)
+			return
+		if event.is_action_pressed("ui_right"):
+			get_viewport().set_input_as_handled()
+			_cycle_difficulty(1)
+			return
 	if binding=="" or not screen.visible or not event is InputEventKey or not event.pressed or event.echo: return
 	get_viewport().set_input_as_handled()
 	var key: int=event.physical_keycode
@@ -164,7 +191,7 @@ func show_page(page: String) -> void:
 		card.offset_top=-245
 		card.offset_bottom=245
 	if page=="home":
-		home.get_node("Play").grab_focus()
+		home.get_node("PlayRow/Play").grab_focus()
 	elif page=="settings":
 		options.get_node("Volume").grab_focus()
 	elif page=="controls":
@@ -222,7 +249,8 @@ func show_menu(heading: String, detail: String, action: String) -> void:
 		badge_icon.texture=ICON_STREAK
 		exit_button.caption="MAIN MENU"
 		exit_button.glyph=ICON_BACK
-	home.get_node("Play").caption=action
+	home.get_node("PlayRow/Play").caption=action
+	home.get_node("PlayRow/Difficulty").visible=home_mode=="title"
 	home.get_node("Options/Garage").visible=home_mode!="pause"
 	screen.show()
 	show_page("home")

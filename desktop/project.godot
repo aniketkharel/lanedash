@@ -18,10 +18,10 @@ config/features=PackedStringArray("4.8")
 
 window/size/viewport_width=600
 window/size/viewport_height=850
-window/stretch/mode="canvas_items"
-window/stretch/aspect="expand"
 window/size/window_width_override=1280
 window/size/window_height_override=800
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [rendering]
 

@@ -8,6 +8,7 @@ const TITLE_CAR_Z=-11.5
 
 static func build(parent: Node3D, geometry: Geometry, rng: RandomNumberGenerator, scene: PackedScene) -> Camera3D:
 	var environment:=scene.instantiate() as Node3D
+	environment.name="Environment"
 	parent.add_child(environment)
 	var camera:=Camera3D.new()
 	camera.name="RaceCamera"
@@ -16,7 +17,7 @@ static func build(parent: Node3D, geometry: Geometry, rng: RandomNumberGenerator
 	camera.far=1100
 	camera.keep_aspect=Camera3D.KEEP_HEIGHT
 	camera.current=true
-	City.build(parent,geometry,rng)
+	parent.set_meta("horizon_refs",City.build(parent,geometry,rng))
 	return camera
 
 static func race_view(camera: Camera3D) -> void:
