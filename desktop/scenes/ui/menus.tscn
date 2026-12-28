@@ -1,4 +1,4 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://src/ui/menus.gd" id="1"]
 [ext_resource type="Theme" path="res://assets/ui/menu_theme.tres" id="2"]
@@ -6,8 +6,8 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/settings.tscn" id="4"]
 [ext_resource type="PackedScene" path="res://scenes/ui/controls.tscn" id="5"]
 [ext_resource type="PackedScene" path="res://scenes/ui/garage.tscn" id="6"]
-
 [ext_resource type="FontFile" path="res://assets/fonts/bungee-400.woff2" id="7"]
+[ext_resource type="Script" path="res://src/ui/menu_panel.gd" id="8"]
 
 [node name="Menus" type="CanvasLayer"]
 layer = 5
@@ -36,15 +36,32 @@ color = Color(0.02, 0.025, 0.055, 0.72)
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 38.0
-offset_bottom = 118.0
-theme_override_colors/font_color = Color(1, 0.84, 0.61, 1)
-theme_override_colors/font_shadow_color = Color(0.89, 0.18, 0.43, 1)
-theme_override_constants/shadow_offset_y = 4
+offset_top = 30.0
+offset_bottom = 124.0
+theme_override_colors/font_color = Color(1, 0.86, 0.65, 1)
+theme_override_colors/font_outline_color = Color(0.11, 0.045, 0.13, 1)
+theme_override_colors/font_shadow_color = Color(0.94, 0.2, 0.47, 1)
+theme_override_constants/outline_size = 6
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 5
 theme_override_fonts/font = ExtResource("7")
-theme_override_font_sizes/font_size = 48
+theme_override_font_sizes/font_size = 54
 horizontal_alignment = 1
 text = "LANE DASH"
+
+[node name="Tagline" type="Label" parent="Screen"]
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_top = 118.0
+offset_bottom = 144.0
+theme_type_variation = &"CaptionLabel"
+theme_override_colors/font_color = Color(0.69, 0.94, 0.9, 0.92)
+theme_override_colors/font_outline_color = Color(0.05, 0.07, 0.12, 0.85)
+theme_override_constants/outline_size = 4
+theme_override_font_sizes/font_size = 12
+horizontal_alignment = 1
+text = "N E O N   H I G H W A Y   R A C E R"
 
 [node name="Card" type="PanelContainer" parent="Screen"]
 layout_mode = 1
@@ -53,12 +70,13 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -270.0
-offset_top = -300.0
-offset_right = 270.0
+offset_left = -280.0
+offset_top = -355.0
+offset_right = 280.0
 offset_bottom = -24.0
 grow_horizontal = 2
 grow_vertical = 0
+script = ExtResource("8")
 
 [node name="Home" parent="Screen/Card" instance=ExtResource("3")]
 layout_mode = 2

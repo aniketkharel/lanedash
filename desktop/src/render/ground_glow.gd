@@ -6,7 +6,7 @@ var plane := PlaneMesh.new()
 func _init() -> void:
 	plane.size=Vector2.ONE
 
-func add_glow(parent: Node3D, size: Vector2, color: Color, height: float=0.025) -> MeshInstance3D:
+func add_glow(parent: Node3D, size: Vector2, color: Color, height: float=0.05) -> MeshInstance3D:
 	var glow := MeshInstance3D.new()
 	glow.mesh=plane
 	glow.scale=Vector3(size.x,1,size.y)

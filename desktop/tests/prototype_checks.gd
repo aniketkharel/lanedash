@@ -7,6 +7,7 @@ static func smoke_test(game: Node) -> void:
 	# Headless runs validate audio resources without starting a dummy audio driver playback.
 	assert(game.audio.bank.effects.has("smash") and game.audio.bank.engine!=null)
 	game.audio.set_volume(0.0,true)
+	_check_scenery_pool(game)
 	var rules = Progress.new()
 	for i in range(30): rules.coin()
 	assert(rules.multiplier==5 and rules.streak==30)
@@ -42,8 +43,8 @@ static func smoke_test(game: Node) -> void:
 	game.menus.home.get_node("Options/Garage").pressed.emit()
 	assert(game.menus.current_page=="garage" and game.menus.garage_car!=null)
 	Appearance.apply(game.menus.garage_car,3)
-	var paint_mesh := game.menus.garage_car.find_child("BodyPaint",true,false) as MeshInstance3D
-	assert(paint_mesh!=null and paint_mesh.material_override is ShaderMaterial)
+	var paint_mesh := game.menus.garage_car.find_child("Body",true,false) as MeshInstance3D
+	assert(paint_mesh!=null and paint_mesh.get_surface_override_material(0) is StandardMaterial3D)
 	game.menus.garage.get_node("Back").pressed.emit()
 	assert(game.menus.current_page=="home")
 	game.menus.home.get_node("Play").pressed.emit()
@@ -90,9 +91,39 @@ static func smoke_test(game: Node) -> void:
 	await game.get_tree().create_timer(0.2).timeout
 	game.get_tree().quit()
 
+static func _check_scenery_pool(game: Node) -> void:
+	assert(game.road.chunks.size()==10 and game.roadside.chunks.size()==10)
+	assert(game.road.gantries.size()==2)
+	var count:=game.get_tree().get_node_count()
+	for step in range(40):
+		game.road.advance(47.0,47.0*float(step+1))
+		game.roadside.advance(47.0)
+		var slots: Dictionary={}
+		for i in range(10):
+			assert(is_equal_approx(game.road.chunks[i].position.z,game.roadside.chunks[i].position.z))
+			assert(game.road.chunks[i].position.z<=45.0 and game.road.chunks[i].position.z>-355.0)
+			var info: Dictionary=game.roadside.data[i]
+			slots[info.slot]=true
+			for side_index in range(2):
+				if info.wires[side_index].visible:
+					assert(info.poles[side_index].visible)
+					assert(game.roadside._utility_active(info.slot-1,-1 if side_index==0 else 1))
+		assert(slots.size()==10)
+		assert(is_equal_approx(absf(game.road.gantries[0].position.z-game.road.gantries[1].position.z),250.0))
+		assert(game.get_tree().get_node_count()==count)
+	game.road.reset()
+	game.roadside.reset()
+	assert(game.road.gantries[0].position.z==-250.0)
+	assert(game.roadside.data[0].slot==0)
+	print("SCENERY POOL PASSED: synchronized 40 m chunks, connected wires, 250 m gantries, constant node count")
+
 static func capture_preview(game: Node) -> void:
 	var args := OS.get_cmdline_user_args()
 	var suffix := "title"
+	if "--cyan" in args:
+		Appearance.apply(game.car,0)
+		Appearance.apply(game.menus.garage_car,0)
+		game.menus.garage.get_node("PaintName").text=Appearance.NAMES[0].to_upper()
 	if "--portrait" in args and DisplayServer.get_name()!="headless":
 		DisplayServer.window_set_size(Vector2i(600,850))
 	game.audio.set_volume(0.0,true)
@@ -100,10 +131,18 @@ static func capture_preview(game: Node) -> void:
 		if ("--"+page) in args:
 			game.menus.show_page(page)
 			suffix=page
-	if "--drive" in args or "--boost" in args or "--impact" in args:
+	if "--drive" in args or "--boost" in args or "--impact" in args or "--twin-shot" in args:
 		game.reset()
 		for i in range(200): game._physics_process(1.0/60.0)
 		suffix="drive"
+		for arg in args:
+			if arg.begins_with("--road-at="):
+				var target:=clampf(float(arg.trim_prefix("--road-at=")),game.travel,3000.0)
+				game.progress.shield=99
+				while game.playing and game.travel<target:
+					game.progress.shield=99
+					game._physics_process(1.0/60.0)
+				suffix="drive-%dm"%int(game.travel)
 		if "--boost" in args:
 			game.nitro=1
 			game.try_boost()
@@ -112,6 +151,13 @@ static func capture_preview(game: Node) -> void:
 			game.launch_shot(0)
 			for i in range(8): game._physics_process(1.0/60.0)
 			suffix="boost"
+		if "--twin-shot" in args:
+			game.progress.unlocked=4
+			game.velocity=1.0
+			game.fire_volley()
+			for i in range(2): game._physics_process(1.0/60.0)
+			game.paused=true
+			suffix="twin-shot"
 		if "--impact" in args:
 			game.particles.burst(Vector3(2.35,0.75,-7),Color("#ffb34e"),38,1.2)
 			for i in range(6): game.particles.advance(1.0/60.0,0)
@@ -145,11 +191,17 @@ static func benchmark(game: Node) -> void:
 	var frame_times: Array[float] = []
 	var start := Time.get_ticks_usec()
 	var previous := start
-	while Time.get_ticks_usec()-start<3_000_000:
+	var seconds:=3.0
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--benchmark-seconds="):
+			seconds=clampf(float(arg.trim_prefix("--benchmark-seconds=")),3.0,30.0)
+	while Time.get_ticks_usec()-start<int(seconds*1_000_000):
+		game.progress.shield=99
 		await game.get_tree().process_frame
 		var now := Time.get_ticks_usec()
 		frame_times.append(float(now-previous)/1000.0)
 		previous=now
+	assert(game.playing)
 	frame_times.sort()
 	var fps: float=frame_times.size()*1000.0/frame_times.reduce(func(total, value):return total+value,0.0)
 	var p95: float=frame_times[mini(frame_times.size()-1,int(frame_times.size()*0.95))]

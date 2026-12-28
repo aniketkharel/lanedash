@@ -5,6 +5,11 @@ signal settings_changed
 
 const SettingsData = preload("res://src/core/settings.gd")
 const Appearance = preload("res://src/render/models/car_appearance.gd")
+const ICON_TROPHY = preload("res://assets/ui/trophy.svg")
+const ICON_PAUSE = preload("res://assets/ui/pause.svg")
+const ICON_STREAK = preload("res://assets/ui/streak.svg")
+const ICON_BACK = preload("res://assets/ui/back.svg")
+const ICON_QUIT = preload("res://assets/ui/quit.svg")
 var settings: SettingsData
 var model_library: Resource
 var current_page: String = "home"
@@ -47,11 +52,36 @@ func _build_garage() -> void:
 	var viewport: SubViewport = garage.get_node("Preview/Viewport")
 	garage_car=model_library.instantiate("car")
 	viewport.add_child(garage_car)
+	var lighting:=WorldEnvironment.new()
+	var environment:=Environment.new()
+	environment.background_mode=Environment.BG_COLOR
+	environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
+	environment.ambient_light_color=Color("#b3d5ed")
+	environment.ambient_light_energy=0.7
+	var sky:=Sky.new()
+	var sky_material:=ProceduralSkyMaterial.new()
+	sky_material.sky_top_color=Color("#718bb5")
+	sky_material.sky_horizon_color=Color("#e9d5bd")
+	sky.sky_material=sky_material
+	environment.sky=sky
+	environment.reflected_light_source=1
+	lighting.environment=environment
+	viewport.add_child(lighting)
+	var key:=DirectionalLight3D.new()
+	key.rotation_degrees=Vector3(-48,-38,0)
+	key.light_color=Color("#ffe3be")
+	key.light_energy=1.7
+	viewport.add_child(key)
+	var fill:=DirectionalLight3D.new()
+	fill.rotation_degrees=Vector3(-28,142,0)
+	fill.light_color=Color("#86c9ff")
+	fill.light_energy=0.8
+	viewport.add_child(fill)
 	var view := Camera3D.new()
 	viewport.add_child(view)
-	view.position=Vector3(3.8,2.8,4.9)
+	view.position=Vector3(3.2,2.4,4.1)
 	view.look_at(Vector3(0,0.65,0))
-	view.fov=38
+	view.fov=35
 	view.current=true
 	Appearance.apply(garage_car,settings.paint)
 	garage.get_node("PaintName").text=Appearance.NAMES[settings.paint].to_upper()
@@ -123,11 +153,16 @@ func show_page(page: String) -> void:
 	garage.visible=page=="garage"
 	$Screen/Shade.visible=page!="home" or home_mode!="title"
 	$Screen/Logo.visible=page=="home" and home_mode=="title"
+	$Screen/Tagline.visible=page=="home" and home_mode=="title"
 	card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM if page=="home" else Control.PRESET_CENTER)
-	card.offset_left=-270
-	card.offset_right=270
-	card.offset_top=-255 if page=="home" else -220
-	card.offset_bottom=-24 if page=="home" else 220
+	card.offset_left=-280
+	card.offset_right=280
+	if page=="home":
+		card.offset_top=-356
+		card.offset_bottom=-24
+	else:
+		card.offset_top=-245
+		card.offset_bottom=245
 	if page=="home":
 		home.get_node("Play").grab_focus()
 	elif page=="settings":
@@ -147,11 +182,47 @@ func _exit_home() -> void:
 
 func show_menu(heading: String, detail: String, action: String) -> void:
 	home_mode="title" if heading=="LANE DASH" else "pause" if heading=="PAUSED" else "wipeout"
-	home.get_node("Heading").text="BEST RUN" if home_mode=="title" else heading
-	home.get_node("Heading").add_theme_font_size_override("font_size",20 if home_mode=="title" else 38)
-	home.get_node("Detail").text=detail
-	home.get_node("Play").text=action
-	home.get_node("Exit").text="QUIT" if home_mode=="title" else "MAIN MENU"
+	var heading_label: Label=home.get_node("RunBadge/Row/Texts/Heading")
+	var detail_label: Label=home.get_node("RunBadge/Row/Texts/Detail")
+	var badge_icon: TextureRect=home.get_node("RunBadge/Row/Icon")
+	var exit_button := home.get_node("Exit")
+	if home_mode=="title":
+		heading_label.theme_type_variation=&"CaptionLabel"
+		heading_label.text="BEST RUN"
+		heading_label.add_theme_font_size_override("font_size",13)
+		heading_label.add_theme_color_override("font_color",Color(0.64,0.79,0.9,1))
+		detail_label.theme_type_variation=&"DisplayLabel"
+		detail_label.text=detail
+		detail_label.add_theme_font_size_override("font_size",27)
+		detail_label.add_theme_color_override("font_color",Color(1,0.86,0.52,1))
+		badge_icon.texture=ICON_TROPHY
+		exit_button.caption="QUIT"
+		exit_button.glyph=ICON_QUIT
+	elif home_mode=="pause":
+		heading_label.theme_type_variation=&"DisplayLabel"
+		heading_label.text=heading
+		heading_label.add_theme_font_size_override("font_size",30)
+		heading_label.add_theme_color_override("font_color",Color(0.86,1,0.97,1))
+		detail_label.theme_type_variation=&"BodyLabel"
+		detail_label.text=detail
+		detail_label.add_theme_font_size_override("font_size",16)
+		detail_label.add_theme_color_override("font_color",Color(0.78,0.87,0.95,1))
+		badge_icon.texture=ICON_PAUSE
+		exit_button.caption="MAIN MENU"
+		exit_button.glyph=ICON_BACK
+	else:
+		heading_label.theme_type_variation=&"DisplayLabel"
+		heading_label.text=heading
+		heading_label.add_theme_font_size_override("font_size",26)
+		heading_label.add_theme_color_override("font_color",Color(1,0.6,0.47,1))
+		detail_label.theme_type_variation=&"BodyLabel"
+		detail_label.text=detail
+		detail_label.add_theme_font_size_override("font_size",14)
+		detail_label.add_theme_color_override("font_color",Color(0.87,0.91,0.97,1))
+		badge_icon.texture=ICON_STREAK
+		exit_button.caption="MAIN MENU"
+		exit_button.glyph=ICON_BACK
+	home.get_node("Play").caption=action
 	home.get_node("Options/Garage").visible=home_mode!="pause"
 	screen.show()
 	show_page("home")

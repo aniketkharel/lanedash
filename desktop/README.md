@@ -1,14 +1,10 @@
 # Lane Dash for Desktop
 
-Lane Dash is a three-lane arcade racer set on a neon synthwave highway. Dodge roadblocks, chain coins, collect nitro and ammo, and chase a longer run. This is the native Godot version of the game.
+Lane Dash is a three-lane arcade racer on a comic-inked synthwave highway. Dodge barriers, chain coins, collect nitro and ammo, and chase a longer run. The game also supports racing against friends on a local network.
 
-## Getting started
+## Run the game
 
-Use Godot 4.8 (standard edition). Import project.godot from this folder, then press F5. Godot will import the models, fonts, textures and sounds the first time you open the project.
-
-The main scene assembles the highway at runtime. Open the individual scenes under scenes/models or scenes/ui to edit their artwork and layout directly in the editor.
-
-## Controls
+Open Godot 4.8 (standard edition), import [project.godot](project.godot), and press F5. The editor imports the models, fonts, icons and sound files on first launch. Use a standalone game window for fullscreen.
 
 | Action | Keyboard | Controller |
 | --- | --- | --- |
@@ -19,120 +15,132 @@ The main scene assembles the highway at runtime. Open the individual scenes unde
 | Start or retry | Enter | |
 | Pause or resume | Esc | |
 | Fullscreen | F11 | |
-| Mute sound | M | |
+| Mute | M | |
 
-The Controls page lets you change the five gameplay keyboard bindings. Settings includes volume, mute, camera shake, fullscreen and 4x MSAA. Fresh profiles open fullscreen. Press F11 or use the fullscreen icon to switch to a resizable window. Saved window preferences take precedence on later launches. Run Godot in a standalone game window if its editor is embedding the game. The viewport expands to the monitor aspect ratio, including widescreen and portrait windows. The Garage has five paint colors and a rotating preview of the actual player model.
+Fresh profiles open fullscreen. Settings offers volume, mute, camera shake, fullscreen and 4x MSAA. The Controls page lets you remap the five gameplay keyboard bindings. The Garage shows the actual car with five paint choices. Preferences and best scores are saved locally, and the UI adapts to widescreen and narrow windows.
 
-## How the game is organized
+## Race with friends (LAN)
 
-```text
-desktop/
-├── project.godot
-├── assets/
-│   ├── audio/        WAV effects, engine loops, sound bank
-│   ├── fonts/        Original web game fonts
-│   ├── models/       GLB meshes, model library
-│   └── ui/           HUD icons and shared menu theme
-├── scenes/
-│   ├── main.tscn
-│   ├── environment/  Editable sun, sky and roadside district scenes
-│   ├── models/       Editable model wrappers, exhaust mounts, projectile
-│   └── ui/           Editable HUD, home, settings, controls, garage
-├── src/
-│   ├── audio/        Audio playback and voice pool
-│   ├── core/         Profile storage and settings
-│   ├── game/         Run loop, scoring, collisions and encounter scheduling
-│   ├── render/       Road, skyline, effects, models and shaders
-│   └── ui/           Menus, HUD and input behavior
-├── tools/            Optional web model export and sound synthesis
-└── tests/            Smoke test and preview capture
-```
+1. Open **LAN Multiplayer**, enter a callsign and select Host Room.
+2. Friends on the same local network enter the host's private IPv4 address and select Join Room. A room supports up to six human racers over UDP port 7777.
+3. Choose a race format, start the three-second countdown, race, then return to the lobby for a rematch.
 
-Open [scenes/main.tscn](scenes/main.tscn) and select LaneDash to find the Model Library, Environment Scene, Roadside Scene, Sound Bank and Projectile Scene in the Inspector. These are the resources the actual gameplay uses.
+| Format | Win condition |
+| --- | --- |
+| Sprint | Highest score after 60 seconds |
+| Distance | First to 1,200 m |
+| Knockout | Last active racer remaining, with a cut every 15 seconds |
 
-## Editing the game in Godot
+Everyone starts with five lives and empty ammo/nitro. Wipeouts cost one life and briefly slow the racer down. Ammo can send a warned lane hazard to a nearby-ranked rival; drafting in the same lane 5–22 m behind a rival charges a slingshot and can earn nitro. Coins, close calls and drafting build Pack Fever, which grants five seconds of free ammo and increased coin value.
 
-### Replace or adjust a model
+The host coordinates rounds, lives, sabotage and results. The shared track uses a race seed and distance-based scheduling. Up to two nearby cars are drawn with distance labels, while the standings track the full pack. The clients still simulate their own driving and score, suitable for trusted friends. Local two-instance tests have passed. The current focus is physical LAN playtesting, with public online play reserved for a later phase.
 
-You can design replacement assets in SolidCraft or another 3D tool. Export them as GLB (`.glb`), which keeps mesh data and materials together. glTF (`.gltf`) also works when its accompanying buffers and textures are kept with it.
+## Project layout
 
-1. Save the exported model in [assets/models/](assets/models/).
-2. Open its corresponding scene under [scenes/models/](scenes/models/) in Godot.
-3. Replace the `Visual` child with the new imported model, and adjust its position, rotation or scale to fit. Save the scene.
-4. Press F5 to check it in gameplay. The garage uses the same car scene.
+The main scene assembles the highway at runtime. Open [main.tscn](scenes/main.tscn) and select LaneDash to find the Model Library, Environment Scene, Highway Billboards, Gantry Guides, Sound Bank and Projectile Scene in the Inspector.
 
-| Model | Imported asset | Editable scene |
+| Folder | What belongs here |
+| --- | --- |
+| assets/models | Imported GLB meshes and the model library |
+| assets/audio | WAV effects, engine loops and the sound bank |
+| assets/fonts, assets/ui | Original fonts, HUD icons and menu themes |
+| scenes/models | Editable model wrappers, weapon and exhaust mounts |
+| scenes/environment | Sunset, lights and editable billboard panel |
+| scenes/ui | Home, garage, settings, controls and HUD |
+| src/game | Driving loop, collisions, progression and wave generation |
+| src/render | Road, scenery, camera, models, shaders and effects |
+| src/net | LAN sessions, shared race state and transport |
+| src/audio, src/core, src/ui | Sound playback, saved settings and UI logic |
+| tools, tests | Optional asset export and development checks |
+
+## Edit a model
+
+Export your model from SolidCraft or another 3D tool as GLB. Godot uses metres as world units, and GLB keeps the mesh and materials in one file. glTF also works with its associated buffers and textures.
+
+1. Put the asset in [assets/models](assets/models/).
+2. Open the corresponding [model scene](scenes/models/) and replace its Visual child with your imported model.
+3. Adjust the position, rotation and scale in the Inspector. Press F5 to check the result in gameplay.
+4. If your replacement has its own scene, assign it in [model_library.tres](assets/models/model_library.tres) or the Model Library field on LaneDash.
+
+| Model | Asset | Scene to edit |
 | --- | --- | --- |
-| Player car | [car.glb](assets/models/car.glb) | [car.tscn](scenes/models/car.tscn) |
-| Cone | [cone.glb](assets/models/cone.glb) | [cone.tscn](scenes/models/cone.tscn) |
-| Coin | [coin.glb](assets/models/coin.glb) | [coin.tscn](scenes/models/coin.tscn) |
+| Car | [cyan_hatch.glb](assets/models/cyan_hatch.glb) | [car.tscn](scenes/models/car.tscn) |
+| Cone | [cone.glb](assets/models/cone.glb) | [cone.tscn](scenes/models/cone.tscn), [cone_pair.tscn](scenes/models/cone_pair.tscn) |
 | Barricade | [barrier.glb](assets/models/barrier.glb) | [barrier.tscn](scenes/models/barrier.tscn) |
+| Direction signs | [left.glb](assets/models/left.glb), [right.glb](assets/models/right.glb) | [left.tscn](scenes/models/left.tscn), [right.tscn](scenes/models/right.tscn) |
+| Roadblock and ramp | [roadblock.glb](assets/models/roadblock.glb), [ramp.glb](assets/models/ramp.glb) | [roadblock.tscn](scenes/models/roadblock.tscn), [ramp.tscn](scenes/models/ramp.tscn) |
+| Coin | [coin.glb](assets/models/coin.glb) | [coin.tscn](scenes/models/coin.tscn) |
 | Nitro | [nitro.glb](assets/models/nitro.glb) | [nitro.tscn](scenes/models/nitro.tscn) |
 | Ammo | [ammo.glb](assets/models/ammo.glb) | [ammo.tscn](scenes/models/ammo.tscn) |
 
-For a direct swap, overwrite the existing GLB using the same filename. Godot reimports it and the existing scene keeps its reference. A replacement saved under a new filename can be assigned in the scene, making comparisons and later edits easier.
-
-Godot uses metres as world units. Check the model dimensions against the original asset before exporting. Ground objects use a road-level origin, while the coin scene already raises its visual mesh by 0.98 m.
-
-You can also create your own Node3D scene and assign it to the appropriate field in [model_library.tres](assets/models/model_library.tres). Open that resource from the FileSystem dock, or expand Model Library in the main scene Inspector.
-
-The car points toward negative Z, with its origin at road level. It is about 1.8 m wide and fits the 2.35 m lane spacing. Keep the ExhaustLeft and ExhaustRight markers at the exhaust outlets if you want the existing boost flames to follow a replacement car. For paint selection, the two paintable MeshInstance3D children are named BodyPaint and RoofPaint. A replacement car can use its own materials and omit these names if it has fixed colors.
-
-Traffic and pickup scenes use the same ground-level origin. Their imported meshes and wrapper transforms determine visual appearance. [collision.gd](src/game/collision.gd) contains the arcade contact widths and obstacle scores, while [wave_director.gd](src/game/wave_director.gd) controls when they appear.
-
-The original web meshes were exported into the GLB files using [export_web_models.mjs](tools/export_web_models.mjs). To deliberately regenerate the imported originals, run the following from the repository root with Bun installed.
+Overwriting a GLB under the same filename keeps the scene reference. Saving a replacement under a new name makes it easy to compare or switch models later. The optional [web model export script](tools/export_web_models.mjs) regenerates the original imported GLBs, so keep custom replacements under their own names if using that tool.
 
 ```powershell
 bun desktop/tools/export_web_models.mjs
 ```
 
-That command overwrites the exported GLBs. Keep custom replacements under their own filenames and point the model wrappers at those files. Hand-edited scene wrappers are preserved.
+### Scale and car customization
 
-### Edit the environment
+The car measures 1.85 m wide and 1.25 m tall, with its origin at road level and facing negative Z. Each lane is 2.35 m wide. Cones are 0.83 m tall, barricades 1.23 m, coins 0.52 m in diameter, nitro bottles 0.76 m tall and ammo cases 0.62 m wide. The paired cone scene shares two single cone instances. The ramp import uses a root scale of 1.0 and is about 1.8 m wide. Use these proportions when importing models, and adjust the half-width in [collision.gd](src/game/collision.gd) if the actual obstacle width changes. [wave_director.gd](src/game/wave_director.gd) controls encounter timing.
 
-Open [sunset.tscn](scenes/environment/sunset.tscn) to edit the 3D sun sphere, sky and directional lights. Its shader gives the sun a warm, granular surface and darker limb. The sky shader adds atmospheric color, wispy clouds and stars.
+The current Cyan Hatch is scaled to 0.82. On a replacement car, position ExhaustLeft and ExhaustRight at the exhaust tips; MuzzleCenter at the nose; MuzzleLeft and MuzzleRight at the front headlights. These markers drive the boost flames, muzzle flashes and single/twin projectiles. Wheel_FL, Wheel_FR, Wheel_RL and Wheel_RR are optional wheel pivots animated by [vehicle_motion.gd](src/render/models/vehicle_motion.gd). The contact shadow follows the lane independently of the car's banking and jumping.
 
-The [roadside district scene](scenes/environment/roadside_district.tscn) contains building meshes, roof equipment and facades. Edit this scene to adjust the city beside the highway, or make another district scene and assign it to Roadside Scene in the main Inspector. [city.gd](src/render/city.gd) builds the distant skyline and mountains, and [roadside.gd](src/render/roadside.gd) recycles the near districts as the car drives.
+[car_appearance.gd](src/render/models/car_appearance.gd) recognizes the named Lagoon cyan paint, Roof cyan, Shadow teal paint and Smoked blue glass materials. Older models can use BodyPaint and RoofPaint mesh names. The garage uses the same car scene, and the original web car remains available as car.glb.
 
-### Edit menus and HUD
+Pickups use a ground-level root and raised Visual child. The coin's centre is currently 0.72 m above the road. [pickup_finish.gd](src/render/models/pickup_finish.gd) caches the comic materials, preserves the pickup contrast and adds a gentle bob and sway. Missed ammo and nitro despawn shortly behind the player.
 
-The UI scenes are directly editable in Godot.
+## Edit the highway
 
-- [Home](scenes/ui/home.tscn), [Settings](scenes/ui/settings.tscn), [Controls](scenes/ui/controls.tscn) and [Garage](scenes/ui/garage.tscn) define the menu pages.
-- [Menus](scenes/ui/menus.tscn) brings those pages together with the title and navigation.
-- [HUD](scenes/ui/hud.tscn) contains the in-game score, perk bar, pause button and pickup/speed display.
-- [Menu theme](assets/ui/menu_theme.tres) and [HUD theme](assets/ui/hud_theme.tres) define the font hierarchy, colors and styles. We use the same Bungee display font and Chakra Petch 500, 600 and 700 weights as the web game. The multiplier ring, perk nodes and charge icons have their own lightweight drawing scripts.
+[Sunset](scenes/environment/sunset.tscn) contains the actual sun sphere, sky and directional lights. [Backdrop](src/render/backdrop.gd) configures the chase camera. The roadside layout is built by these focused scripts.
 
-The scripts in src/ui connect those scenes to the game. Keep the named UI nodes used by the scripts, or update the corresponding node paths when renaming them.
+| File | What to adjust |
+| --- | --- |
+| [road.gd](src/render/road.gd) | Asphalt, lane and shoulder markings, rails, bollards and 250 m gantries |
+| [roadside.gd](src/render/roadside.gd) | Variations, prop placement, visibility and recycling |
+| [roadside_meshes.gd](src/render/roadside_meshes.gd) | Palms, rocks, outcrops, lamps and cables |
+| [roadside_stop.gd](src/render/roadside_stop.gd) | Fuel stop, arcade and motor shop details |
+| [city.gd](src/render/city.gd) | Skyline, mountains and matching inked ridge crests |
+| [Shaders](src/render/shaders/) | Comic shading, outlines, road/terrain textures, sky, haze, neon and effects |
 
-### Edit sounds and effects
+We use ten 40 m road chunks and ten matching roadside chunks. They scroll past the car and wrap by 400 m when a chunk's Z exceeds 45 m. Two reusable gantries scroll separately with exact 250 m spacing. All scenery is created at startup, then recycled by changing transforms, visibility and milestone text.
 
-All gameplay audio is stored as WAV files in [assets/audio/](assets/audio/). Open [sound_bank.tres](assets/audio/sound_bank.tres) in the Inspector to replace an effect or the engine/boost loop with an imported AudioStream. The audio bank uses a small pool of playback voices.
+Open [billboard.tscn](scenes/environment/billboard.tscn) to adjust Headline, Subline, Palette and Brightness. The labels fit automatically. The LaneDash node's Highway Billboards array supplies the runtime text (COIN RUSH, X5 MULTIPLIER, LANE DASH); Gantry Guides sets the overhead labels. The default MILESTONE includes the actual distance. The current environment uses a sunset theme; the planned day/night cycle is described in the [handover](../DESKTOP_PORT_PLAN.md#day-and-night-cycle).
 
-The boost uses the supplied Rust-port activation sample and the matching wind and roar loops from that project, stored as [boost.wav](assets/audio/boost.wav), [wind.wav](assets/audio/wind.wav) and [roar.wav](assets/audio/roar.wav). In the Inspector, expand the Sound Bank and adjust Boost Gain, Wind Gain or Rush Gain to tune their individual levels. The activation plays once and the two loops ease in and out with vehicle speed and boost state.
+## Menus, sound and effects
 
-The optional generator is [generate_sfx.mjs](tools/generate_sfx.mjs). Running it with Bun regenerates the desktop synthesized effects and engine loop. It preserves the imported boost, wind and roar files.
+The [UI scenes](scenes/ui/) define the home, settings, controls, garage and HUD. Keep the named nodes that the scripts in src/ui use, or update their paths when renaming them. Shared styles live in [menu_theme.tres](assets/ui/menu_theme.tres) and [hud_theme.tres](assets/ui/hud_theme.tres); the original Bungee and Chakra Petch fonts are retained. Menu panels, icon buttons and HUD meters have small reusable scripts.
 
-The [projectile](scenes/models/projectile.tscn) and exhaust jets in the car scene can be edited visually. [speed_lines.gd](src/render/speed_lines.gd) creates the pooled perspective streaks used during nitro, and the screen feedback shader adds subtle peripheral motion. [impact_particles.gd](src/render/impact_particles.gd) controls pooled debris and impact bursts. The shader files under src/render/shaders control the comic paint, sky, road texture, glow, projectile trails, exhaust and screen feedback.
+All audio files are in [assets/audio](assets/audio/). Open [sound_bank.tres](assets/audio/sound_bank.tres) to replace events with imported AudioStreams or edit the boost/wind/rush gains. The boost uses [boost.wav](assets/audio/boost.wav), [wind.wav](assets/audio/wind.wav) and [roar.wav](assets/audio/roar.wav) from the earlier Rust port. The activation plays once and the wind/roar loops ease with speed and boost state. [arcade_audio.gd](src/audio/arcade_audio.gd) manages the voice pool. The optional [generate_sfx.mjs](tools/generate_sfx.mjs) regenerates synthesized effects and the engine loop while preserving those three imported WAVs.
+
+The [projectile scene](scenes/models/projectile.tscn), exhaust jets and flashes in the car scene are editable. [speed_lines.gd](src/render/speed_lines.gd) and [impact_particles.gd](src/render/impact_particles.gd) handle pooled motion streaks, debris and impacts. The shaders control the actual flame, trail and screen feedback.
 
 ## Development checks
 
-If Godot is available on your PATH, these commands can be run from the repository root.
+Run the commands from the repository root with Godot on your PATH, or substitute the path to your Godot executable.
 
 ```powershell
-godot --headless --editor --path desktop --import
+godot --headless --editor --path desktop --import --quit
 godot --headless --path desktop -- --smoke
-godot --path desktop -- --preview --drive
-godot --path desktop -- --preview --garage
+godot --headless --path desktop --script res://tests/car_shot_check.gd
+godot --headless --path desktop --script res://tests/lan_track_check.gd
+godot --path desktop -- --preview --drive --fullscreen
 godot --path desktop -- --preview --boost --fullscreen
+godot --path desktop -- --preview --drive --road-at=465 --fullscreen
 godot --path desktop -- --boost-demo
-godot --path desktop -- --benchmark --fullscreen
+godot --path desktop -- --benchmark --benchmark-seconds=20 --fullscreen
 ```
 
-The smoke test exercises progression, menu navigation, settings persistence, garage paint, nitro activation, projectile impacts, pause and retry. The preview command supports --title, --settings, --controls, --garage, --drive, --boost and --impact. Add --fullscreen for a monitor-sized capture or --portrait for a narrow window. The boost demo plays a short run with one test charge, using the actual boost trigger, audio and visuals, then exits. The benchmark runs a short rendered Endless sample and reports average FPS and the 95th-percentile frame time. Screenshots and verification logs live under %TEMP%/lane-dash-desktop on Windows, outside the repository.
+The smoke test covers menus, settings, progression, weapons, nitro, collision feedback, pause, retry and the scenery pool. Preview options also include --title, --settings, --controls, --garage, --twin-shot, --impact and --portrait. The road-at option captures a protected run at a chosen distance. The benchmark reports FPS and 95th-percentile frame time.
 
-Settings and best scores are saved in Godot's user data directory. Godot's .godot/ cache is ignored. Keep .gd.uid and asset .import sidecars so resource paths and import settings travel with the project.
+For LAN testing, run both of these in separate terminals. The first hosts a room and the second joins it on the same machine. The [lan_game_check.gd](tests/lan_game_check.gd) harness can be used the same way to verify the full game integration.
 
-## Where to work next
+```powershell
+godot --headless --path desktop --script res://tests/lan_loopback.gd -- --host
+godot --headless --path desktop --script res://tests/lan_loopback.gd -- --guest
+```
 
-The native Endless mode is playable, with the original models, improved visual feedback, sounds and menus. The next focus is a deeper driving and art pass, longer playtests, richer encounter patterns, full run stats, and performance profiling. The [desktop port plan](../DESKTOP_PORT_PLAN.md) tracks the broader game roadmap.
+Settings and scores live in Godot's user data directory. Screenshots, measurement scripts and verification logs belong in %TEMP%/lane-dash-desktop on Windows. Godot's .godot/ cache is ignored; keep .gd.uid and asset .import files with the project.
+
+## Next development pass
+
+Selectable Easy, Normal and Hard race settings and a smooth day/night cycle are the next features. The LAN host controls difficulty, while the sky follows the shared race clock. The [desktop port plan](../DESKTOP_PORT_PLAN.md#handover-for-the-next-desktop-pass) contains the current handover, tuning values, implementation notes and verification checklist.

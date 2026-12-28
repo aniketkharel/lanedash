@@ -15,13 +15,13 @@ process_mode = 1
 background_mode = 2
 sky = SubResource("Atmosphere")
 ambient_light_source = 2
-ambient_light_color = Color(0.47, 0.46, 0.72, 1)
-ambient_light_energy = 0.45
+ambient_light_color = Color(0.62, 0.68, 0.76, 1)
+ambient_light_energy = 0.72
 reflected_light_source = 1
 
 [sub_resource type="SphereMesh" id="SunSphere"]
-radius = 42.0
-height = 84.0
+radius = 57.0
+height = 114.0
 radial_segments = 96
 rings = 48
 
@@ -34,17 +34,17 @@ shader = ExtResource("2")
 environment = SubResource("Environment")
 
 [node name="Sun" type="MeshInstance3D" parent="."]
-position = Vector3(0, 36, -345)
+position = Vector3(0, 30, -348)
 mesh = SubResource("SunSphere")
 material_override = SubResource("SolarSurface")
 cast_shadow = 0
 
 [node name="Sunlight" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-13, 172, 0)
-light_color = Color(1, 0.65, 0.42, 1)
-light_energy = 0.75
+light_color = Color(1, 0.7, 0.52, 1)
+light_energy = 0.65
 
 [node name="CoolFill" type="DirectionalLight3D" parent="."]
 rotation_degrees = Vector3(-42, -32, 0)
-light_color = Color(0.35, 0.63, 0.91, 1)
-light_energy = 0.3
+light_color = Color(0.65, 0.77, 0.88, 1)
+light_energy = 0.45

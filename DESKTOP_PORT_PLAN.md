@@ -1,88 +1,94 @@
 # Lane Dash desktop port
 
-Lane Dash started as a browser arcade game. The desktop version takes the same three-lane highway, synthwave palette and fast reward-driven gameplay into Godot. The aim is to make a fuller game with more room for cars, environments, racing modes and progression.
-
-The native build lives on the desktop-port branch under [desktop/](desktop/). It uses Godot 4.8 with GDScript. The web version is our reference for the game feel, artwork and mechanics.
+The goal is a richer native arcade racer built on the web game's three-lane driving, synthwave art and fast reward loop. The Godot 4.8 project lives in [desktop/](desktop/) on the desktop-port branch. The web game remains our reference for the mechanics and overall feel.
 
 ## Where we are now
 
-The first native build is playable. You can start a run, dodge obstacles, collect coins and pickups, boost, shoot, jump from ramps and retry after a wipeout. It has the basic look of Lane Dash, including the sunset skyline, cyan car, ink outlines and roadside neon.
+Endless is playable with keyboard and controller input, obstacles, coin trails, nitro, ammo, ramps, tricks and six distance perks. The main menu, settings, remappable keyboard controls, garage, pause and wipeout screens work. Paint, preferences and best scores are saved locally.
 
-The current native foundation includes the following.
+The supplied Cyan Hatch model has animated wheels, inked paint, rear-window glare, a closer chase camera and a contact shadow. Nitro uses twin exhaust flames, speed streaks and the original Rust-port boost, wind and roar samples. Single shots come from the nose; Twin Shot fires from the two headlights.
 
-- Three-lane driving, banking, keyboard and controller controls.
-- The actual web car and traffic meshes in Godot-importable GLB assets. Original fonts and HUD icons also carry over.
-- Cones, cone pairs, directional signs, barricades, roadblocks, ramps, coins, nitro and ammo. Encounter scheduling scales with distance and introduces ammo on the third wave and nitro on the fifth.
-- Score multipliers, streak shields, style ranks, close calls and six distance perks.
-- A 3D solar sphere, atmospheric sky, layered buildings and mountains, moving roadside districts, raised highway, neon rails, pickup glows and configurable 4x MSAA. Fullscreen expands to the Windows monitor with a compact, aspect-adaptive HUD.
-- Twin exhaust jets, wider boost FOV, pooled perspective speed streaks, subtle peripheral streaks, projectile cores and trails, debris, comic impact bursts and screen feedback.
-- Editable WAV effects for pickups, shooting, impacts, crash and gameplay events. Nitro uses the supplied original Rust-port activation sample, wind and sustained roar bed with adjustable gains. The three WAV files are stored directly in [desktop/assets/audio/](desktop/assets/audio/), alongside the other sound effects.
-- Main menu, pause, wipeout, settings, remappable gameplay controls and a garage with five selectable paints and a rotating car preview. Preferences and best scores are saved locally.
+The highway uses muted comic shading, a coral sunset, hatched mountains, a distant city, cyan guardrails and pink/cyan bollards. Open stretches alternate with palm groves, utility lines, fences, small service stops and billboards. Both mountain ridges now have consistent black outlines. Ten 40 m road chunks and ten matched roadside chunks recycle in place. Two separate gantries maintain 250 m spacing.
 
-The native Endless loop is now playable with these assets and screens. The game still needs more detailed vehicle and environmental art, full-run balancing, sustained performance measurements and a broader progression system. Daily challenges, AI racing and online Duel remain future desktop work.
+The current model proportions make the road easier to read. The car is 1.85 m wide and 1.25 m tall, with three equal 2.35 m lanes. Cones are 0.83 m tall, barricades 1.23 m, coins 0.52 m across, nitro bottles 0.76 m tall and ammo cases 0.62 m wide. The cone pair reuses the single cone scene, collision widths match the resized hazards, and the ramp's import scale is corrected to 1.0. Pickups sway gently and missed ammo/nitro disappear shortly behind the car.
 
-## The perk track
+For editing models, sounds, the highway or UI, start with the [desktop README](desktop/README.md). It points to the actual resources and scripts used by the game.
 
-Perks give each run a reason to keep going after the first few waves. They unlock as distance increases and reset on a new run.
+## Progression
 
-| Distance | Perk | Current native behavior |
+Each new run starts with empty ammo and nitro. Ammo first appears on wave 3, nitro on wave 5. Perks reset between runs.
+
+| Distance | Perk | Effect |
 | --- | --- | --- |
-| 150 m | Trail Magnet | Completing a coin trail briefly attracts nearby coins. |
-| 350 m | Extended Shield | A complete trail grants two shield charges. |
-| 600 m | Nitro Overcharge | Boosting through a cone smashes it for points. |
-| 900 m | Twin Shot | A shot can clear the current and an adjacent lane. |
-| 1,300 m | Style Surge | Reaching S rank triggers a coin rush once per run. |
-| 1,800 m | Fever Horizon | A x5 multiplier and a 30-coin streak trigger six seconds of free ammo and increased coin value. |
+| 150 m | Trail Magnet | A completed coin trail briefly attracts nearby coins. |
+| 350 m | Extended Shield | A completed trail grants two shield charges. |
+| 600 m | Nitro Overcharge | Boosting through cones smashes them for points. |
+| 900 m | Twin Shot | One ammo charge can clear the current and an adjacent lane. |
+| 1,300 m | Style Surge | S rank triggers a coin rush once per run. |
+| 1,800 m | Fever Horizon | X5 and a 30-coin streak trigger six seconds of free ammo and increased coin value. |
 
-These are the current native rules. We can adjust the timings and rewards as the game becomes more balanced.
+## LAN multiplayer
 
-## How the project fits together
+The local mode supports up to six human racers on private IPv4 addresses, using Godot ENet on UDP 7777. The host starts a shared countdown and seeded race. Players have five lives, recover after a wipeout, send telegraphed lane sabotage, draft rivals, earn Pack Fever and return to the lobby for rematches. Two nearby rivals are rendered in the world, with the rest represented in live standings.
 
-The desktop source follows the layout of our web project, with Godot's asset and scene folders for editor-first work.
+Sprint lasts 60 seconds, Distance ends at 1,200 m, and Knockout eliminates the last active racer every 15 seconds. The network and lobby live in [lan_session.gd](desktop/src/net/lan_session.gd) and [lan_lobby.gd](desktop/src/ui/lan_lobby.gd). Each client currently simulates its own driving and score. LAN with friends is the current multiplayer priority.
 
-- [Model library](desktop/assets/models/model_library.tres) maps the actors and pickups to their editable [model scenes](desktop/scenes/models/). Swap a scene from the Inspector when replacing a model.
-- [Sound bank](desktop/assets/audio/sound_bank.tres) maps events to editable audio assets, and [audio playback](desktop/src/audio/arcade_audio.gd) manages their pooled voices.
-- [Game loop](desktop/src/game/game.gd) coordinates input, encounters, run state and collision events. [Collision rules](desktop/src/game/collision.gd), [progression](desktop/src/game/run_progress.gd) and [wave generation](desktop/src/game/wave_director.gd) remain focused gameplay modules.
-- [Environment scenes](desktop/scenes/environment/) contain the editable sun, atmospheric sky, lights and roadside district. [Rendering](desktop/src/render/) handles the road, skyline, recycled districts, visual shaders and pooled effects.
-- [UI scenes](desktop/scenes/ui/) and [UI scripts](desktop/src/ui/) own the editable layouts, menus, HUD, settings and input behavior.
-- [Storage and settings](desktop/src/core/) handle persistent profiles and preferences.
-- [Tools](desktop/tools/) preserve the optional web model export and sound synthesis workflows.
-- [Tests](desktop/tests/) contain the smoke check and preview capture.
+## Handover for the next desktop pass
 
-The [desktop README](desktop/README.md) includes a step-by-step guide to exporting replacement assets from SolidCraft as GLB, swapping them in the Godot model scenes, editing paint slots and exhaust mounts, tuning sounds and changing menu scenes. As gameplay grows, move steering and weapon simulation into independent modules and introduce a shared racer state for AI and human opponents.
+### Race difficulty
 
-## What we want to build next
+Give players an Easy, Normal or Hard setting before starting a solo run or hosting a LAN match. Normal should feel exactly like the current game. Easy gives more time to react, while Hard has a faster car and denser encounters. These values are a starting point for playtesting.
 
-### 1. Finish the foundation
+| Setting | Easy | Normal | Hard |
+| --- | ---: | ---: | ---: |
+| Starting speed (m/s) | 22 | 26 | 30 |
+| Max base speed (m/s) | 39 | 47 | 53 |
+| Speed increase per metre | 0.010 | 0.012 | 0.014 |
+| Early to late row spacing (m) | 44–40 | 38–32 | 35–29 |
+| Cone pairs unlock (m) | 600 | 350 | 225 |
+| Double-blocked rows unlock (m) | 700 | 350 | 225 |
+| Double-blocked row frequency | Every 6th | Every 4th | Every 3rd |
+| Roadblocks unlock (m) | 1,100 | 750 | 500 |
+| Minimum repeat interval for each pickup (waves) | 4 | 5 | 6 |
 
-This is the immediate priority.
+Keep the first ammo/nitro waves, six perk milestones, scores, collision clearance and steering response. Every row needs a safe lane. The LAN formats and five lives stay consistent across difficulty levels.
 
-- Refine the imported car and vehicle silhouettes, comic shading, road detailing and pickup readability. Expand the visual assets through Godot scenes and the model library.
-- Tune steering, collision widths, obstacle spacing and pickup frequency.
-- Bring encounter patterns and score feedback closer to the web game.
-- Play full runs through the complete perk track, refine sound mixing and impact effects, and test controls and settings across machines.
-- Measure actual frame times and maintain a stable 60 FPS target.
+- Put validated presets in a small module under desktop/src/game. [game.gd](desktop/src/game/game.gd) reads the speed curve and [wave_director.gd](desktop/src/game/wave_director.gd) reads spacing, hazard thresholds and pickup timing. Preserve Normal's RNG draw order and shared-track distance-offset calculation.
+- Add a compact selector beside Play in [home.tscn](desktop/scenes/ui/home.tscn) and connect it through [menus.gd](desktop/src/ui/menus.gd) and [settings.gd](desktop/src/core/settings.gd). Save the solo preference, display the active difficulty in the home/results UI and retain it on retry. Use separate solo best scores in [storage.gd](desktop/src/core/storage.gd), migrating the existing profile.best value to Normal.
+- In LAN, the host picks difficulty beside the format. Guests see the host's choice and everyone receives the same validated preset with the seed, round ID and reliable prepare/begin RPCs. Assign it before resetting the race. Preserve the race_started signal signature and give start(format, difficulty) a Normal default for existing callers. Lock the choice during countdown and racing, and allow changes between rounds.
+- Update the host's distance sanity limit from the preset's maximum speed, the existing boost/slingshot multipliers and a small snapshot timing allowance. The current fixed 75 m/s limit can reject a valid boosted Hard racer.
 
-### 2. Bring over the rest of the web game
+### Day and night cycle
 
-Once Endless feels right, expand the menus and game systems. Add daily challenges, contracts, run objectives, progression and detailed results. Expand the existing garage and settings with car unlocks, tuning and additional options. Reuse the web game's established art direction and rules wherever they fit the native experience.
+The web game already has a 150-second night, dawn, day and dusk loop in [dayCycle.js](src/core/dayCycle.js). Port its keyframe interpolation and four-Hz theme update rhythm to the desktop renderer, adapting the colors to our quieter comic palette.
 
-### 3. Give the desktop edition its own depth
+The title can keep the current sunset composition. Start races at dusk, transition into night, dawn and day, then return smoothly to dusk. Use a 150-second full cycle as the initial setting. The sky should change gradually, the sun should move through the horizon, stars should fade in at night, and shop windows, streetlights and neon should become more prominent as darkness arrives. A soft, desaturated blue daylight phase and warm dawn keep the synthwave identity throughout.
 
-The desktop game can grow beyond the original highway loop. Different routes, cars with their own handling, cosmetic unlocks, richer jumps and tricks, and a longer-term career are all possible directions. Choose and develop these features around the core driving experience.
+Implement this in a small renderer module, such as desktop/src/render/day_cycle.gd, with editable palette and timing data. Start from [sunset.tscn](desktop/scenes/environment/sunset.tscn), [backdrop.gd](desktop/src/render/backdrop.gd) and the existing sky/sun shaders. Update the directional lights and ambient lighting, the sun position and painted bands, skyline window brightness, mountain/terrain haze and road tones. The unshaded asphalt, terrain, skyline, mountain and scenery ink shaders need their own shared theme parameters because directional lights alone cannot change them. Keep the car, hazards, pickup glow and lane markings readable in every phase.
 
-### 4. Bring back competitive racing
+Use active race time in solo so pause freezes the cycle and retry starts consistently. In LAN, drive the cycle from the host's elapsed match time already included with snapshots. Interpolate the visual clock between snapshots to avoid jumps; everyone should see the same phase regardless of individual driving speed or difficulty.
 
-Start with offline AI rivals, using a common racer state for every participant. Port Sprint and Knockout, then Grand Prix and Duel as the racing systems mature. Human online Duel can follow once the local race simulation is stable.
+Reuse the current sky, meshes, materials and pooled scenery. Update theme uniforms and light parameters at four Hz, with smooth interpolation for visible motion. Avoid rebuilding meshes, materials, skies or reflection maps during the race, and keep real-time shadow and lamp-light work bounded. A subtle phase icon or label is enough if the HUD needs to indicate local time. Preserve the current clean HUD.
 
-### 5. Prepare a Windows release
+### Checks for this pass
 
-Expand the existing keyboard remapping and graphics/audio options, add controller remapping, robust save handling and a proper Windows export. Test on different hardware and package a standalone build once the game is ready.
+- Verify all three presets, especially Normal's existing speed and wave schedule, first pickup timings and safe lanes. Extend [lan_track_check.gd](desktop/tests/lan_track_check.gd) to compare each difficulty at different simulation step sizes and local perk states.
+- Test the selector with keyboard/controller input, saving/loading, pause, retry and solo best-score migration. Test two local LAN peers with different solo preferences, a host-selected difficulty, a change for the rematch and legal boosted Hard speeds.
+- Capture day, dusk, night and dawn at fixed cycle times to check the transition wrap, sky, car, obstacles, pickup readability, and coordinated LAN phase. Verify pause/resume and retry without sudden lighting jumps.
+- Run the smoke and weapon checks, confirm the scenery pool retains a constant node count and profile Hard plus a full visual cycle. Save test screenshots and logs in the machine-local temporary folder.
 
-## Testing and development notes
+## What comes after this
 
-The native project can be opened and played directly in Godot. The [desktop README](desktop/README.md) explains the controls, project layout and verification commands.
+First, run real two-PC LAN matches, tune disconnection handling, latency, rival visibility and competitive perks, and play full runs through the six perks. Keep the 60 FPS target and check other GPUs and controller behavior.
 
-The headless smoke test and graphical preview captures have passed. The smoke test covers initialization, menu navigation, settings persistence, garage paint materials, nitro activation, projectile impacts, pause/resume, wipeout, retry and perk rules. The final smoke test passed after moving the boost audio files into the main audio folder. A native fullscreen capture confirmed 1920 × 1080 window mode. The latest short local RTX 4060 fullscreen benchmark measured approximately 237 FPS with a 4.95 ms 95th-percentile frame time. The live boost demo confirmed that the original activation sample, wind and roar play together with the speed streaks. Long runs, other GPUs, subjective audio mixing and controller behavior still need playtesting.
+Then bring across the browser game's daily challenges, contracts, objectives and deeper statistics. Expand the native garage with car unlocks, tuning and cosmetics. Different routes, more handling character, tricks and a longer-term career can give the desktop edition its own identity.
 
-Generated screenshots and verification logs belong in the machine-local temporary folder, outside Git. Godot also generates its own editor cache, which is ignored.
+Offline AI rivals can use the existing web bot difficulty ideas in [config.js](src/core/config.js) and a shared racer state alongside human racers. Expand competitive formats as the simulation becomes stable. Internet Duel can follow LAN. For a proper Windows release, finish controller remapping, robust saving, graphics/audio options, hardware testing and standalone export.
+
+## Verification so far
+
+The smoke test passes menu navigation, settings, garage paint, progression, boost, projectiles, pause, wipeout and retry. The environment check recycled the road and roadside for 1.88 km with constant node count, aligned chunks, connected wires and 250 m gantry spacing. Weapon checks passed for both muzzle configurations, and the seeded LAN track check matched 290 encounters. Two actual local Godot game instances passed the host/join race and rematch/sabotage loopback checks.
+
+The 20-second visual benchmark measured 239.4 FPS and a 5.28 ms 95th-percentile frame time (4,789 frames at 2440 x 1373 on the local RTX 4060). Fullscreen title, drive, boost, milestone, model lineup and portrait previews were captured; the mountain outline and ramp scale corrections were visually checked afterward. Longer sessions, six-player performance and a physical LAN test remain to be measured.
+
+The [desktop README](desktop/README.md#development-checks) has the commands. Screenshots, measurement scripts and logs live under %TEMP%/lane-dash-desktop on Windows.

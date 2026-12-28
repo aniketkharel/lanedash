@@ -22,11 +22,11 @@ func set_charges(value: int, unlimited: bool=false) -> void:
 
 func _draw() -> void:
 	if icon==null: return
-	var step:=minf(size.x/capacity,24.0)
+	var step:=minf(size.x/capacity,28.0)
 	var width:=step*capacity
 	for i in range(capacity):
 		var active:=i<charges or infinite
-		var rect:=Rect2(Vector2((size.x-width)*0.5+i*step+1,1),Vector2(step-2,size.y-2))
+		var rect:=Rect2(Vector2((size.x-width)*0.5+i*step+1,0),Vector2(step-2,size.y))
 		var ratio:=minf(rect.size.x/icon.get_width(),rect.size.y/icon.get_height())
 		var icon_size:=Vector2(icon.get_size())*ratio
-		draw_texture_rect(icon,Rect2(rect.get_center()-icon_size*0.5,icon_size),false,Color.WHITE if active else Color(0.66,0.70,0.79,0.50))
+		draw_texture_rect(icon,Rect2(rect.get_center()-icon_size*0.5,icon_size),false,Color.WHITE if active else Color(0.78,0.83,0.90,0.46))

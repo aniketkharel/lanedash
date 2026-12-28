@@ -36,7 +36,7 @@ func build(parent: Node3D, _geometry, rng: RandomNumberGenerator) -> void:
 	hide()
 
 func advance(boost: float, dx: float, speed: float, dt: float) -> void:
-	var target:=1.0 if boost>0 else clampf((speed-37.0)/20.0,0,0.23)
+	var target:=1.0 if boost>0 else clampf((speed-23.0)/42.0,0.0,0.23)
 	intensity=lerpf(intensity,target,1.0-exp(-(13.0 if target>intensity else 7.0)*dt))
 	if intensity<0.01:
 		instance.hide()

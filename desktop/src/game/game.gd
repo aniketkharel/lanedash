@@ -8,9 +8,12 @@ const Geometry = preload("res://src/render/models/shared.gd")
 const Backdrop = preload("res://src/render/backdrop.gd")
 const Road = preload("res://src/render/road.gd")
 const Roadside = preload("res://src/render/roadside.gd")
-@export var roadside_scene: PackedScene = preload("res://scenes/environment/roadside_district.tscn")
+@export var highway_billboards: Array[String] = ["COIN RUSH", "X5 MULTIPLIER", "LANE DASH"]
+@export var gantry_guides: Array[String] = ["MILESTONE"]
 const ModelLibrary = preload("res://src/render/models/model_library.gd")
+const PickupFinish = preload("res://src/render/models/pickup_finish.gd")
 const Appearance = preload("res://src/render/models/car_appearance.gd")
+const VehicleMotion = preload("res://src/render/models/vehicle_motion.gd")
 const GroundGlow = preload("res://src/render/ground_glow.gd")
 const ImpactParticles = preload("res://src/render/impact_particles.gd")
 const ScreenFeedback = preload("res://src/ui/screen_feedback.gd")
@@ -47,6 +50,8 @@ var boost_cooldown: float = 0
 var shot_cooldown: float = 0
 var effect_time: float = 0.0
 var car: Node3D
+var car_shadow: Node3D
+var vehicle_motion:=VehicleMotion.new()
 var objects: Array[Dictionary] = []
 var velocity: float = 0
 var speed: float = 26
@@ -67,6 +72,19 @@ var best: int = 0
 var camera: Camera3D
 var flames: Array[Node3D] = []
 var rng := RandomNumberGenerator.new()
+var lan_rng := RandomNumberGenerator.new()
+var lan = preload("res://src/net/lan_session.gd").new()
+var lan_ui = preload("res://src/ui/lan_lobby.gd").new()
+var remote_cars: Dictionary={}
+var respawn: float=0.0
+var draft_time: float=0.0
+var draft_lane: int=1
+var slingshot: float=0.0
+var momentum: float=0.0
+var race_fever: float=0.0
+var fever_cooldown: float=0.0
+var draft_rewarded: bool=false
+var lan_button: Button
 
 func _ready() -> void:
 	rng.randomize()
@@ -78,16 +96,21 @@ func _ready() -> void:
 	add_child(audio)
 	best=Storage.load_best()
 	camera=Backdrop.build(self,geometry,rng,environment_scene)
-	road.build(self,geometry)
-	roadside.build(self,roadside_scene)
+	road.build(self,geometry,gantry_guides)
+	roadside.build(self,geometry,highway_billboards)
 	car=model_library.instantiate("car")
 	add_child(car)
-	car.position.z=-9.2
+	car.position.z=Backdrop.TITLE_CAR_Z
+	vehicle_motion.bind(car)
 	for mount_name in ["ExhaustLeft","ExhaustRight"]:
 		var mount := car.get_node_or_null(mount_name) as Node3D
 		if mount: flames.append(mount)
-	ground_glow.add_glow(car,Vector2(3.6,5.6),Color(0,0,0,0.84))
-	ground_glow.add_glow(car,Vector2(3.0,4.5),Color(0.1,0.75,0.85,0.35),0.035)
+	car_shadow=Node3D.new()
+	car_shadow.name="CarContactShadow"
+	add_child(car_shadow)
+	car_shadow.position.z=car.position.z
+	ground_glow.add_glow(car_shadow,Vector2(4.3,6.3),Color(0,0,0,1.0),0.065)
+	ground_glow.add_glow(car_shadow,Vector2(3.0,4.5),Color(0.1,0.75,0.85,0.19),0.075)
 	add_child(particles)
 	add_child(feedback)
 	add_child(hud)
@@ -100,6 +123,7 @@ func _ready() -> void:
 	menus.action_requested.connect(_start_or_resume)
 	menus.title_requested.connect(return_to_title)
 	menus.settings_changed.connect(apply_settings)
+	setup_lan()
 	apply_settings()
 	speed_lines.build(self,geometry,rng)
 	show_menu("LANE DASH", "%d POINTS" % best, "PLAY")
@@ -116,14 +140,25 @@ func spawn(kind: String, lane: int, z: float, trail_id: int = -1) -> void:
 	var root := model_library.instantiate(kind)
 	add_child(root)
 	root.position=Vector3(LANES[lane],0,z)
+	if root is PickupFinish:
+		root.phase=fposmod(absf(z)*0.4,TAU)
 	match kind:
-		"coin": ground_glow.add_glow(root,Vector2(1.4,1.4),Color(1,0.65,0.08,0.55))
-		"nitro": ground_glow.add_glow(root,Vector2(2.2,2.2),Color(0.08,0.75,1,0.8))
-		"ammo": ground_glow.add_glow(root,Vector2(2.0,2.0),Color(1,0.65,0.15,0.65))
-		_: ground_glow.add_glow(root,Vector2(2.4,1.6),Color(0,0,0,0.8))
+		"coin": ground_glow.add_glow(root,Vector2(1.05,1.05),Color(1,0.65,0.08,0.50))
+		"nitro": ground_glow.add_glow(root,Vector2(1.55,1.55),Color(0.08,0.75,1,0.75))
+		"ammo": ground_glow.add_glow(root,Vector2(1.45,1.45),Color(1,0.65,0.15,0.60))
+		"cone": ground_glow.add_glow(root,Vector2(1.0,1.0),Color(0,0,0,0.8))
+		"ramp": ground_glow.add_glow(root,Vector2(2.0,2.35),Color(0,0,0,0.8))
+		_: ground_glow.add_glow(root,Vector2(2.15,1.3),Color(0,0,0,0.8))
 	objects.append({"node":root,"kind":kind,"trail":trail_id,"passed":false,"threat":false})
 
 func reset() -> void:
+	respawn=0
+	draft_time=0
+	draft_rewarded=false
+	slingshot=0
+	momentum=0
+	race_fever=0
+	fever_cooldown=0
 	for item in objects:
 		item.node.queue_free()
 	objects.clear()
@@ -131,6 +166,8 @@ func reset() -> void:
 		shot.node.queue_free()
 	rounds.clear()
 	travel=0
+	road.reset()
+	roadside.reset()
 	particles.clear()
 	feedback.hit=0
 	feedback.burn=0
@@ -154,6 +191,9 @@ func reset() -> void:
 	velocity=0
 	car.position=Vector3.ZERO
 	car.rotation=Vector3.ZERO
+	car_shadow.position=Vector3.ZERO
+	vehicle_motion.reset()
+	Backdrop.race_view(camera)
 	playing=true
 	paused=false
 	wipeout_pending=false
@@ -166,17 +206,20 @@ func _physics_process(dt: float) -> void:
 	if menus.home_mode=="title" and not playing and not paused:
 		road.advance(14.0*dt,travel+effect_time*14.0)
 		roadside.advance(14.0*dt)
+		vehicle_motion.advance(14.0*dt,0.0)
 		effect_time+=dt
 	if wipeout_pending:
 		car.rotation.z=lerpf(car.rotation.z,0.23,1-exp(-9*dt))
+	if lan.running: update_lan(dt)
 	if paused or not playing:
 		audio.set_engine(0,false)
 		return
 	var steer := Controls.steering(settings)
 	velocity=lerpf(velocity,steer*8.2,1-exp(-13*dt))
 	car.position.x=clampf(car.position.x+velocity*dt,-2.85,2.85)
-	car.rotation.z=clampf(-velocity*0.032,-0.26,0.26)
-	car.rotation.y=clampf(-velocity*0.02,-0.16,0.16)
+	car.rotation.z=clampf(-velocity*0.017,-0.135,0.135)
+	car.rotation.y=clampf(-velocity*0.018,-0.145,0.145)
+	car_shadow.position.x=car.position.x
 	var boost_down := Controls.pressed(settings,"boost")
 	boost_cooldown=maxf(0,boost_cooldown-dt)
 	shot_cooldown=maxf(0,shot_cooldown-dt)
@@ -186,9 +229,11 @@ func _physics_process(dt: float) -> void:
 	for f in flames:
 		f.visible=boost>0
 		f.scale.z=1.05+sin(travel*3)*0.13
-	speed=minf(47,26+travel*0.012)*(1.38 if boost>0 else 1)
+	respawn=maxf(0,respawn-dt)
+	speed=minf(47,26+travel*0.012)*(1.38 if boost>0 else 1)*(0.58 if respawn>0 else 1.0)*(1.25 if slingshot>0 else 1.0)
 	audio.set_engine(speed,true,boost>0,dt)
 	var dx:=speed*dt
+	vehicle_motion.advance(dx,velocity)
 	effect_time+=dt
 	speed_lines.advance(boost,dx,speed,dt)
 	travel+=dx
@@ -214,27 +259,40 @@ func _physics_process(dt: float) -> void:
 			audio.play_fx("perk")
 		trick_done=false
 		trick_rotation=0
-	wave_director.advance(dx,travel,progress,trails,rng,spawn,notify)
+	wave_director.advance(dx,travel,progress,trails,lan_rng if lan.running else rng,spawn,notify,lan.running)
 	var fire_down := Controls.pressed(settings,"fire")
-	if fire_down and not fire_pressed and (ammo>0 or progress.fever>0) and rounds.size()<3 and shot_cooldown<=0:
+	if fire_down and not fire_pressed and (ammo>0 or progress.fever>0) and rounds.size()+(2 if progress.unlocked>=4 else 1)<=6 and shot_cooldown<=0:
 		if progress.fever<=0: ammo-=1
 		shot_cooldown=0.45 if progress.fever>0 else 0.15
-		var lane_index:=clampi(roundi(car.position.x/2.35)+1,0,2)
-		launch_shot(LANES[lane_index])
-		if progress.unlocked>=4 and rounds.size()<3:
-			launch_shot(LANES[1 if lane_index!=1 else (2 if velocity>0 else 0)])
+		fire_volley()
 		audio.play_fx("shot")
+
 	elif fire_down and not fire_pressed and ammo==0 and progress.fever<=0: audio.play_fx("empty")
 	fire_pressed=fire_down
 	for s in range(rounds.size()-1,-1,-1):
 		var shot := rounds[s]
 		var tracer: Node3D=shot.node
 		var old_z:=tracer.position.z
+		var old_x:=tracer.position.x
 		tracer.position.z-=78*dt
+		var traveled: float=shot.origin.z-tracer.position.z
+		var lane_progress:=smoothstep(0.0,8.0,traveled)
+		tracer.position.x=lerpf(shot.origin.x,shot.target_x,lane_progress)
+		tracer.position.y=lerpf(shot.origin.y,0.70,lane_progress)
+		tracer.rotation.y=atan2(old_x-tracer.position.x,78.0*dt)
+		var trail:=tracer.get_node_or_null("Trail") as Node3D
+		if trail:
+			var length:=minf(traveled,shot.trail_length)
+			trail.visible=length>0.02
+			trail.position.z=length*0.5
+			trail.scale.y=length/maxf(0.001,shot.trail_length)*shot.trail_scale
 		shot.age+=dt
 		var hit: Dictionary={}
 		for item in objects:
-			if Collision.is_hazard(item.kind) and abs(item.node.position.x-tracer.position.x)<Collision.projectile_width(item.kind) and item.node.position.z<=old_z and item.node.position.z+dx>=tracer.position.z:
+			if Collision.is_hazard(item.kind) and item.node.position.z<=old_z and item.node.position.z+dx>=tracer.position.z:
+				var hit_fraction:=clampf((old_z-item.node.position.z)/(78.0*dt+dx),0,1)
+				var impact_x:=lerpf(old_x,tracer.position.x,hit_fraction)
+				if absf(item.node.position.x-impact_x)>=Collision.projectile_width(item.kind): continue
 				if hit.is_empty() or item.node.position.z>hit.node.position.z: hit=item
 		if not hit.is_empty():
 			particles.burst(hit.node.position+Vector3(0,0.65,0),Color("#ffb34e"),22)
@@ -244,6 +302,7 @@ func _physics_process(dt: float) -> void:
 			progress.bonus(smash_points,24)
 			notify("SMASH +%d" % (smash_points*progress.multiplier))
 			audio.play_fx("smash")
+			if lan.running: lan.shoot(clampi(roundi(tracer.position.x/2.35)+1,0,2))
 		if not hit.is_empty() or shot.age>=1.8:
 			tracer.queue_free()
 			rounds.remove_at(s)
@@ -251,8 +310,9 @@ func _physics_process(dt: float) -> void:
 		var item:=objects[i]
 		var n: Node3D=item.node
 		n.position.z+=dx
+		if n is PickupFinish:
+			n.advance(dt)
 		if item.kind=="coin":
-			n.rotation.y+=dt*2.1
 			if (boost>0 or progress.magnet>0) and n.position.z>-15 and n.position.z<2 and abs(n.position.x-car.position.x)<2.65:
 				n.position.x=lerpf(n.position.x,car.position.x,1-exp(-8*dt))
 		if Collision.is_hazard(item.kind) and n.position.z>-12 and n.position.z<-2 and abs(n.position.x-car.position.x)<Collision.contact_width(item.kind)+0.18:
@@ -271,7 +331,12 @@ func _physics_process(dt: float) -> void:
 						feedback.flash(0.24)
 						notify("SHIELD BLOCK")
 						audio.play_fx("shield")
-					elif jump<0.1:
+					elif jump<0.1 and lan.running and respawn<=0:
+						respawn=2.0
+						lan.wipeout()
+						notify("RECOVERING")
+						audio.play_fx("crash")
+					elif jump<0.1 and not lan.running:
 						playing=false
 						if int(progress.points)>best:
 							best=int(progress.points)
@@ -292,6 +357,9 @@ func _physics_process(dt: float) -> void:
 				"coin":
 					var previous_multiplier: int=progress.multiplier
 					progress.coin()
+					if lan.running:
+						add_momentum(0.055)
+						if race_fever>0: progress.bonus(5)
 					if progress.multiplier>previous_multiplier: audio.play_fx("perk")
 					particles.burst(n.position+Vector3(0,0.85,0),Color("#ffe372"),6,0.45)
 					resolve_trail(item.trail,true)
@@ -321,18 +389,23 @@ func _physics_process(dt: float) -> void:
 			if item.threat:
 				progress.bonus(Collision.HAZARDS[item.kind].close,20)
 				notify("CLOSE CALL")
+				if lan.running: add_momentum(0.12)
 				audio.play_fx("close")
-		elif n.position.z>12:
+		elif item.kind in ["ammo","nitro"] and n.position.z>2.3:
+			n.queue_free()
+			objects.remove_at(i)
+		elif n.position.z>5.0:
 			n.queue_free()
 			objects.remove_at(i)
 	hud.refresh(progress,travel,nitro,ammo,speed,boost,boost_cooldown)
-	camera.fov=lerpf(camera.fov,lerpf(52.0,60.0,speed_lines.intensity),1-exp(-9*dt))
+	camera.fov=lerpf(camera.fov,lerpf(Backdrop.CAMERA_FOV,69.0,speed_lines.intensity),1-exp(-9*dt))
 	shake=move_toward(shake,0,dt*0.8)
-	camera.position.x=lerpf(camera.position.x,car.position.x*0.12,1-exp(-6*dt))
-	camera.position.y=6.2+sin(effect_time*65)*shake*0.15*float(settings.screen_shake)
+	camera.position.x=lerpf(camera.position.x,car.position.x*0.30,1-exp(-6*dt))
+	camera.position.y=Backdrop.CAMERA_POSITION.y+sin(effect_time*65)*shake*0.10*float(settings.screen_shake)
 
 func show_menu(heading: String, detail: String, action: String) -> void:
 	menus.show_menu(heading,detail,action)
+	if lan_button: lan_button.visible=heading=="LAN DASH" or heading=="LANE DASH"
 	if not playing: speed_lines.hide()
 
 func _start_or_resume() -> void:
@@ -349,19 +422,39 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_fullscreen()
 		elif event.keycode==KEY_M:
 			toggle_mute()
-		elif event.keycode==KEY_ENTER and not wipeout_pending and (not playing or paused) and menus.current_page=="home":
+		elif event.keycode==KEY_ENTER and not wipeout_pending and (not playing or paused) and menus.current_page=="home" and not lan_ui.visible:
 			_start_or_resume()
+		elif event.keycode==KEY_ESCAPE and lan_ui.visible and not lan.running:
+			return_to_title()
 		elif event.keycode==KEY_ESCAPE and menus.screen.visible and menus.current_page!="home":
 			menus.back()
 		elif event.keycode==KEY_ESCAPE and playing:
 			toggle_pause()
 
-func launch_shot(x: float) -> void:
-	var shot := projectile_scene.instantiate() as Node3D
+func fire_volley() -> void:
+	var lane_index:=clampi(roundi(car.position.x/2.35)+1,0,2)
+	if progress.unlocked<4:
+		launch_shot(LANES[lane_index],"MuzzleCenter")
+		return
+	var adjacent:=1 if lane_index!=1 else (2 if velocity>0 else 0)
+	launch_shot(LANES[mini(lane_index,adjacent)],"MuzzleLeft")
+	launch_shot(LANES[maxi(lane_index,adjacent)],"MuzzleRight")
+
+func launch_shot(x: float, muzzle_name: String="MuzzleCenter") -> void:
+	var shot:=projectile_scene.instantiate() as Node3D
 	add_child(shot)
-	shot.position=Vector3(x,0.70,-1.95)
-	particles.burst(shot.position,Color("#a8f4ff"),8,0.55)
-	rounds.append({"node":shot,"age":0.0})
+	var muzzle:=car.get_node_or_null(muzzle_name) as Marker3D
+	var origin:=muzzle.global_position if muzzle else car.to_global(Vector3(0,0.54,-1.86))
+	shot.global_position=origin
+	var trail:=shot.get_node_or_null("Trail") as Node3D
+	var trail_length:=2.5
+	var trail_scale:=1.0
+	if trail:
+		trail_length=maxf(0.01,absf(trail.position.z)*2.0)
+		trail_scale=trail.scale.y
+		trail.hide()
+	if muzzle and muzzle.has_method("ignite"): muzzle.ignite()
+	rounds.append({"node":shot,"age":0.0,"origin":origin,"target_x":x,"trail_length":trail_length,"trail_scale":trail_scale})
 
 func resolve_trail(id: int, collected: bool) -> void:
 	if not trails.has(id): return
@@ -394,14 +487,23 @@ func apply_settings() -> void:
 	hud.update_settings(settings)
 
 func return_to_title() -> void:
+	lan.close()
+	for rival in remote_cars.values(): rival.queue_free()
+	remote_cars.clear()
+	lan_ui.hide()
 	reset()
 	playing=false
 	audio.set_engine(0,false)
-	car.position.z=-9.2
+	car.position.z=Backdrop.TITLE_CAR_Z
+	car_shadow.position.z=car.position.z
+	Backdrop.title_view(camera)
 	hud.hide()
 	show_menu("LANE DASH","%d POINTS" % best,"PLAY")
 func toggle_pause() -> void:
 	if not playing: return
+	if lan.running:
+		notify("LAN RACE CANNOT PAUSE")
+		return
 	paused=not paused
 	if paused:
 		show_menu("PAUSED","Take a breath","RESUME")
@@ -429,3 +531,132 @@ func try_boost() -> bool:
 	feedback.kick_boost()
 	notify("BOOSTING")
 	return true
+
+func setup_lan() -> void:
+	add_child(lan)
+	lan_ui.session=lan
+	add_child(lan_ui)
+	var button:=Button.new()
+	lan_button=button
+	button.text="LAN MULTIPLAYER"
+	button.custom_minimum_size.y=44
+	menus.home.add_child(button)
+	menus.home.move_child(button,2)
+	button.pressed.connect(func():
+		menus.hide_menu()
+		lan_ui.lobby_view())
+	lan_ui.back_requested.connect(return_to_title)
+	lan.countdown_started.connect(func(): lan_ui.countdown_view())
+	lan.race_started.connect(func(seed_value, _format):
+		lan_rng.seed=seed_value
+		for rival in remote_cars.values(): rival.queue_free()
+		remote_cars.clear()
+		reset()
+		lan_ui.race_view())
+	lan.finished.connect(func(results):
+		playing=false
+		audio.stop_all()
+		for rival in remote_cars.values(): rival.hide()
+		lan_ui.results(results))
+	lan.lost_connection.connect(func():
+		playing=false
+		for rival in remote_cars.values(): rival.hide()
+		lan_ui.lobby_view()
+		lan_ui.status.text="Connection lost")
+	lan.sabotage_received.connect(func(lane):
+		var match_id: int=lan.round_id
+		notify("LAN SABOTAGE / LANE %d"%(lane+1))
+		lan_ui.warn_lane(lane)
+		await get_tree().create_timer(0.85).timeout
+		if lan.running and lan.round_id==match_id: spawn_sabotage(lane))
+
+func update_lan(dt: float) -> void:
+	lan.update_local({"distance":travel,"score":int(progress.points),"x":car.position.x,"boost":boost>0,"shield":progress.shield,"momentum":momentum},dt)
+	if not lan.running: return
+	if playing: competitive_perks(dt)
+	lan_ui.update_race()
+	var own:=multiplayer.get_unique_id()
+	for id in remote_cars.keys():
+		if not lan.racers.has(id):
+			remote_cars[id].queue_free()
+			remote_cars.erase(id)
+	var nearby:Array=lan.racers.keys().filter(func(id): return id!=own and not lan.racers[id].eliminated and absf(lan.racers[id].distance-travel)<=25.0)
+	nearby.sort_custom(func(a,b): return absf(lan.racers[a].distance-travel)<absf(lan.racers[b].distance-travel))
+	if nearby.size()>2: nearby.resize(2)
+	for id in lan.racers:
+		if id==own: continue
+		var racer:Dictionary=lan.racers[id]
+		var difference:float=racer.distance-travel
+		if not remote_cars.has(id):
+			var rival:=model_library.instantiate("car")
+			add_child(rival)
+			Appearance.apply(rival,id%5)
+			var badge:=Label3D.new()
+			badge.name="DistanceLabel"
+			badge.position.y=1.75
+			badge.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			badge.font_size=34
+			badge.outline_size=9
+			badge.pixel_size=0.013
+			rival.add_child(badge)
+			remote_cars[id]=rival
+		var rival:Node3D=remote_cars[id]
+		rival.visible=id in nearby
+		if rival.visible: rival.get_node("DistanceLabel").text="%s  %+dm"%[racer.name,roundi(difference)]
+		rival.position=rival.position.lerp(Vector3(racer.x,0,-difference),minf(1,dt*12))
+	var own_state:Dictionary=lan.racers.get(own,{})
+	if own_state.get("eliminated",false):
+		playing=false
+		lan_ui.standings.text+="\nELIMINATED — SPECTATING"
+func add_momentum(amount: float) -> void:
+	if fever_cooldown<=0 and race_fever<=0:
+		momentum=minf(1,momentum+amount)
+
+func competitive_perks(dt: float) -> void:
+	slingshot=maxf(0,slingshot-dt)
+	race_fever=maxf(0,race_fever-dt)
+	fever_cooldown=maxf(0,fever_cooldown-dt)
+	if momentum>=1 and race_fever<=0 and fever_cooldown<=0:
+		momentum=0
+		race_fever=5
+		fever_cooldown=15
+		notify("PACK FEVER")
+	if race_fever>0: progress.fever=maxf(progress.fever,race_fever)
+	var current_lane:=clampi(roundi(car.position.x/2.35)+1,0,2)
+	var drafting:=false
+	var own:=multiplayer.get_unique_id()
+	for id in lan.racers:
+		if id==own: continue
+		var racer:Dictionary=lan.racers[id]
+		var gap:float=racer.distance-travel
+		if not racer.eliminated and gap>=5 and gap<=22 and absf(racer.x-car.position.x)<0.72:
+			drafting=true
+			break
+	if draft_time>=1.2 and current_lane!=draft_lane:
+		slingshot=1.2
+		notify("SLIPSTREAM +25%")
+		draft_time=0
+		draft_rewarded=false
+	elif drafting:
+		draft_lane=current_lane
+		draft_time+=dt
+		if draft_time>=1.2: add_momentum(dt*0.10)
+		if draft_time>=3.0 and not draft_rewarded:
+			draft_rewarded=true
+			nitro=mini(3,nitro+1)
+			notify("DRAFT +1 NITRO")
+	else:
+		draft_time=maxf(0,draft_time-dt*2)
+		if draft_time==0: draft_rewarded=false
+	lan_ui.perk_status.text="DRAFT %d%%  |  FEVER %d%%"%[roundi(minf(1,draft_time/1.2)*100),roundi(momentum*100)]
+func spawn_sabotage(lane: int) -> void:
+	# Search for an empty row, so the telegraphed hazard never seals all three lanes.
+	for z in [-48.0,-57.0,-66.0,-75.0]:
+		var occupied:=false
+		for item in objects:
+			if Collision.is_hazard(item.kind) and absf(item.node.position.z-z)<6.0:
+				occupied=true
+				break
+		if not occupied:
+			spawn("cone",lane,z)
+			return

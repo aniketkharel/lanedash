@@ -1,33 +1,72 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=8 format=3]
 
-[ext_resource type="PackedScene" path="res://assets/models/car.glb" id="1"]
+[ext_resource type="PackedScene" path="res://assets/models/cyan_hatch.glb" id="1"]
 [ext_resource type="Shader" path="res://src/render/shaders/flame.gdshader" id="2"]
+[ext_resource type="Script" path="res://src/render/models/weapon_mount.gd" id="3"]
+
+[sub_resource type="StandardMaterial3D" id="FlashMaterial"]
+shading_mode = 0
+albedo_color = Color(0.72, 0.97, 1, 1)
+
+[sub_resource type="SphereMesh" id="FlashMesh"]
+radius = 0.14
+height = 0.28
+radial_segments = 8
+rings = 4
+material = SubResource("FlashMaterial")
+
 [sub_resource type="ShaderMaterial" id="Flame"]
 shader = ExtResource("2")
 [sub_resource type="QuadMesh" id="Jet"]
-size = Vector2(0.92, 2.55)
+size = Vector2(0.68, 1.85)
 
 [node name="PlayerCar" type="Node3D"]
 
 [node name="Visual" parent="." instance=ExtResource("1")]
-scale = Vector3(0.88, 0.88, 0.88)
+scale = Vector3(0.82, 0.82, 0.82)
 
 [node name="ExhaustLeft" type="Marker3D" parent="."]
-position = Vector3(-0.466, 0.237, 2.02)
+position = Vector3(-0.476, 0.287, 1.862)
 visible = false
 
 [node name="Jet" type="MeshInstance3D" parent="ExhaustLeft"]
-position = Vector3(0, 0, 1.275)
+position = Vector3(0, 0, 0.925)
 rotation = Vector3(-1.570796, 0, 0)
 mesh = SubResource("Jet")
 material_override = SubResource("Flame")
 
 [node name="ExhaustRight" type="Marker3D" parent="."]
-position = Vector3(0.466, 0.237, 2.02)
+position = Vector3(0.476, 0.287, 1.862)
 visible = false
 
 [node name="Jet" type="MeshInstance3D" parent="ExhaustRight"]
-position = Vector3(0, 0, 1.275)
+position = Vector3(0, 0, 0.925)
 rotation = Vector3(-1.570796, 0, 0)
 mesh = SubResource("Jet")
 material_override = SubResource("Flame")
+
+[node name="MuzzleCenter" type="Marker3D" parent="."]
+script = ExtResource("3")
+position = Vector3(0, 0.54, -1.86)
+
+[node name="MuzzleLeft" type="Marker3D" parent="."]
+script = ExtResource("3")
+position = Vector3(-0.451, 0.539, -1.84)
+
+[node name="MuzzleRight" type="Marker3D" parent="."]
+script = ExtResource("3")
+position = Vector3(0.451, 0.539, -1.84)
+
+[node name="Flash" type="MeshInstance3D" parent="MuzzleCenter"]
+visible = false
+mesh = SubResource("FlashMesh")
+
+
+[node name="Flash" type="MeshInstance3D" parent="MuzzleLeft"]
+visible = false
+mesh = SubResource("FlashMesh")
+
+
+[node name="Flash" type="MeshInstance3D" parent="MuzzleRight"]
+visible = false
+mesh = SubResource("FlashMesh")

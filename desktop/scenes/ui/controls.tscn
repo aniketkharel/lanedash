@@ -1,6 +1,11 @@
-[gd_scene format=3]
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/ui/reset.svg" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/back.svg" id="2"]
+[ext_resource type="Script" path="res://src/ui/icon_button.gd" id="3"]
 
 [node name="Controls" type="VBoxContainer"]
+theme_override_constants/separation = 9
 
 [node name="Heading" type="Label" parent="."]
 theme_type_variation = &"DisplayLabel"
@@ -9,31 +14,48 @@ text = "CONTROLS"
 horizontal_alignment = 1
 
 [node name="Help" type="Label" parent="."]
+theme_override_font_sizes/font_size = 15
 autowrap_mode = 2
 text = "Select an action to change its keyboard binding."
 
 [node name="Left" type="Button" parent="."]
+custom_minimum_size = Vector2(0, 38)
 text = "STEER LEFT"
 
 [node name="Right" type="Button" parent="."]
+custom_minimum_size = Vector2(0, 38)
 text = "STEER RIGHT"
 
 [node name="Boost" type="Button" parent="."]
+custom_minimum_size = Vector2(0, 38)
 text = "NITRO"
 
 [node name="Fire" type="Button" parent="."]
+custom_minimum_size = Vector2(0, 38)
 text = "FIRE"
 
 [node name="Trick" type="Button" parent="."]
+custom_minimum_size = Vector2(0, 38)
 text = "AIR TRICK"
 
 [node name="Fixed" type="Label" parent="."]
-theme_override_font_sizes/font_size = 15
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.68, 0.78, 0.88, 1)
 autowrap_mode = 2
 text = "Arrows: steer  •  Esc: pause  •  F11: fullscreen  •  M: mute\nController: left stick / A boost / X fire / Y trick"
 
 [node name="Reset" type="Button" parent="."]
-text = "RESET DEFAULTS"
+custom_minimum_size = Vector2(0, 42)
+theme_override_font_sizes/font_size = 15
+script = ExtResource("3")
+caption = "RESET DEFAULTS"
+glyph = ExtResource("1")
+glyph_size = 21.0
 
 [node name="Back" type="Button" parent="."]
-text = "BACK"
+custom_minimum_size = Vector2(0, 42)
+theme_override_font_sizes/font_size = 15
+script = ExtResource("3")
+caption = "BACK"
+glyph = ExtResource("2")
+glyph_size = 21.0

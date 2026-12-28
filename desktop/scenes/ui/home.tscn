@@ -1,39 +1,96 @@
-[gd_scene format=3]
+[gd_scene load_steps=9 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/ui/play.svg" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/garage.svg" id="2"]
+[ext_resource type="Texture2D" path="res://assets/ui/settings.svg" id="3"]
+[ext_resource type="Texture2D" path="res://assets/ui/controls.svg" id="4"]
+[ext_resource type="Texture2D" path="res://assets/ui/quit.svg" id="5"]
+[ext_resource type="Texture2D" path="res://assets/ui/trophy.svg" id="6"]
+[ext_resource type="Script" path="res://src/ui/icon_button.gd" id="7"]
 
 [node name="Home" type="VBoxContainer"]
+theme_override_constants/separation = 14
 
-[node name="Heading" type="Label" parent="."]
-theme_override_font_sizes/font_size = 40
-theme_override_colors/font_color = Color(0.43, 0.95, 0.9, 1)
-horizontal_alignment = 1
-text = "LANE DASH"
+[node name="RunBadge" type="PanelContainer" parent="."]
+theme_type_variation = &"BadgePanel"
 
-[node name="Detail" type="Label" parent="."]
-theme_override_font_sizes/font_size = 17
-theme_override_colors/font_color = Color(0.73, 0.8, 0.91, 1)
-horizontal_alignment = 1
+[node name="Row" type="HBoxContainer" parent="RunBadge"]
+theme_override_constants/separation = 14
+
+[node name="Icon" type="TextureRect" parent="RunBadge/Row"]
+custom_minimum_size = Vector2(46, 46)
+size_flags_vertical = 4
+texture = ExtResource("6")
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Texts" type="VBoxContainer" parent="RunBadge/Row"]
+size_flags_horizontal = 3
+size_flags_vertical = 4
+theme_override_constants/separation = 0
+
+[node name="Heading" type="Label" parent="RunBadge/Row/Texts"]
+theme_type_variation = &"CaptionLabel"
+theme_override_colors/font_color = Color(0.64, 0.79, 0.9, 1)
+theme_override_font_sizes/font_size = 13
+text = "BEST RUN"
+
+[node name="Detail" type="Label" parent="RunBadge/Row/Texts"]
+theme_type_variation = &"DisplayLabel"
+theme_override_colors/font_color = Color(1, 0.86, 0.52, 1)
+theme_override_font_sizes/font_size = 27
+text = "0 POINTS"
 autowrap_mode = 2
-text = "Dodge the blocks. Bank the coins."
 
 [node name="Play" type="Button" parent="."]
-custom_minimum_size = Vector2(0, 58)
+custom_minimum_size = Vector2(0, 68)
 theme_type_variation = &"PrimaryButton"
-theme_override_font_sizes/font_size = 25
-text = "PLAY"
+theme_override_font_sizes/font_size = 27
+script = ExtResource("7")
+caption = "PLAY"
+glyph = ExtResource("1")
+glyph_size = 28.0
+gap = 12.0
 
 [node name="Options" type="HBoxContainer" parent="."]
+theme_override_constants/separation = 10
 
 [node name="Garage" type="Button" parent="Options"]
+custom_minimum_size = Vector2(0, 46)
 size_flags_horizontal = 3
-text = "GARAGE"
+theme_override_font_sizes/font_size = 14
+script = ExtResource("7")
+caption = "GARAGE"
+glyph = ExtResource("2")
+glyph_size = 24.0
+gap = 8.0
 
 [node name="Settings" type="Button" parent="Options"]
+custom_minimum_size = Vector2(0, 46)
 size_flags_horizontal = 3
-text = "SETTINGS"
+theme_override_font_sizes/font_size = 14
+script = ExtResource("7")
+caption = "SETTINGS"
+glyph = ExtResource("3")
+glyph_size = 24.0
+gap = 8.0
 
 [node name="Controls" type="Button" parent="Options"]
+custom_minimum_size = Vector2(0, 46)
 size_flags_horizontal = 3
-text = "CONTROLS"
+theme_override_font_sizes/font_size = 14
+script = ExtResource("7")
+caption = "CONTROLS"
+glyph = ExtResource("4")
+glyph_size = 26.0
+gap = 8.0
 
 [node name="Exit" type="Button" parent="."]
-text = "QUIT"
+custom_minimum_size = Vector2(0, 42)
+theme_type_variation = &"GhostButton"
+theme_override_font_sizes/font_size = 15
+script = ExtResource("7")
+caption = "QUIT"
+glyph = ExtResource("5")
+glyph_size = 19.0
+gap = 8.0

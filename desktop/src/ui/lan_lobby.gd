@@ -1,0 +1,157 @@
+extends CanvasLayer
+signal back_requested
+var session: Node
+var card: PanelContainer
+var status: Label
+var name_input: LineEdit
+var address_input: LineEdit
+var formats: OptionButton
+var start_button: Button
+var standings: Label
+var perk_status: Label
+var warning: Label
+var countdown_label: Label
+
+func _ready() -> void:
+	layer=8
+	card=PanelContainer.new()
+	add_child(card)
+	card.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	card.offset_left=-240
+	card.offset_right=240
+	card.offset_top=-230
+	card.offset_bottom=230
+	card.theme=preload("res://assets/ui/menu_theme.tres")
+	var column:=VBoxContainer.new()
+	card.add_child(column)
+	var heading:=Label.new()
+	heading.text="LAN RACING"
+	heading.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	heading.add_theme_font_size_override("font_size",28)
+	column.add_child(heading)
+	name_input=LineEdit.new()
+	name_input.placeholder_text="Callsign"
+	name_input.text="Racer"
+	column.add_child(name_input)
+	address_input=LineEdit.new()
+	address_input.placeholder_text="Host IP (192.168.x.x)"
+	column.add_child(address_input)
+	button(column,"HOST ROOM",func(): report(session.host(name_input.text)))
+	button(column,"JOIN ROOM",func(): report(session.join(address_input.text,name_input.text)))
+	formats=OptionButton.new()
+	for format in ["Sprint","Distance","Knockout"]: formats.add_item(format)
+	column.add_child(formats)
+	start_button=button(column,"START RACE",func(): session.start(formats.get_item_text(formats.selected)))
+	status=Label.new()
+	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(status)
+	button(column,"BACK",func(): session.close(); hide(); back_requested.emit())
+	standings=Label.new()
+	add_child(standings)
+	standings.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	standings.offset_left=-230
+	standings.offset_top=80
+	standings.offset_right=-12
+	standings.horizontal_alignment=HORIZONTAL_ALIGNMENT_RIGHT
+	perk_status=Label.new()
+	add_child(perk_status)
+	perk_status.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	perk_status.offset_left=-180
+	perk_status.offset_right=180
+	perk_status.offset_top=-120
+	perk_status.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	perk_status.hide()
+	warning=Label.new()
+	add_child(warning)
+	warning.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	warning.offset_top=190
+	warning.offset_left=-170
+	warning.offset_right=170
+	warning.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	warning.add_theme_color_override("font_color",Color("#ffbe59"))
+	warning.add_theme_font_size_override("font_size",24)
+	countdown_label=Label.new()
+	add_child(countdown_label)
+	countdown_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	countdown_label.offset_left=-180
+	countdown_label.offset_right=180
+	countdown_label.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+	countdown_label.add_theme_font_size_override("font_size",54)
+	countdown_label.hide()
+	session.room_changed.connect(refresh)
+	refresh()
+	hide()
+
+func button(parent: Node,text: String, action: Callable) -> Button:
+	var control:=Button.new()
+	control.text=text
+	control.custom_minimum_size.y=40
+	parent.add_child(control)
+	control.pressed.connect(action)
+	return control
+
+func report(error: Error) -> void:
+	if error!=OK: status.text="Connection error: "+error_string(error)
+	else: status.text="Connecting / waiting for friends..."
+	refresh()
+
+func refresh() -> void:
+	start_button.disabled=not multiplayer.has_multiplayer_peer() or not multiplayer.is_server() or session.racers.size()<2 or session.running or session.countdown>0
+	if session.racers.is_empty(): return
+	var names:Array[String]=[]
+	for racer in session.racers.values(): names.append(racer.name)
+	var ips:Array[String]=[]
+	for ip in IP.get_local_addresses():
+		if ip.begins_with("192.168.") or ip.begins_with("10.") or ip.begins_with("172."): ips.append(ip)
+	status.text="Port 7777  |  "+str(session.racers.size())+"/6\n"+", ".join(names)+"\n"+", ".join(ips)
+
+func race_view() -> void:
+	show()
+	card.hide()
+	standings.show()
+	perk_status.show()
+	countdown_label.hide()
+
+func lobby_view() -> void:
+	show()
+	card.show()
+	standings.hide()
+	perk_status.hide()
+	warning.text=""
+	countdown_label.hide()
+	refresh()
+
+func update_race() -> void:
+	var left: int=maxi(0,ceili(60-session.elapsed)) if session.mode=="Sprint" else maxi(0,ceili(session.next_cut-session.elapsed)) if session.mode=="Knockout" else 0
+	var heading_text:="DISTANCE / 1200m" if session.mode=="Distance" else "%s  %02d:%02d"%[session.mode.to_upper(),left/60,left%60]
+	var lines:Array[String]=[heading_text]
+	var rank:=0
+	for id in session.ranked():
+		rank+=1
+		var racer:Dictionary=session.racers[id]
+		lines.append("%d  %s  %d  [%d]"%[rank,racer.name,racer.score,racer.lives])
+	standings.text="\n".join(lines)
+
+func results(result: Array) -> void:
+	lobby_view()
+	var names:Array[String]=["RESULTS"]
+	for racer in result: names.append("%s  %d points"%[racer.name,racer.score])
+	status.text="\n".join(names)
+	start_button.text="REMATCH"
+
+func countdown_view() -> void:
+	show()
+	card.hide()
+	standings.hide()
+	perk_status.hide()
+	countdown_label.show()
+
+func _process(_dt: float) -> void:
+	if countdown_label and countdown_label.visible:
+		countdown_label.text=str(maxi(1,ceili(session.countdown)))
+		if session.countdown<=0: lobby_view()
+
+func warn_lane(lane: int) -> void:
+	warning.text="!  HAZARD / LANE %d  !"%[lane+1]
+	await get_tree().create_timer(0.85).timeout
+	warning.text=""

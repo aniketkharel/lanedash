@@ -5,3 +5,4 @@
 [node name="Left" type="Node3D"]
 
 [node name="Visual" parent="." instance=ExtResource("1")]
+scale = Vector3(0.5, 0.8, 1)

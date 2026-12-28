@@ -231,6 +231,6 @@ comfort are still worth checking on older devices.
 
 ## Native desktop edition
 
-The desktop-port branch also contains a playable native Godot 4.8 project under [desktop/](desktop/). It shares the web game's art direction and core Endless mechanics, with a 3D city and sun, native fullscreen, an editable HUD, garage, settings and remappable controls. The existing browser game continues to run from the web source folders.
+The [desktop project](desktop/) is a native Godot 4.8 edition with Endless racing, local LAN rooms, a garage, settings and remappable controls. Its highway uses comic outlines, cel shading, a muted sunset, varied roadside places and recycled scenery. The next desktop pass adds race difficulty and the web game's day/night cycle.
 
 Open desktop/project.godot in Godot and press F5. See the [desktop README](desktop/README.md) for the model and sound asset workflow, controls and development checks, and the [desktop port plan](DESKTOP_PORT_PLAN.md) for the roadmap and current progress.

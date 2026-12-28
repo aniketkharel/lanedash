@@ -5,3 +5,4 @@
 [node name="Barrier" type="Node3D"]
 
 [node name="Visual" parent="." instance=ExtResource("1")]
+scale = Vector3(0.62, 0.48, 0.58)

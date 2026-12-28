@@ -1,4 +1,9 @@
-[gd_scene format=3]
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/ui/chevron_left.svg" id="1"]
+[ext_resource type="Texture2D" path="res://assets/ui/chevron_right.svg" id="2"]
+[ext_resource type="Texture2D" path="res://assets/ui/back.svg" id="3"]
+[ext_resource type="Script" path="res://src/ui/icon_button.gd" id="4"]
 
 [node name="Garage" type="VBoxContainer"]
 
@@ -27,12 +32,27 @@ text = "GLACIER"
 [node name="Paints" type="HBoxContainer" parent="."]
 
 [node name="Previous" type="Button" parent="Paints"]
+custom_minimum_size = Vector2(0, 44)
 size_flags_horizontal = 3
-text = "< PREVIOUS"
+theme_override_font_sizes/font_size = 15
+script = ExtResource("4")
+caption = "PREVIOUS"
+glyph = ExtResource("1")
+glyph_size = 20.0
 
 [node name="Next" type="Button" parent="Paints"]
+custom_minimum_size = Vector2(0, 44)
 size_flags_horizontal = 3
-text = "NEXT >"
+theme_override_font_sizes/font_size = 15
+script = ExtResource("4")
+caption = "NEXT"
+glyph = ExtResource("2")
+glyph_size = 20.0
 
 [node name="Back" type="Button" parent="."]
-text = "BACK"
+custom_minimum_size = Vector2(0, 44)
+theme_override_font_sizes/font_size = 15
+script = ExtResource("4")
+caption = "BACK"
+glyph = ExtResource("3")
+glyph_size = 21.0

@@ -1,9 +1,11 @@
 shader_type sky;
 
-uniform vec3 sun_direction=vec3(0.0,0.085,-1.0);
-uniform vec4 zenith : source_color=vec4(0.045,0.038,0.12,1);
-uniform vec4 horizon : source_color=vec4(0.75,0.29,0.35,1);
-uniform vec4 upper_cloud : source_color=vec4(0.36,0.20,0.42,1);
+uniform vec3 sun_direction=vec3(0.0,0.105,-1.0);
+uniform vec4 zenith : source_color=vec4(0.075,0.071,0.133,1);
+uniform vec4 upper : source_color=vec4(0.16,0.13,0.235,1);
+uniform vec4 mid : source_color=vec4(0.38,0.23,0.34,1);
+uniform vec4 low : source_color=vec4(0.66,0.35,0.43,1);
+uniform vec4 horizon : source_color=vec4(0.82,0.48,0.40,1);
 
 float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p) {
@@ -11,35 +13,38 @@ float noise(vec2 p) {
 	vec2 u=f*f*(3.0-2.0*f);
 	return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+1.0),u.x),u.y);
 }
-float fbm(vec2 p) {
-	float n=0.0;
-	float amplitude=0.5;
-	for(int i=0;i<4;i++) {
-		n+=noise(p)*amplitude;
-		p=p*2.03+vec2(17.1,9.3);
-		amplitude*=0.5;
-	}
-	return n;
-}
+
 void sky() {
 	vec3 direction=normalize(EYEDIR);
 	float elevation=max(direction.y,0.0);
 	float angle=atan(direction.x,-direction.z);
 	float sunset=max(dot(direction,normalize(sun_direction)),0.0);
-	float warmth=pow(sunset,5.0);
-	vec3 color=mix(vec3(0.075,0.055,0.15),horizon.rgb*mix(0.35,0.9,warmth),exp(-elevation*8.0));
-	color=mix(color,zenith.rgb,smoothstep(0.08,0.72,elevation));
-	float corona=pow(sunset,34.0);
-	float haze=pow(sunset,110.0);
-	color+=vec3(0.64,0.20,0.075)*corona*0.29+vec3(0.92,0.41,0.13)*haze*0.24;
-	vec2 cloud_uv=vec2(angle*4.4,elevation*36.0);
-	float cloud=fbm(cloud_uv+vec2(8.4,3.1));
-	float clouds=smoothstep(0.49,0.76,cloud)*smoothstep(0.005,0.07,elevation)*(1.0-smoothstep(0.23,0.61,elevation));
-	vec3 cloud_col=mix(upper_cloud.rgb,vec3(0.95,0.38,0.31),warmth*exp(-elevation*4.0));
-	color=mix(color,cloud_col,clouds*0.50);
-	vec2 stars=vec2(angle*140.0,elevation*210.0);
+	float warmth=pow(sunset,4.0);
+
+	vec3 color=horizon.rgb;
+	color=mix(color,low.rgb,smoothstep(0.0,0.055,elevation));
+	color=mix(color,mid.rgb,smoothstep(0.045,0.135,elevation));
+	color=mix(color,upper.rgb,smoothstep(0.115,0.245,elevation));
+	color=mix(color,zenith.rgb,smoothstep(0.21,0.47,elevation));
+
+	float horizon_glow=exp(-elevation*13.0);
+	color+=vec3(0.10,0.035,0.015)*warmth*horizon_glow;
+	float wide=pow(sunset,9.0);
+	float tight=pow(sunset,70.0);
+	float core=pow(sunset,420.0);
+	color+=vec3(0.56,0.24,0.22)*wide*0.12+vec3(0.95,0.54,0.35)*tight*0.09+vec3(1.0,0.82,0.55)*core*0.05;
+
+	// Thin horizontal dusk streaks low over the horizon.
+	float band=noise(vec2(angle*3.4,elevation*58.0))*0.62+noise(vec2(angle*7.0+4.0,elevation*112.0))*0.38;
+	float streaks=smoothstep(0.57,0.81,band)*smoothstep(0.008,0.045,elevation)*(1.0-smoothstep(0.12,0.25,elevation));
+	vec3 streak_col=mix(vec3(0.14,0.10,0.19),vec3(0.34,0.18,0.25),warmth);
+	color=mix(color,streak_col,streaks*0.20);
+
+	// Sparse cool stars in the upper sky.
+	vec2 stars=vec2(angle*155.0,elevation*240.0);
 	float star=hash(floor(stars));
-	float point=1.0-smoothstep(0.045,0.18,length(fract(stars)-0.5));
-	color+=vec3(0.63,0.76,1.0)*point*step(0.996,star)*smoothstep(0.14,0.44,elevation)*(1.0-corona);
+	float point=1.0-smoothstep(0.045,0.16,length(fract(stars)-0.5));
+	color+=vec3(0.78,0.86,1.0)*point*step(0.9885,star)*smoothstep(0.16,0.38,elevation)*(1.0-core)*0.95;
+	color+=(hash(floor(vec2(angle,elevation)*1500.0))-0.5)*0.008;
 	COLOR=max(color,vec3(0.0));
 }

@@ -1,6 +1,10 @@
 extends RefCounted
 const Geometry = preload("res://src/render/models/shared.gd")
 const City = preload("res://src/render/city.gd")
+const CAMERA_POSITION=Vector3(0,4.45,10.4)
+const CAMERA_PITCH=-0.12
+const CAMERA_FOV=63.0
+const TITLE_CAR_Z=-11.5
 
 static func build(parent: Node3D, geometry: Geometry, rng: RandomNumberGenerator, scene: PackedScene) -> Camera3D:
 	var environment:=scene.instantiate() as Node3D
@@ -8,13 +12,19 @@ static func build(parent: Node3D, geometry: Geometry, rng: RandomNumberGenerator
 	var camera:=Camera3D.new()
 	camera.name="RaceCamera"
 	parent.add_child(camera)
-	camera.position=Vector3(0,6.2,14)
-	camera.rotation.x=-0.16
-	camera.fov=52
+	title_view(camera)
 	camera.far=1100
 	camera.keep_aspect=Camera3D.KEEP_HEIGHT
 	camera.current=true
-	City.mountain_ridge(parent,rng,-312,Color("#6e3c58"),38.0)
-	City.mountain_ridge(parent,rng,-292,Color("#3f304c"),25.0)
 	City.build(parent,geometry,rng)
 	return camera
+
+static func race_view(camera: Camera3D) -> void:
+	camera.position=CAMERA_POSITION
+	camera.rotation.x=CAMERA_PITCH
+	camera.fov=CAMERA_FOV
+
+static func title_view(camera: Camera3D) -> void:
+	camera.position=Vector3(0,3.1,CAMERA_POSITION.z)
+	camera.rotation.x=-0.15
+	camera.fov=CAMERA_FOV
