@@ -26,7 +26,24 @@ src/net/public-config.env.js
 
 .vercel
 
-desktop/.godot/
+# Godot 4.x cache and generated imports
+/desktop/.godot/
+/desktop/**/*.translation
+
+# Locally installed Godot add-ons and editor-only demos
+/desktop/addons/
+/desktop/road_demos/
+/desktop/demo/
+/desktop/@icons picker.html
+
+# Godot export output and crash dumps
+/desktop/export/
+/desktop/exports/
+/desktop/*.exe
+/desktop/*.pck
+/desktop/*.zip
+/desktop/**/*.dmp
+/desktop/export_credentials.cfg
 
 # Native prototype generated previews
 desktop/preview-test.png

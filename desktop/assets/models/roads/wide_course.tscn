@@ -1,0 +1,20 @@
+[gd_scene format=3]
+
+[ext_resource type="Material" path="res://assets/models/roads/wide_asphalt.tres" id="1_403xi"]
+[ext_resource type="ArrayMesh" path="res://assets/models/roads/wide_course_mesh.res" id="2_h603g"]
+[ext_resource type="Curve3D" path="res://assets/models/roads/wide_course_centerline.tres" id="3_4pnrh"]
+
+[node name="WideCourse" type="Node3D" unique_id=908023395]
+metadata/course_length = 300.0
+metadata/lane_count = 7
+metadata/lane_width = 2.35
+metadata/shoulder_width = 0.975
+metadata/source_plugin = "RoadGenerator 0.9.5"
+
+[node name="RoadMesh" type="MeshInstance3D" parent="." unique_id=677583369]
+material_override = ExtResource("1_403xi")
+cast_shadow = 0
+mesh = ExtResource("2_h603g")
+
+[node name="Centerline" type="Path3D" parent="." unique_id=1047996392]
+curve = ExtResource("3_4pnrh")

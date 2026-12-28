@@ -22,7 +22,7 @@ func set_charges(value: int, unlimited: bool=false) -> void:
 
 func _draw() -> void:
 	if icon==null: return
-	var step:=minf(size.x/capacity,28.0)
+	var step:=minf(size.x/capacity,46.0)
 	var width:=step*capacity
 	for i in range(capacity):
 		var active:=i<charges or infinite

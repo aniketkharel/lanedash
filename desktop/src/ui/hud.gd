@@ -8,12 +8,15 @@ const SOUND_ON = preload("res://assets/ui/sound_on.svg")
 const SOUND_OFF = preload("res://assets/ui/sound_off.svg")
 const FULLSCREEN = preload("res://assets/ui/fullscreen.svg")
 const WINDOWED = preload("res://assets/ui/windowed.svg")
+const MISSILE_ICON = preload("res://assets/ui/missile.svg")
 const CYAN = Color("#3ef2d6")
 const GOLD = Color("#ffd35c")
 
 var notice_time: float = 0
 var boost_key: String = "SPACE"
 var fire_key: String = "F"
+var ballistic_key: String = "G"
+var ballistic_chip: PanelContainer
 @onready var notice: Label = $Root/Notice
 @onready var stats: VBoxContainer = $Root/Stats
 @onready var track: Control = $Root/Score/Progress
@@ -39,6 +42,7 @@ func _ready() -> void:
 	keycap.set_border_width_all(1)
 	keycap.set_corner_radius_all(6)
 	ammo_chip.get_node("Content/Key").add_theme_stylebox_override("normal",keycap)
+	_build_ballistic_chip(keycap)
 	var empty:=StyleBoxEmpty.new()
 	nitro_chip.add_theme_stylebox_override("panel",empty)
 	$Root/Bottom/Speed.add_theme_stylebox_override("panel",empty)
@@ -46,6 +50,27 @@ func _ready() -> void:
 	$Root/Actions/Sound.pressed.connect(func(): mute_requested.emit())
 	$Root/Actions/Fullscreen.pressed.connect(func(): fullscreen_requested.emit())
 	hide()
+
+func _build_ballistic_chip(keycap: StyleBox):
+	ballistic_chip=ammo_chip.duplicate() as PanelContainer
+	ballistic_chip.name="Ballistic"
+	ballistic_chip.visible=false
+	ballistic_chip.custom_minimum_size=Vector2(186,0)
+	ballistic_chip.get_node("Content/Key").text=ballistic_key
+	ballistic_chip.get_node("Content/Key").add_theme_stylebox_override("normal",keycap)
+	var slots=ballistic_chip.get_node("Content/Slots")
+	slots.capacity=3
+	slots.custom_minimum_size=Vector2(126,42)
+	slots.icon=MISSILE_ICON
+	$Root/Bottom.add_child(ballistic_chip)
+	$Root/Bottom.move_child(ballistic_chip,ammo_chip.get_index())
+
+func set_wide_ballistic(charges: int) -> void:
+	if ballistic_chip==null:
+		return
+	ballistic_chip.visible=true
+	ballistic_chip.get_node("Content/Slots").set_charges(maxi(charges,0))
+	ballistic_chip.get_node("Content/Key").modulate=Color("#ffb347") if charges>0 else Color.WHITE
 
 func advance(dt: float, _travel: float) -> void:
 	notice_time=maxf(0,notice_time-dt)
@@ -92,10 +117,33 @@ func reset() -> void:
 	notice_time=0
 	notice.text=""
 	track.set_run(0,0)
+	$Root/Score/Progress.visible=true
+	$Root/Score/NextPerk.modulate=Color.WHITE
+	$Root/Stats/Style.visible=true
+	if ballistic_chip!=null:
+		ballistic_chip.visible=false
 	reload_meter.visible=false
 	reload_meter.set_state(false,0.5,0.38,0.62)
 	heat_label.text=""
 	show()
+
+## Wide mode folds its style/frenzy status into the existing score header instead of adding
+## a second debug overlay; the legacy perk track and fire-key prompt are hidden/replaced.
+func set_wide_header(style_name: String, frenzy_time: float, position_text: String="") -> void:
+	if style_name=="":
+		$Root/Score/Progress.visible=true
+		$Root/Score/NextPerk.modulate=Color.WHITE
+		$Root/Stats/Style.visible=true
+		if ballistic_chip!=null:
+			ballistic_chip.visible=false
+		return
+	$Root/Score/Progress.visible=false
+	$Root/Stats/Style.visible=false
+	heat_label.text=position_text
+	$Root/Score/NextPerk.text=("FRENZY x2  %.1fs" % frenzy_time) if frenzy_time>0.0 else ("STYLE  %s" % style_name)
+	$Root/Score/NextPerk.modulate=Color("#ff8ac0") if frenzy_time>0.0 else Color("#fff4dd")
+	if ballistic_chip!=null:
+		ballistic_chip.visible=true
 
 func set_reload(active: bool, cursor: float, sweet_min: float, sweet_max: float) -> void:
 	reload_meter.visible=active

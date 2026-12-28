@@ -104,6 +104,7 @@ static func _add_ridge(parent: Node3D, geometry: Geometry, side: int, z_base: fl
 	material.next_pass=geometry.ink_material(outline_width)
 	node.material_override=material
 	node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_to_group("legacy_mountains")
 	parent.add_child(node)
 	# Bold ink line following the crest against the sky.
 	var ink_st:=SurfaceTool.new()
@@ -125,5 +126,6 @@ static func _add_ridge(parent: Node3D, geometry: Geometry, side: int, z_base: fl
 	ink_node.mesh=ink_mesh
 	ink_node.material_override=geometry.material(Color("#0a0a0f"))
 	ink_node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ink_node.add_to_group("legacy_mountains")
 	parent.add_child(ink_node)
 	return material

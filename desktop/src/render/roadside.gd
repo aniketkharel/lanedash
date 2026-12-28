@@ -39,12 +39,13 @@ var halo_quad := QuadMesh.new()
 var halo_material: ShaderMaterial
 var fence_material: ShaderMaterial
 var hazard_material: ShaderMaterial
+var root: Node3D
 
 func build(parent: Node3D, geometry: Geometry, billboard_texts: Array=[]) -> void:
 	billboards=billboard_texts.duplicate() if not billboard_texts.is_empty() else DEFAULT_BILLBOARDS.duplicate()
 	rng.seed=7731
 	_prepare_assets(geometry)
-	var root:=Node3D.new()
+	root=Node3D.new()
 	root.name="Roadside"
 	parent.add_child(root)
 	chunks.clear()

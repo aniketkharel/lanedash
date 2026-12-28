@@ -2,8 +2,10 @@ extends CanvasLayer
 signal action_requested
 signal title_requested
 signal settings_changed
+signal fullscreen_requested(enabled: bool)
 signal difficulty_changed(difficulty: String)
 signal contract_changed(contract: String)
+signal style_changed(style: String)
 signal cosmetics_changed(kind: String)
 signal daily_changed(enabled: bool)
 
@@ -44,6 +46,7 @@ var boss_wins: int=0
 var hover_sound: AudioStreamPlayer
 var select_sound: AudioStreamPlayer
 var daily_mode: bool=false
+var wide_mode: bool=false
 var objectives_path: String="user://profile.cfg"
 var title_detail: String="0 POINTS"
 
@@ -62,10 +65,12 @@ func _ready() -> void:
 	hover_sound=AudioStreamPlayer.new()
 	hover_sound.stream=UI_HOVER_SOUND
 	hover_sound.volume_db=-13.0
+	hover_sound.bus="SFX"
 	add_child(hover_sound)
 	select_sound=AudioStreamPlayer.new()
 	select_sound.stream=UI_SELECT_SOUND
 	select_sound.volume_db=-6.0
+	select_sound.bus="SFX"
 	add_child(select_sound)
 	home.get_node("PlayRow/Play").pressed.connect(func(): action_requested.emit())
 	difficulty_button.pressed.connect(func(): _cycle_difficulty(1))
@@ -77,11 +82,13 @@ func _ready() -> void:
 	home.get_node("Options/Settings").pressed.connect(func(): show_page("settings"))
 	home.get_node("Options/Controls").pressed.connect(func(): open_controls("home"))
 	home.get_node("Exit").pressed.connect(_exit_home)
-	options.get_node("Volume").value_changed.connect(_volume)
+	options.get_node("Music").value_changed.connect(_music_volume)
+	options.get_node("Sfx").value_changed.connect(_sfx_volume)
+	options.get_node("Sfx").drag_ended.connect(func(_changed): _preview_sfx())
 	options.get_node("Mute").toggled.connect(func(value): settings.muted=value; changed())
 	options.get_node("Shake").toggled.connect(func(value): settings.screen_shake=value; changed())
 	options.get_node("Antialias").toggled.connect(func(value): settings.antialias=value; changed())
-	options.get_node("Fullscreen").toggled.connect(func(value): settings.fullscreen=value; changed())
+	options.get_node("Fullscreen").toggled.connect(func(value): fullscreen_requested.emit(value))
 	options.get_node("Ghost").toggled.connect(func(value): settings.ghost_enabled=value; changed())
 	options.get_node("Boss").toggled.connect(func(value): settings.boss_enabled=value; changed())
 	options.get_node("Controls").pressed.connect(func(): open_controls("settings"))
@@ -162,8 +169,10 @@ func refresh_settings() -> void:
 	_refresh_daily_caption()
 	_refresh_objectives()
 	_refresh_garage_labels()
-	options.get_node("Volume").set_value_no_signal(settings.volume*100)
-	options.get_node("VolumeLabel").text="VOLUME  %d%%" % roundi(settings.volume*100)
+	options.get_node("Music").set_value_no_signal(settings.music_volume*100)
+	options.get_node("MusicLabel").text="MUSIC  %d%%" % roundi(settings.music_volume*100)
+	options.get_node("Sfx").set_value_no_signal(settings.sfx_volume*100)
+	options.get_node("SfxLabel").text="EFFECTS  %d%%" % roundi(settings.sfx_volume*100)
 	options.get_node("Mute").set_pressed_no_signal(settings.muted)
 	options.get_node("Shake").set_pressed_no_signal(settings.screen_shake)
 	options.get_node("Antialias").set_pressed_no_signal(settings.antialias)
@@ -207,8 +216,13 @@ func _refresh_daily_caption() -> void:
 	var selected_difficulty:=Daily.difficulty_for_date(date_str) if daily_mode else settings.difficulty
 	var selected_contract:="standard" if daily_mode else settings.contract
 	difficulty_button.caption=Difficulty.label(selected_difficulty)
-	contract_button.caption=CONTRACT_CAPTIONS[Contract.resolve(selected_contract)]
-	contract_button.tooltip_text="%s · Left/Right to change" % Contract.caption(selected_contract)
+	if wide_mode:
+		var style_names: Dictionary={"cruise":"CRUISE","bounty":"BOUNTY","gauntlet":"GAUNTLET"}
+		contract_button.caption="STYLE: %s" % str(style_names.get(settings.race_style,"CRUISE"))
+		contract_button.tooltip_text="Race style · Left/Right to change (or 1/2/3 in race)"
+	else:
+		contract_button.caption=CONTRACT_CAPTIONS[Contract.resolve(selected_contract)]
+		contract_button.tooltip_text="%s · Left/Right to change" % Contract.caption(selected_contract)
 	difficulty_button.disabled=daily_mode
 	contract_button.disabled=daily_mode
 	daily_button.caption="DAILY SELECTED" if daily_mode else "DAILY RUN"
@@ -254,18 +268,41 @@ func _cycle_difficulty(direction: int) -> void:
 func _cycle_contract(direction: int) -> void:
 	if home_mode!="title" or current_page!="home" or daily_mode:
 		return
+	if wide_mode:
+		_cycle_style(direction)
+		return
 	settings.set_contract(Contract.next(settings.contract,direction))
 	changed()
 	contract_changed.emit(settings.contract)
+
+func _cycle_style(direction: int) -> void:
+	if home_mode!="title" or current_page!="home" or daily_mode:
+		return
+	var order: Array=["cruise","bounty","gauntlet"]
+	var index:=maxi(0,order.find(settings.race_style))
+	settings.set_race_style(str(order[posmod(index+direction,order.size())]))
+	changed()
+	style_changed.emit(settings.race_style)
 
 func set_title_best(best: int, difficulty: String) -> void:
 	settings.set_difficulty(difficulty)
 	title_detail="%d POINTS" % best
 	_refresh_daily_caption()
 
-func _volume(value: float) -> void:
-	settings.volume=value/100.0
+func _music_volume(value: float) -> void:
+	settings.music_volume=value/100.0
 	changed()
+
+func _sfx_volume(value: float) -> void:
+	settings.sfx_volume=value/100.0
+	changed()
+	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_preview_sfx()
+
+func _preview_sfx() -> void:
+	if select_sound!=null:
+		select_sound.pitch_scale=1.0
+		select_sound.play()
 
 func _paint(direction: int) -> void:
 	settings.paint=posmod(settings.paint+direction,Appearance.NAMES.size())
@@ -349,7 +386,7 @@ func show_page(page: String) -> void:
 	if page=="home":
 		home.get_node("PlayRow/Play").grab_focus()
 	elif page=="settings":
-		options.get_node("Volume").grab_focus()
+		options.get_node("Music").grab_focus()
 	elif page=="controls":
 		controls.get_node("Left").grab_focus()
 	elif page=="garage":

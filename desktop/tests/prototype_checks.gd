@@ -37,6 +37,8 @@ static func smoke_test(game: Node) -> void:
 	var config_path := temp.path_join("settings-check.cfg")
 	var test_settings := SettingsData.new()
 	test_settings.volume=0.41
+	test_settings.music_volume=0.33
+	test_settings.sfx_volume=0.91
 	test_settings.paint=3
 	test_settings.difficulty="Hard"
 	test_settings.contract="glass"
@@ -48,7 +50,7 @@ static func smoke_test(game: Node) -> void:
 	test_settings.save_settings(config_path)
 	var loaded := SettingsData.new()
 	loaded.load_settings(config_path)
-	assert(is_equal_approx(loaded.volume,0.41) and loaded.paint==3 and loaded.keys.fire==KEY_G and loaded.difficulty=="Hard")
+	assert(is_equal_approx(loaded.volume,0.41) and is_equal_approx(loaded.music_volume,0.33) and is_equal_approx(loaded.sfx_volume,0.91) and loaded.paint==3 and loaded.keys.fire==KEY_G and loaded.difficulty=="Hard")
 	assert(loaded.contract=="glass" and loaded.exhaust_color==1 and loaded.turret_style==1)
 	assert(loaded.ghost_enabled and not loaded.boss_enabled)
 	# Solo bests stay separate per difficulty, and legacy profile.best migrates to Normal.
@@ -79,6 +81,34 @@ static func smoke_test(game: Node) -> void:
 	# Test real menu button connections and the preview car.
 	game.menus.home.get_node("Options/Settings").pressed.emit()
 	assert(game.menus.current_page=="settings")
+	var boss_button: CheckButton=game.menus.options.get_node("Boss")
+	var fullscreen_button: CheckButton=game.menus.options.get_node("Fullscreen")
+	var original_boss: bool=game.settings.boss_enabled
+	var original_fullscreen: bool=game.settings.fullscreen
+	boss_button.button_pressed=not original_boss
+	assert(game.settings.boss_enabled!=original_boss and game.settings.fullscreen==original_fullscreen)
+	assert(fullscreen_button.button_pressed==original_fullscreen)
+	fullscreen_button.button_pressed=not original_fullscreen
+	assert(game.settings.fullscreen!=original_fullscreen and game.settings.boss_enabled!=original_boss)
+	fullscreen_button.button_pressed=original_fullscreen
+	boss_button.button_pressed=original_boss
+	# Music and effects have independent volume sliders routed to separate audio buses.
+	var music_slider: HSlider=game.menus.options.get_node("Music")
+	var sfx_slider: HSlider=game.menus.options.get_node("Sfx")
+	var original_music: float=game.settings.music_volume
+	var original_sfx: float=game.settings.sfx_volume
+	var original_muted: bool=game.settings.muted
+	music_slider.value=21
+	sfx_slider.value=94
+	assert(is_equal_approx(game.settings.music_volume,0.21) and is_equal_approx(game.settings.sfx_volume,0.94))
+	assert(game.menus.options.get_node("MusicLabel").text=="MUSIC  21%")
+	assert(game.menus.options.get_node("SfxLabel").text=="EFFECTS  94%")
+	assert(absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music"))-linear_to_db(0.21))<0.05)
+	assert(absf(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("SFX"))-linear_to_db(0.94))<0.05)
+	music_slider.value=original_music*100
+	sfx_slider.value=original_sfx*100
+	game.settings.muted=original_muted
+	game.audio.set_volume(0.0,true)
 	game.menus.options.get_node("Controls").pressed.emit()
 	assert(game.menus.current_page=="controls")
 	game.menus.controls.get_node("Back").pressed.emit()
@@ -619,6 +649,302 @@ static func capture_preview(game: Node) -> void:
 	print("Preview capture: ",output_path," (",result,") | ",image.get_size()," | window mode ",DisplayServer.window_get_mode())
 	game.audio.stop_all()
 	await game.get_tree().create_timer(0.2).timeout
+	game.get_tree().quit(0 if result==OK else 1)
+
+static func _wait_for_wide_ready(game: Node) -> void:
+	var terrain=game.wide_runner.wide_terrain if game.wide_runner!=null else null
+	for _f in range(240):
+		if terrain==null or terrain.is_ready():
+			break
+		await game.get_tree().process_frame
+	for _f in range(240):
+		if game.loading_overlay==null or not is_instance_valid(game.loading_overlay):
+			break
+		await game.get_tree().process_frame
+
+static func wide_integration_check(game: Node) -> void:
+	var temp:=OS.get_temp_dir().path_join("lane-dash-desktop")
+	DirAccess.make_dir_recursive_absolute(temp)
+	game.ghost.save_path=temp.path_join("wide-check-ghost.dat")
+	game.objectives.profile_path=temp.path_join("wide-check-contracts.cfg")
+	game.menus.objectives_path=game.objectives.profile_path
+	assert(game.wide_mode and game.wide_runner!=null and not game.wide_active)
+	var original_style: String=game.settings.race_style
+	game.settings.set_race_style("cruise")
+	game.menus.refresh_settings()
+	assert(game.menus.contract_button.caption=="STYLE: CRUISE")
+	# The cold-start loader covers terrain import, reveals Terrain3D only when ready, then fades out.
+	var terrain=game.wide_runner.wide_terrain
+	assert(game.loading_overlay!=null and is_instance_valid(game.loading_overlay))
+	await _wait_for_wide_ready(game)
+	assert(terrain!=null and terrain.is_ready() and terrain.terrain_node!=null and terrain.terrain_node.visible)
+	assert(game.loading_overlay==null or not is_instance_valid(game.loading_overlay))
+	assert(game.player_marker!=null and not game.player_marker.visible)
+	game.menus.home.get_node("PlayRow/Play").pressed.emit()
+	assert(game.playing and game.wide_active and not game.road.root.visible and not game.roadside.root.visible)
+	game._physics_process(1.0/60.0)
+	assert(game.player_marker.visible and absf(game.player_marker.position.y-game.car.position.y-2.04)<0.1)
+	assert(game.hud.ballistic_chip.visible)
+	assert(game.hud.ammo_chip.get_node("Content/Key").text==game.hud.fire_key)
+	assert(game.audio.bank.effects.has("ballistic_launch") and game.audio.bank.effects.has("ballistic_boom"))
+	# Regular ammo fires a real tracer projectile that flies downrange and smashes far hazards.
+	game.wide_runner.ammo=2
+	var shot_s: float=game.wide_runner.player_s+24.0
+	game.wide_runner._add_hazard("cone",shot_s,0.0)
+	var shot_item: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	var score_before_shot: int=game.wide_runner.score
+	game.wide_runner._fire_regular(game)
+	assert(game.wide_runner.ammo==1 and game.wide_runner.bullets.size()==1 and bool(shot_item["alive"]))
+	for _f in range(16):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+	assert(not bool(shot_item["alive"]) and game.wide_runner.bullets.is_empty())
+	assert(game.wide_runner.score>score_before_shot)
+	# At combo 4+, a single round fans out a free side tracer into a neighboring lane.
+	game.wide_runner.combo=5
+	game.wide_runner.ammo=2
+	var side_s: float=game.wide_runner.player_s+26.0
+	game.wide_runner._add_hazard("barrier",side_s,-2.35)
+	var left_item: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	game.wide_runner._add_hazard("barrier",side_s,2.35)
+	var right_item: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	game.wide_runner._fire_regular(game)
+	assert(game.wide_runner.ammo==1 and game.wide_runner.bullets.size()==2)
+	for _f in range(18):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+	assert(not bool(left_item["alive"]) or not bool(right_item["alive"]))
+	game.wide_runner.clear_fx()
+	# Ballistic ammo is a missile that streaks far downrange before blasting the whole row.
+	game.wide_runner.ballistic=1
+	var blast_s: float=game.wide_runner.player_s+82.0
+	game.wide_runner._add_hazard("cone",blast_s,-2.35)
+	game.wide_runner._add_hazard("barrier",blast_s+1.5,0.0)
+	game.wide_runner._add_hazard("roadblock",blast_s-1.0,2.35)
+	game.wide_runner._add_hazard("roadblock",blast_s+0.5,-7.05)
+	var score_before_blast: int=game.wide_runner.score
+	var fire_s: float=game.wide_runner.player_s
+	game.wide_runner._fire_ballistic(game)
+	assert(game.wide_runner.ballistic==0 and game.wide_runner.grenades.size()==1)
+	var missile_target: float=float(game.wide_runner.grenades[0]["target_s"])
+	assert(missile_target>=fire_s+35.0 and missile_target<=fire_s+108.0)
+	for _f in range(8):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+	assert(game.wide_runner.grenades.size()==1 and float(game.wide_runner.grenades[0]["s"])>fire_s+11.0)
+	for _f in range(72):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+	assert(game.wide_runner.grenades.is_empty())
+	var cluster_alive:=0
+	for item in game.wide_runner.items:
+		if bool(item["alive"]) and str(item["group"])=="hazard" and absf(float(item["s"])-blast_s)<=4.5 and absf(float(item["u"]))<=7.5:
+			cluster_alive+=1
+	assert(cluster_alive==0)
+	assert(game.wide_runner.score>=score_before_blast+300)
+	# Boost ramp: drive onto it, fly over a ground hazard, slam-clear hazards, land for boost.
+	game.wide_runner.clear_fx()
+	game.wide_runner.airborne=0.0
+	game.wide_runner.air_trick=false
+	game.wide_runner.car_u=0.0
+	game.wide_runner.shield=4
+	var ramp_s: float=game.wide_runner.player_s+9.0
+	game.wide_runner._add_ramp(ramp_s,0.0)
+	var ramp_item: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	for _f in range(90):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+		if game.wide_runner.airborne>0.0:
+			break
+	assert(game.wide_runner.airborne>0.0 and bool(ramp_item["used"]))
+	for _f in range(20):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+	assert(game.wide_runner.air_height>2.0 and game.car.position.y>1.5 and absf(game.car.rotation.x)>0.01)
+	# Airborne skips ground-hazard contact directly in the lane.
+	game.wide_runner.invuln=0.0
+	game.wide_runner._add_hazard("barrier",game.wide_runner.player_s+0.4,0.0)
+	var flew_item: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	var shield_before_fly: int=game.wide_runner.shield
+	game._physics_process(1.0/60.0)
+	assert(bool(flew_item["alive"]) and game.wide_runner.shield==shield_before_fly)
+	# S slam cuts the jump into a shockwave that clears nearby hazards.
+	game.wide_runner._add_hazard("cone",game.wide_runner.player_s+2.8,2.35)
+	var slam_item: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	var score_before_slam: int=game.wide_runner.score
+	game.wide_runner._air_slam(game)
+	assert(not bool(slam_item["alive"]) and game.wide_runner.airborne==0.0 and game.wide_runner.score>score_before_slam)
+	assert(not game.wide_runner.rings.is_empty())
+	# Q trick landing grants extra bonus and a mini boost.
+	game.wide_runner.invuln=1.0
+	game.wide_runner.boost=0.0
+	game.wide_runner.airborne=0.01
+	game.wide_runner.air_elapsed=1.1
+	game.wide_runner.air_trick=true
+	game.wide_runner.air_height=1.2
+	var score_before_land: int=game.wide_runner.score
+	game._physics_process(1.0/60.0)
+	assert(game.wide_runner.airborne==0.0 and game.wide_runner.boost>0.0 and game.wide_runner.score>score_before_land)
+	var loop_distance:=0.0
+	for i in range(60*16):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+		if not game.playing:
+			break
+		loop_distance=game.wide_runner.player_s
+	assert(game.playing and loop_distance>355.0)
+	assert(game.travel>355.0 and game.wide_runner.score>0 and game.wide_runner.items.size()>0)
+	assert(game.ghost.record_count>0)
+	var scheduled_ramps:=0
+	for item in game.wide_runner.items:
+		if str(item["group"])=="ramp":
+			scheduled_ramps+=1
+	assert(scheduled_ramps>=1)
+	# Fixed wide tyre blocker uses the flat spare-tyre stack instead of the lane-crossing scene.
+	game.wide_runner._add_hazard("tire",1300.0,0.0)
+	var tire_item: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	var tire_stack=tire_item["node"] as Node3D
+	assert(tire_stack!=null and str(tire_item["kind"])=="tire" and tire_stack.get_child_count()>=5)
+	assert(tire_stack.get_node_or_null("Visual/Warning")==null)
+	# Style selection is part of the real home menu and persists before Play.
+	game.return_to_title()
+	game.settings.set_race_style("cruise")
+	game.menus.refresh_settings()
+	game.menus.contract_button.pressed.emit()
+	assert(game.settings.race_style=="bounty" and game.wide_style_id=="bounty" and game.wide_runner.style_wins()=="BOUNTY")
+	assert(game.menus.contract_button.caption=="STYLE: BOUNTY")
+	game.menus.home.get_node("PlayRow/Play").pressed.emit()
+	assert(game.wide_active and game.wide_runner.style_wins()=="BOUNTY" and int(game.wide_runner.shield)==4 and game.wide_runner.player_s==0.0)
+	game._physics_process(1.0/60.0)
+	assert(game.wide_runner.player_s>0.3)
+	var paused_s: float=game.wide_runner.player_s
+	game.toggle_pause()
+	assert(game.paused)
+	game._physics_process(0.1)
+	assert(is_equal_approx(game.wide_runner.player_s,paused_s))
+	game.toggle_pause()
+	assert(not game.paused)
+	game._physics_process(1.0/60.0)
+	assert(game.wide_runner.player_s>paused_s)
+	game.return_to_title()
+	assert(not game.wide_active and not game.playing)
+	assert(game.wide_mode and game.wide_runner.world_root.visible and not game.road.root.visible and not game.roadside.root.visible)
+	game.settings.set_race_style(original_style)
+	game.settings.save_settings()
+	print("WIDE INTEGRATION PASSED: default Play launches linear wide run (%.1f m in 16 s), menu style selector, ghost recording, tyre fix, pause and title restore" % loop_distance)
+	game.get_tree().quit(0)
+
+static func wide_shot(game: Node) -> void:
+	var shot_name: String="main"
+	var seconds:=4.5
+	var style: String="cruise"
+	var combat_mode: String=""
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--wide-shot="):
+			shot_name=arg.trim_prefix("--wide-shot=")
+		elif arg.begins_with("--wide-seconds="):
+			seconds=clampf(float(arg.trim_prefix("--wide-seconds=")),0.2,20.0)
+		elif arg.begins_with("--wide-style="):
+			style=arg.trim_prefix("--wide-style=")
+		elif arg.begins_with("--wide-combat="):
+			combat_mode=arg.trim_prefix("--wide-combat=")
+	var temp:=OS.get_temp_dir().path_join("lane-dash-desktop")
+	DirAccess.make_dir_recursive_absolute(temp)
+	game.ghost.save_path=temp.path_join("wide-shot-ghost.dat")
+	game.objectives.profile_path=temp.path_join("wide-shot-contracts.cfg")
+	game.menus.objectives_path=game.objectives.profile_path
+	game.audio.set_volume(0.0,true)
+	await _wait_for_wide_ready(game)
+	game.wide_runner.select_style(style)
+	game.wide_style_id=style
+	game.menus.home.get_node("PlayRow/Play").pressed.emit()
+	if combat_mode!="":
+		game.wide_runner.ammo=5
+		game.wide_runner.ballistic=3
+	if combat_mode=="ammo":
+		game.wide_runner.combo=5
+	var steps:=int(round(seconds*60.0))
+	for i in range(steps):
+		game.wide_runner.invuln=1.0
+		if i==50:
+			game.wide_runner.boost=3.0
+		if combat_mode=="ballistic" and i==steps-58:
+			var blast_s: float=game.wide_runner.player_s+82.0
+			game.wide_runner._add_hazard("cone",blast_s,-2.35)
+			game.wide_runner._add_hazard("barrier",blast_s+1.2,0.0)
+			game.wide_runner._add_hazard("roadblock",blast_s,2.35)
+			game.wide_runner._add_hazard("cargo",blast_s+2.4,0.0)
+			game.wide_runner._add_hazard("tire",blast_s+0.6,-4.7)
+			game.wide_runner._fire_ballistic(game)
+		if combat_mode=="ammo" and i>=steps-22 and i%5==0:
+			game.wide_runner._fire_regular(game)
+		if combat_mode=="ramp" and i==steps-3:
+			game.wide_runner._add_ramp(game.wide_runner.player_s+15.0,0.0)
+		if combat_mode=="jump" and i==steps-30:
+			game.wide_runner._add_ramp(game.wide_runner.player_s+4.5,0.0)
+		game._physics_process(1.0/60.0)
+	for _f in range(5):
+		await game.get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var image:=game.get_viewport().get_texture().get_image()
+	var out_path:=temp.path_join("wide-main-%s.png" % shot_name)
+	var result:=image.save_png(out_path)
+	print("WIDE MAIN SHOT: ",out_path," err=",result," s=",game.wide_runner.player_s," style=",game.wide_runner.style_wins()," score=",game.wide_runner.score," shield=",game.wide_runner.shield," combo=",game.wide_runner.combo)
+	game.get_tree().quit(0 if result==OK else 1)
+
+static func wide_bench(game: Node) -> void:
+	var temp:=OS.get_temp_dir().path_join("lane-dash-desktop")
+	DirAccess.make_dir_recursive_absolute(temp)
+	game.ghost.save_path=temp.path_join("wide-bench-ghost.dat")
+	game.objectives.profile_path=temp.path_join("wide-bench-contracts.cfg")
+	game.menus.objectives_path=game.objectives.profile_path
+	game.audio.set_volume(0.0,true)
+	game.wide_runner.select_style("gauntlet")
+	game.wide_style_id="gauntlet"
+	game.menus.home.get_node("PlayRow/Play").pressed.emit()
+	game.wide_runner.ammo=5
+	game.wide_runner.ballistic=3
+	await game.get_tree().create_timer(1.6).timeout
+	var frame_times: Array[float]=[]
+	var start:=Time.get_ticks_usec()
+	var previous:=start
+	var seconds:=4.0
+	for arg in OS.get_cmdline_user_args():
+		if arg.begins_with("--benchmark-seconds="):
+			seconds=clampf(float(arg.trim_prefix("--benchmark-seconds=")),3.0,20.0)
+	while Time.get_ticks_usec()-start<int(seconds*1_000_000):
+		game.wide_runner.invuln=1.0
+		if game.wide_runner.boost<=0.0 and game.wide_runner.boost_cooldown<=0.0:
+			game.wide_runner.nitro=maxi(game.wide_runner.nitro,1)
+			game.wide_runner._try_boost(game)
+		await game.get_tree().process_frame
+		var now:=Time.get_ticks_usec()
+		frame_times.append(float(now-previous)/1000.0)
+		previous=now
+	frame_times.sort()
+	var fps: float=frame_times.size()*1000.0/frame_times.reduce(func(total,value):return total+float(value),0.0)
+	var p95: float=frame_times[mini(frame_times.size()-1,int(frame_times.size()*0.95))]
+	print("WIDE BENCHMARK: %.1f FPS, %.2f ms p95, %d frames, %s" % [fps,p95,frame_times.size(),game.get_viewport().get_texture().get_size()])
+	game.get_tree().quit()
+
+static func wide_title_shot(game: Node) -> void:
+	await _wait_for_wide_ready(game)
+	for _f in range(6):
+		await game.get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var image:=game.get_viewport().get_texture().get_image()
+	var temp:=OS.get_temp_dir().path_join("lane-dash-desktop")
+	DirAccess.make_dir_recursive_absolute(temp)
+	var out_path:=temp.path_join("wide-main-title.png")
+	var result:=image.save_png(out_path)
+	print("WIDE TITLE SHOT: ",out_path," err=",result)
 	game.get_tree().quit(0 if result==OK else 1)
 
 static func benchmark(game: Node) -> void:

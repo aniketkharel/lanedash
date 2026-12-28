@@ -8,6 +8,9 @@ const Geometry = preload("res://src/render/models/shared.gd")
 const Backdrop = preload("res://src/render/backdrop.gd")
 const Road = preload("res://src/render/road.gd")
 const Roadside = preload("res://src/render/roadside.gd")
+const WideRunner = preload("res://src/render/routes/wide_runner.gd")
+const StartupLoading = preload("res://src/ui/startup_loading.gd")
+const RouteKit = preload("res://src/render/routes/route_kit.gd")
 const DayCycle = preload("res://src/render/day_cycle.gd")
 const CameraRig = preload("res://src/render/camera_rig.gd")
 const JuiceOverlay = preload("res://src/ui/juice_overlay.gd")
@@ -22,7 +25,7 @@ const Daily = preload("res://src/game/daily_challenge.gd")
 const MiniContracts = preload("res://src/game/mini_contracts.gd")
 const HeatGate = preload("res://src/game/heat_gate.gd")
 const CarCosmetics = preload("res://src/render/models/car_cosmetics.gd")
-@export var highway_billboards: Array[String] = ["COIN RUSH", "X5 MULTIPLIER", "LANE DASH"]
+@export var highway_billboards: Array[String] = ["COIN CRUISE", "X5 MULTIPLIER", "LANE DASH"]
 @export var gantry_guides: Array[String] = ["MILESTONE"]
 const ModelLibrary = preload("res://src/render/models/model_library.gd")
 const PickupFinish = preload("res://src/render/models/pickup_finish.gd")
@@ -48,6 +51,14 @@ const Storage = preload("res://src/core/storage.gd")
 var geometry = Geometry.new()
 var road = Road.new()
 var roadside = Roadside.new()
+var wide_runner
+var loading_overlay: CanvasLayer
+var player_marker: Node3D
+var player_marker_halo: MeshInstance3D
+var marker_clock: float=0.0
+var wide_mode: bool=true
+var wide_active: bool=false
+var wide_style_id: String="cruise"
 var day_cycle = DayCycle.new()
 var camera_rig = CameraRig.new()
 var juice = JuiceOverlay.new()
@@ -140,7 +151,16 @@ func _ready() -> void:
 	rng.randomize()
 	settings.load_settings()
 	var args := OS.get_cmdline_user_args()
+	if "--classic" in args or "--smoke" in args or "--preview" in args or "--benchmark" in args or "--boost-demo" in args:
+		wide_mode=false
 	if "--preview" in args or "--benchmark" in args or "--boost-demo" in args: settings.fullscreen="--fullscreen" in args
+	if wide_mode:
+		# Draw a branded loader for the heavy first-frame setup + Terrain3D import instead of
+		# ever exposing the unfinished world (or Terrain3D's default checker material).
+		loading_overlay=StartupLoading.new()
+		loading_overlay.name="StartupLoading"
+		add_child(loading_overlay)
+	ArcadeAudio.ensure_buses()
 	audio=ArcadeAudio.new()
 	audio.bank=sound_bank
 	add_child(audio)
@@ -178,6 +198,26 @@ func _ready() -> void:
 	car_shadow.position.z=car.position.z
 	ground_glow.add_glow(car_shadow,Vector2(4.3,6.3),Color(0,0,0,1.0),0.065)
 	ground_glow.add_glow(car_shadow,Vector2(3.0,4.5),Color(0.1,0.75,0.85,0.19),0.075)
+	# Floating "you" dot above the player's car (especially useful in LAN packs).
+	player_marker=Node3D.new()
+	player_marker.name="PlayerMarker"
+	player_marker.visible=false
+	add_child(player_marker)
+	var marker_dot:=MeshInstance3D.new()
+	var marker_mesh:=SphereMesh.new()
+	marker_mesh.radius=0.082
+	marker_mesh.height=0.164
+	marker_mesh.radial_segments=12
+	marker_mesh.rings=6
+	marker_dot.mesh=marker_mesh
+	var marker_mat:=StandardMaterial3D.new()
+	marker_mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	marker_mat.albedo_color=Color("#efffff")
+	marker_dot.material_override=marker_mat
+	marker_dot.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	player_marker.add_child(marker_dot)
+	player_marker_halo=RouteKit.glow_quad(player_marker,Vector3.ZERO,0.74,Color(0.45,0.98,1.0,0.62))
+	player_marker_halo.name="Halo"
 	add_child(particles)
 	add_child(feedback)
 	add_child(hud)
@@ -185,6 +225,7 @@ func _ready() -> void:
 	hud.mute_requested.connect(toggle_mute)
 	hud.fullscreen_requested.connect(toggle_fullscreen)
 	menus.settings=settings
+	menus.wide_mode=wide_mode
 	menus.model_library=model_library
 	menus.geometry=geometry
 	menus.objectives_path=objectives.profile_path
@@ -192,13 +233,35 @@ func _ready() -> void:
 	menus.action_requested.connect(_start_or_resume)
 	menus.title_requested.connect(return_to_title)
 	menus.settings_changed.connect(apply_settings)
+	menus.fullscreen_requested.connect(_set_fullscreen)
 	menus.difficulty_changed.connect(_difficulty_changed)
 	menus.contract_changed.connect(_contract_changed)
+	menus.style_changed.connect(_style_changed)
 	menus.cosmetics_changed.connect(_cosmetics_changed)
 	boss_wins=Storage.load_boss_wins()
 	setup_lan()
+	_apply_window_mode()
 	apply_settings()
 	speed_lines.build(self,geometry,rng)
+	wide_style_id=settings.race_style
+	if wide_mode:
+		wide_runner=WideRunner.new()
+		wide_runner.name="WideRunner"
+		add_child(wide_runner)
+		wide_runner.setup(self,geometry)
+		wide_runner.select_style(wide_style_id)
+	if wide_runner!=null:
+		wide_runner.prepare_title(self)
+		_set_wide_visibility(true)
+		var terrain=wide_runner.wide_terrain
+		if terrain!=null:
+			terrain.build_progress.connect(_on_terrain_build_progress)
+			terrain.terrain_ready.connect(_on_terrain_ready)
+			if terrain.is_ready():
+				_on_terrain_ready()
+	else:
+		_set_wide_visibility(false)
+		_finish_loading()
 	day_cycle.show_title()
 	juice.reset_fx()
 	camera_rig.reset_state()
@@ -206,12 +269,33 @@ func _ready() -> void:
 	show_menu("LANE DASH", "%d POINTS" % best, "PLAY")
 	if "--smoke" in OS.get_cmdline_user_args():
 		Checks.smoke_test.call_deferred(self)
+	if "--wide-check" in OS.get_cmdline_user_args():
+		Checks.wide_integration_check.call_deferred(self)
+	for arg in args:
+		if arg=="--wide-shot" or arg.begins_with("--wide-shot="):
+			Checks.wide_shot.call_deferred(self)
+			break
+	if "--title-shot" in args:
+		Checks.wide_title_shot.call_deferred(self)
+	if "--wide-bench" in args:
+		Checks.wide_bench.call_deferred(self)
 	if "--preview" in OS.get_cmdline_user_args():
 		Checks.capture_preview.call_deferred(self)
 	if "--benchmark" in OS.get_cmdline_user_args():
 		Checks.benchmark.call_deferred(self)
 	if "--boost-demo" in args:
 		Checks.boost_demo.call_deferred(self)
+
+func _on_terrain_build_progress(done: int, total: int) -> void:
+	if loading_overlay!=null and is_instance_valid(loading_overlay) and loading_overlay.has_method("set_progress"):
+		loading_overlay.set_progress(done,total)
+
+func _on_terrain_ready() -> void:
+	_finish_loading()
+
+func _finish_loading() -> void:
+	if loading_overlay!=null and is_instance_valid(loading_overlay):
+		loading_overlay.finish()
 
 func spawn(kind: String, lane: int, z: float, trail_id: int = -1) -> void:
 	if kind in ["cargo","tire"]:
@@ -361,15 +445,90 @@ func reset(difficulty_id: String = "") -> void:
 	GameEvents.multiplier_changed.emit(1,previous_multiplier)
 	menus.hide_menu()
 	for f in flames: f.hide()
+	wide_active=wide_mode and wide_runner!=null and not lan.running and not daily_active
+	_set_wide_visibility(wide_active)
+	if wide_active:
+		wide_runner.prepare_run(self)
+
+func _set_wide_visibility(active: bool) -> void:
+	if road!=null and road.root!=null:
+		road.root.visible=not active
+	if roadside!=null and roadside.root!=null:
+		roadside.root.visible=not active
+	# Wide mode uses real 3D Terrain3D mountains; hide the legacy flat mountain cut-outs.
+	if is_inside_tree():
+		for node in get_tree().get_nodes_in_group("legacy_mountains"):
+			node.visible=not active
+	if wide_runner!=null:
+		wide_runner.set_world_visible(active)
+
+func _wide_physics(dt: float) -> void:
+	feedback.advance(dt,boost>0 and playing and not paused,false)
+	if not paused:
+		particles.advance(dt,speed if playing else 0.0)
+	if paused or not playing:
+		audio.set_engine(0,false)
+		juice.advance_visual(dt,0.0,false,false)
+		return
+	day_cycle.advance_solo(dt)
+	run_time+=dt
+	effect_time+=dt
+	hud.advance(dt,wide_runner.player_s)
+	var event:String=wide_runner.physics_step(self,dt)
+	ghost.record_frame(dt,run_time,wide_runner.car_u/2.35,wide_runner.air_height,wide_runner.boost>0.0)
+	if settings.ghost_enabled:
+		ghost.update_ghost(run_time)
+	else:
+		ghost.hide_ghost()
+	if event=="wipeout":
+		_on_wide_wipeout()
+
+func _on_wide_wipeout() -> void:
+	if not wide_active or not playing:
+		return
+	playing=false
+	_sync_player_marker(0.0)
+	audio.set_engine(0,false)
+	audio.play_fx("crash")
+	music.stop_race()
+	var final_score:int=int(wide_runner.score)
+	if final_score>best:
+		best=final_score
+		save_best()
+	ghost.end_run(float(final_score))
+	ghost.hide_ghost()
+	notify("WIPEOUT // WIDE %s" % wide_runner.style_wins())
+	show_menu("WIPEOUT","WIDE %s  •  %d points / %.0f m  •  Best %d" % [wide_runner.style_wins(),final_score,wide_runner.player_s,best],"RUN IT BACK")
+
+func _sync_player_marker(dt: float) -> void:
+	if player_marker==null or car==null:
+		return
+	var active:=playing and not wipeout_pending
+	player_marker.visible=active
+	if not active:
+		return
+	marker_clock+=dt
+	var bob:=sin(marker_clock*3.4)*0.045
+	player_marker.position=car.position+Vector3(0,2.04+bob,0)
+	if player_marker_halo!=null:
+		var pulse:=1.0+0.08*sin(marker_clock*4.2)
+		player_marker_halo.scale=Vector3(pulse,pulse,pulse)
 
 func _physics_process(dt: float) -> void:
+	_sync_player_marker(dt)
+	if wide_active:
+		_wide_physics(dt)
+		return
 	feedback.advance(dt,boost>0 and playing and not paused,progress.fever>0 and playing and not paused)
 	if not paused: particles.advance(dt,speed if playing else 0.0)
 	if menus.home_mode=="title" and not playing and not paused:
-		road.advance(14.0*dt,travel+effect_time*14.0)
-		roadside.advance(14.0*dt)
-		vehicle_motion.advance(14.0*dt,0.0)
 		effect_time+=dt
+		if wide_runner!=null:
+			wide_runner.advance_title(self,14.0*dt,effect_time*14.0)
+		else:
+			road.advance(14.0*dt,travel+effect_time*14.0)
+			roadside.advance(14.0*dt)
+		vehicle_motion.advance(14.0*dt,0.0)
 	if wipeout_pending:
 		car.rotation.z=lerpf(car.rotation.z,0.23,1-exp(-9*dt))
 	if lan.running: update_lan(dt)
@@ -924,6 +1083,16 @@ func _unhandled_input(event: InputEvent) -> void:
 			menus.back()
 		elif event.keycode==KEY_ESCAPE and playing:
 			toggle_pause()
+		elif wide_active and (event.keycode==KEY_1 or event.keycode==KEY_2 or event.keycode==KEY_3):
+			var wanted: String="cruise" if event.keycode==KEY_1 else ("bounty" if event.keycode==KEY_2 else "gauntlet")
+			if wide_runner.select_style(wanted):
+				wide_style_id=wanted
+				settings.set_race_style(wanted)
+				settings.save_settings()
+				menus.refresh_settings()
+				if not paused:
+					reset()
+					notify("WIDE STYLE // %s" % wide_runner.style_wins())
 
 func fire_volley() -> void:
 	var lane_index:=clampi(roundi(car.position.x/2.35)+1,0,2)
@@ -978,6 +1147,11 @@ func notify(message: String) -> void:
 func save_best() -> void:
 	Storage.save_best(best,active_difficulty)
 
+func _style_changed(style: String) -> void:
+	wide_style_id=style
+	if wide_runner!=null:
+		wide_runner.select_style(style)
+
 func _difficulty_changed(difficulty_id: String) -> void:
 	if playing or paused or wipeout_pending:
 		return
@@ -987,11 +1161,8 @@ func _difficulty_changed(difficulty_id: String) -> void:
 	menus.set_title_best(best,active_difficulty)
 
 func apply_settings() -> void:
-	audio.set_volume(settings.volume,settings.muted)
+	audio.apply_volumes(settings.music_volume,settings.sfx_volume,settings.muted)
 	get_viewport().msaa_3d=Viewport.MSAA_4X if settings.antialias else Viewport.MSAA_DISABLED
-	if DisplayServer.get_name()!="headless":
-		var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
-		if DisplayServer.window_get_mode()!=mode: DisplayServer.window_set_mode(mode)
 	if applied_paint!=settings.paint:
 		CarCosmetics.apply(car,geometry,int(settings.paint),int(settings.exhaust_color),int(settings.turret_style),boss_wins,true,Storage.load_gold_medals())
 		applied_paint=settings.paint
@@ -1000,6 +1171,13 @@ func apply_settings() -> void:
 	if not settings.boss_enabled and boss.active:
 		boss.reset()
 	hud.update_settings(settings)
+
+func _apply_window_mode() -> void:
+	if DisplayServer.get_name()=="headless":
+		return
+	var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
+	if DisplayServer.window_get_mode()!=mode:
+		DisplayServer.window_set_mode(mode)
 
 func return_to_title() -> void:
 	if not lan.running:
@@ -1017,10 +1195,17 @@ func return_to_title() -> void:
 	difficulty_preset=Difficulty.preset(active_difficulty)
 	best=Storage.load_best(active_difficulty)
 	reset()
+	wide_active=false
+	if wide_runner!=null:
+		wide_runner.prepare_title(self)
+		_set_wide_visibility(true)
+	else:
+		_set_wide_visibility(false)
 	playing=false
 	audio.set_engine(0,false)
 	car.position.z=Backdrop.TITLE_CAR_Z
 	car_shadow.position.z=car.position.z
+	_sync_player_marker(0.0)
 	Backdrop.title_view(camera)
 	camera_rig.reset_state()
 	juice.reset_fx()
@@ -1061,7 +1246,14 @@ func finish_wipeout() -> void:
 		wipeout_detail+="  •  HEAT LOST %d" % heat_lost
 	show_menu("WIPEOUT",wipeout_detail,"RUN IT BACK")
 func toggle_fullscreen() -> void:
-	settings.fullscreen=not settings.fullscreen
+	var fullscreen: bool=settings.fullscreen
+	if DisplayServer.get_name()!="headless":
+		fullscreen=DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN,DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+	_set_fullscreen(not fullscreen)
+
+func _set_fullscreen(enabled: bool) -> void:
+	settings.fullscreen=enabled
+	_apply_window_mode()
 	menus.changed()
 
 func toggle_mute() -> void:

@@ -60,7 +60,7 @@ func _on_obstacle_smashed(_kind: String, _world_position: Vector3, points: int, 
 func _on_boss_defeated(_boss_name: String, _world_position: Vector3) -> void:
 	add_trauma(1.0)
 
-func update_rig(dt: float, car_x: float, velocity: float, boost_active: bool, multiplier: int, speed: float, min_speed: float, max_speed: float, shake_enabled: bool) -> void:
+func update_rig(dt: float, car_x: float, velocity: float, boost_active: bool, multiplier: int, speed: float, min_speed: float, max_speed: float, shake_enabled: bool, car_y: float=0.0) -> void:
 	if camera==null or not active:
 		return
 	dt=clampf(dt,0.0,0.05)
@@ -68,7 +68,8 @@ func update_rig(dt: float, car_x: float, velocity: float, boost_active: bool, mu
 	var mult_norm:=clampf(float(multiplier-1)/4.0,0.0,1.0)
 	var boost_norm:=1.0 if boost_active else 0.0
 	var target_intensity:=clampf(0.45*mult_norm+0.55*boost_norm+0.06*speed_norm,0.0,1.0)
-	var target_fov:=lerpf(BASE_FOV,MAX_FOV,target_intensity)
+	var air_lift:=clampf(car_y,0.0,4.0)
+	var target_fov:=lerpf(BASE_FOV,MAX_FOV,target_intensity)+clampf(air_lift*1.1,0.0,4.5)
 	fov=lerpf(fov,target_fov,1.0-exp(-6.5*dt))
 	# Spring-damped roll follows the car's lane-switch banking.
 	var roll_target:=clampf(-velocity*0.0075,-0.065,0.065)
@@ -84,9 +85,9 @@ func update_rig(dt: float, car_x: float, velocity: float, boost_active: bool, mu
 	var sr:=sin(shake_time*1.91+0.9)*0.5
 	cam_x=lerpf(cam_x,car_x*0.30,1.0-exp(-6.0*dt))
 	camera.position.x=Backdrop.CAMERA_POSITION.x+cam_x+sx*0.24*shake
-	camera.position.y=Backdrop.CAMERA_POSITION.y+sy*0.19*shake
+	camera.position.y=Backdrop.CAMERA_POSITION.y+air_lift*0.48+sy*0.19*shake
 	camera.position.z=Backdrop.CAMERA_POSITION.z
-	camera.rotation.x=Backdrop.CAMERA_PITCH+sy*0.010*shake
+	camera.rotation.x=Backdrop.CAMERA_PITCH-air_lift*0.016+sy*0.010*shake
 	camera.rotation.y=0.0
 	camera.rotation.z=roll+sr*0.018*shake
 	camera.fov=fov

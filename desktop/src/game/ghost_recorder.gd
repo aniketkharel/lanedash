@@ -133,7 +133,7 @@ func record_frame(dt: float, elapsed: float, lane: float, pos_y: float, boosting
 		recording_active=false
 		return
 	record_buffer[offset]=elapsed
-	record_buffer[offset+1]=clampf(lane,-1.4,1.4)
+	record_buffer[offset+1]=clampf(lane,-3.3,3.3)
 	record_buffer[offset+2]=maxf(0.0,pos_y)
 	record_buffer[offset+3]=1.0 if boosting else 0.0
 	record_count+=1

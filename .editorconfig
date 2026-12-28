@@ -11,6 +11,11 @@ indent_size = 2
 [*.md]
 trim_trailing_whitespace = false
 
+[*.{gd,gdshader,gdshaderinc}]
+indent_style = tab
+indent_size = 4
+tab_width = 4
+
 [vendor/**]
 indent_style = unset
 indent_size = unset

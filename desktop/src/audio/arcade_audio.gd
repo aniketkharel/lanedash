@@ -10,17 +10,28 @@ var muted: bool = false
 var rush_level: float = 0.0
 var wind_level: float = 0.0
 
+static func ensure_buses() -> void:
+	for bus_name in ["Music","SFX"]:
+		if AudioServer.get_bus_index(bus_name)<0:
+			AudioServer.add_bus()
+			var idx:=AudioServer.bus_count-1
+			AudioServer.set_bus_name(idx,bus_name)
+			AudioServer.set_bus_send(idx,"Master")
+
 func _ready() -> void:
+	ensure_buses()
 	engine=make_loop(bank.engine,-16)
 	rush=make_loop(bank.rush,-60)
 	wind=make_loop(bank.wind,-60)
 	for i in range(12):
 		var player := AudioStreamPlayer.new()
+		player.bus="SFX"
 		add_child(player)
 		voices.append(player)
 
 func make_loop(source: AudioStream, level: float) -> AudioStreamPlayer:
 	var player := AudioStreamPlayer.new()
+	player.bus="SFX"
 	add_child(player)
 	var stream := source.duplicate() as AudioStream
 	if stream is AudioStreamWAV:
@@ -67,7 +78,19 @@ func stop_bed() -> void:
 	rush_level=0.0
 	wind_level=0.0
 
+func apply_volumes(music_volume: float, sfx_volume: float, mute: bool) -> void:
+	ensure_buses()
+	muted=mute
+	var music_bus:=AudioServer.get_bus_index("Music")
+	var sfx_bus:=AudioServer.get_bus_index("SFX")
+	AudioServer.set_bus_volume_db(0,0.0)
+	AudioServer.set_bus_volume_db(music_bus,linear_to_db(maxf(music_volume,0.001)))
+	AudioServer.set_bus_volume_db(sfx_bus,linear_to_db(maxf(sfx_volume,0.001)))
+	AudioServer.set_bus_mute(0,mute)
+	if mute: stop_all()
+
 func set_volume(volume: float, mute: bool) -> void:
+	ensure_buses()
 	muted=mute
 	AudioServer.set_bus_volume_db(0,linear_to_db(maxf(volume,0.001)))
 	AudioServer.set_bus_mute(0,mute)

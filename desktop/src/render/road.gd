@@ -20,11 +20,15 @@ var terrain_material: ShaderMaterial
 var guides: Array = []
 var chevron_materials: Dictionary = {}
 var gantries: Array[Node3D] = []
+var root: Node3D
 var scene_travel: float = 0.0
 
 func build(parent: Node3D, geometry: Geometry, gantry_guides: Array = []) -> void:
 	guides = gantry_guides.duplicate() if not gantry_guides.is_empty() else DEFAULT_GUIDES.duplicate()
-	var terrain:=geometry.box(parent,Vector3(650,0.06,690),Vector3(0,-0.18,-245),Color("#3b2748"))
+	root=Node3D.new()
+	root.name="Road"
+	parent.add_child(root)
+	var terrain:=geometry.box(root,Vector3(650,0.06,690),Vector3(0,-0.18,-245),Color("#3b2748"))
 	terrain_material=ShaderMaterial.new()
 	terrain_material.shader=preload("res://src/render/shaders/terrain.gdshader")
 	terrain.material_override=terrain_material
@@ -38,15 +42,15 @@ func build(parent: Node3D, geometry: Geometry, gantry_guides: Array = []) -> voi
 	asphalt=ShaderMaterial.new()
 	asphalt.shader=preload("res://src/render/shaders/asphalt.gdshader")
 	road.material_override=asphalt
-	parent.add_child(road)
+	root.add_child(road)
 	for side in [-1,1]:
 		# Inked shoulder and guardrail with one narrow cyan edge.
-		geometry.box(parent,Vector3(0.09,0.025,TRACK_LEN),Vector3(side*3.525,0.012,-175),Color("#737f83"))
-		geometry.box(parent,Vector3(0.30,0.12,TRACK_LEN),Vector3(side*5.68,-0.035,-175),Color("#41404b"),0.020)
-		geometry.box(parent,Vector3(0.20,0.17,TRACK_LEN),Vector3(side*RAIL_X,0.39,-175),Color("#445563"),0.025)
-		geometry.box(parent,Vector3(0.12,0.08,TRACK_LEN),Vector3(side*RAIL_X,0.16,-175),Color("#36454e"),0.022)
-		geometry.box(parent,Vector3(0.25,0.085,TRACK_LEN),Vector3(side*RAIL_X,0.48,-175),Color("#6d858c"),0.025)
-		geometry.box(parent,Vector3(0.055,0.045,TRACK_LEN),Vector3(side*(RAIL_X-0.135),0.48,-175),CYAN)
+		geometry.box(root,Vector3(0.09,0.025,TRACK_LEN),Vector3(side*3.525,0.012,-175),Color("#737f83"))
+		geometry.box(root,Vector3(0.30,0.12,TRACK_LEN),Vector3(side*5.68,-0.035,-175),Color("#41404b"),0.020)
+		geometry.box(root,Vector3(0.20,0.17,TRACK_LEN),Vector3(side*RAIL_X,0.39,-175),Color("#445563"),0.025)
+		geometry.box(root,Vector3(0.12,0.08,TRACK_LEN),Vector3(side*RAIL_X,0.16,-175),Color("#36454e"),0.022)
+		geometry.box(root,Vector3(0.25,0.085,TRACK_LEN),Vector3(side*RAIL_X,0.48,-175),Color("#6d858c"),0.025)
+		geometry.box(root,Vector3(0.055,0.045,TRACK_LEN),Vector3(side*(RAIL_X-0.135),0.48,-175),CYAN)
 	chevron_materials[-1]=_chevron_material(-1)
 	chevron_materials[1]=_chevron_material(1)
 	scene_travel=0.0
@@ -54,7 +58,7 @@ func build(parent: Node3D, geometry: Geometry, gantry_guides: Array = []) -> voi
 	for i in range(CHUNKS):
 		var chunk:=Node3D.new()
 		chunk.name="RoadChunk_%d" % i
-		parent.add_child(chunk)
+		root.add_child(chunk)
 		chunk.position.z=INITIAL_Z-float(i)*CHUNK_LEN
 		# Five dashed lane cycles per 40 m chunk.
 		for k in range(5):
@@ -70,7 +74,7 @@ func build(parent: Node3D, geometry: Geometry, gantry_guides: Array = []) -> voi
 		chunks.append(chunk)
 	gantries.clear()
 	for i in range(2):
-		var gantry:=_build_gantry(parent,geometry)
+		var gantry:=_build_gantry(root,geometry)
 		gantry.position.z=-250.0*float(i+1)
 		_set_gantry_text(gantry,_milestone_text(i+1))
 		gantries.append(gantry)

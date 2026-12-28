@@ -12,14 +12,23 @@ theme_override_font_sizes/font_size = 27
 text = "SETTINGS"
 horizontal_alignment = 1
 
-[node name="VolumeLabel" type="Label" parent="."]
-text = "VOLUME"
+[node name="MusicLabel" type="Label" parent="."]
+text = "MUSIC"
 
-[node name="Volume" type="HSlider" parent="."]
-custom_minimum_size = Vector2(0, 40)
+[node name="Music" type="HSlider" parent="."]
+custom_minimum_size = Vector2(0, 34)
 max_value = 100.0
 step = 1.0
-value = 70.0
+value = 62.0
+
+[node name="SfxLabel" type="Label" parent="."]
+text = "EFFECTS"
+
+[node name="Sfx" type="HSlider" parent="."]
+custom_minimum_size = Vector2(0, 34)
+max_value = 100.0
+step = 1.0
+value = 86.0
 
 [node name="Mute" type="CheckButton" parent="."]
 text = "Mute audio"

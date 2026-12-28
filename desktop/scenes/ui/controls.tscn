@@ -42,7 +42,7 @@ text = "AIR TRICK"
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.68, 0.78, 0.88, 1)
 autowrap_mode = 2
-text = "Arrows: steer  •  Esc: pause  •  F11: fullscreen  •  M: mute\nController: left stick / A boost / X fire / Y trick"
+text = "Arrows: steer  •  F: fire  •  G: missile  •  Q: air trick  •  S: slam\nSpace: nitro  •  Esc: pause  •  F11: fullscreen  •  M: mute\nController: left stick / A boost / X fire / Y trick / B slam"
 
 [node name="Reset" type="Button" parent="."]
 custom_minimum_size = Vector2(0, 42)

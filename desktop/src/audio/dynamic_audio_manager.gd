@@ -21,6 +21,7 @@ func _ready() -> void:
 	for def in STEMS:
 		var player:=AudioStreamPlayer.new()
 		player.name="Stem_"+str(def.id)
+		player.bus="Music"
 		add_child(player)
 		var source:=load(str(def.path)) as AudioStream
 		var stream: AudioStream=null

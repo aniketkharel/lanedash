@@ -1,5 +1,30 @@
 * text=auto eol=lf
 
+# Godot source files and asset import metadata
+*.godot text eol=lf
+*.gd text eol=lf
+*.gdshader text eol=lf
+*.gdshaderinc text eol=lf
+*.tscn text eol=lf
+*.tres text eol=lf
+*.uid text eol=lf
+*.import text eol=lf
+
+# Binary resources, models and audio
+*.res binary
+*.scn binary
+*.glb binary
+*.blend binary
+*.fbx binary
+*.wav binary
+*.ogg binary
+*.mp3 binary
+*.exr binary
+*.hdr binary
+*.dds binary
+*.ktx2 binary
+
+# Fonts and images
 *.woff2 binary
 *.woff binary
 *.ttf binary

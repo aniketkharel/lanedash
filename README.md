@@ -231,6 +231,6 @@ comfort are still worth checking on older devices.
 
 ## Native desktop edition
 
-The [desktop project](desktop/) is a native Godot 4.8 edition with Endless racing, local LAN rooms, a garage, settings and remappable controls. Its highway uses comic outlines, cel shading, a muted sunset, varied roadside places and recycled scenery. The next desktop pass adds race difficulty and the web game's day/night cycle.
+The [desktop project](desktop/) is a native Godot 4.8 edition built around a wide seven-lane solo highway with boost ramps, trick/slam air moves, bullet and missile perks, a Terrain3D valley and a floating marker so you can spot your own car in LAN packs. It also includes local LAN rooms, a garage, separate music/effects volume controls and remappable keys, all in the same comic-inked style.
 
-Open desktop/project.godot in Godot and press F5. See the [desktop README](desktop/README.md) for the model and sound asset workflow, controls and development checks, and the [desktop port plan](DESKTOP_PORT_PLAN.md) for the roadmap and current progress.
+Open [desktop/project.godot](desktop/project.godot) in Godot and press F5. See the [desktop README](desktop/README.md) for the model and sound asset workflow, controls, Git setup and development checks. Both editions share this repository.
