@@ -35,6 +35,13 @@ button_pressed = true
 [node name="Fullscreen" type="CheckButton" parent="."]
 text = "Fullscreen"
 
+[node name="Ghost" type="CheckButton" parent="."]
+text = "Personal Best Ghost"
+
+[node name="Boss" type="CheckButton" parent="."]
+text = "Interceptor Rival Boss"
+button_pressed = true
+
 [node name="Controls" type="Button" parent="."]
 custom_minimum_size = Vector2(0, 44)
 theme_override_font_sizes/font_size = 16

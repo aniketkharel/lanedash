@@ -38,12 +38,15 @@ static func smoke_test(game: Node) -> void:
 	test_settings.contract="glass"
 	test_settings.exhaust_color=1
 	test_settings.turret_style=1
+	test_settings.ghost_enabled=true
+	test_settings.boss_enabled=false
 	test_settings.keys["fire"]=KEY_G
 	test_settings.save_settings(config_path)
 	var loaded := SettingsData.new()
 	loaded.load_settings(config_path)
 	assert(is_equal_approx(loaded.volume,0.41) and loaded.paint==3 and loaded.keys.fire==KEY_G and loaded.difficulty=="Hard")
 	assert(loaded.contract=="glass" and loaded.exhaust_color==1 and loaded.turret_style==1)
+	assert(loaded.ghost_enabled and not loaded.boss_enabled)
 	# Solo bests stay separate per difficulty, and legacy profile.best migrates to Normal.
 	var profile_path:=temp.path_join("profile-check.cfg")
 	var legacy:=ConfigFile.new()
@@ -328,6 +331,7 @@ static func smoke_test(game: Node) -> void:
 	if FileAccess.file_exists(ghost_path):
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(ghost_path))
 	game.ghost.save_path=ghost_path
+	game.ghost.best_score=0.0
 	game.ghost.begin_run(true)
 	for i in range(12):
 		game.ghost.record_frame(0.05,float(i)*0.05,lerpf(-1.0,1.0,float(i)/11.0),0.4*float(i%3),i>6)
@@ -345,21 +349,23 @@ static func smoke_test(game: Node) -> void:
 	for i in range(5):
 		game._physics_process(1.0/60.0)
 	assert(game.ghost.recording_active and game.ghost.record_count>0)
-	assert(game.garage_hub!=null and game.menus.view_toggle!=null)
-	assert(not game.garage_hub.visible)
+	assert(game.menus.garage_hub!=null and game.menus.garage_car!=null)
 	game.playing=false
 	game.audio.set_engine(0,false)
 	game.menus.show_menu("LANE DASH","%d POINTS" % game.best,"PLAY")
-	game.menus.view_toggle.pressed.emit()
-	assert(game.menus.garage_view_active and game.garage_hub.visible and game.garage_hub.active)
+	game.menus.show_page("garage")
+	assert(game.menus.current_page=="garage" and game.menus.garage_hub.car==game.menus.garage_car)
+	var rot_before: float=game.menus.garage_hub.turntable.rotation.y
+	game.menus.garage_hub._process(0.1)
+	assert(game.menus.garage_hub.turntable.rotation.y>rot_before)
 	var orig_paint: int=int(game.settings.paint)
 	var orig_flame: int=int(game.settings.exhaust_color)
 	var orig_turret: int=int(game.settings.turret_style)
-	game.garage_hub.wrap_button.pressed.emit()
+	game.menus.garage.get_node("Paints/Next").pressed.emit()
 	assert(int(game.settings.paint)==posmod(orig_paint+1,Appearance.NAMES.size()))
-	game.garage_hub.flame_button.pressed.emit()
+	game.menus.garage.get_node("Flame").pressed.emit()
 	assert(int(game.settings.exhaust_color)!=orig_flame)
-	game.garage_hub.turret_button.pressed.emit()
+	game.menus.garage.get_node("Turret").pressed.emit()
 	assert(int(game.settings.turret_style)!=orig_turret)
 	var jet:=game.car.get_node_or_null("ExhaustLeft/Jet") as MeshInstance3D
 	assert(jet!=null and jet.material_override is ShaderMaterial)
@@ -371,8 +377,6 @@ static func smoke_test(game: Node) -> void:
 	assert(turret_style!=null and turret_style.visible)
 	assert(CarCosmetics.unlocked_flames(0)==2 and CarCosmetics.unlocked_turrets(0)==2)
 	assert(CarCosmetics.unlocked_flames(1)==3 and CarCosmetics.unlocked_turrets(2)==3)
-	game.menus.view_toggle.pressed.emit()
-	assert(not game.menus.garage_view_active and not game.garage_hub.visible)
 	game.settings.paint=orig_paint
 	game.settings.exhaust_color=orig_flame
 	game.settings.turret_style=orig_turret
@@ -478,8 +482,7 @@ static func capture_preview(game: Node) -> void:
 			suffix="cycle-"+game.day_cycle.phase
 	if "--garage-hub" in args:
 		game.menus.show_menu("LANE DASH","%d POINTS" % game.best,"PLAY")
-		game.menus.set_garage_view(true)
-		game.menus.garage_view_toggled.emit(true)
+		game.menus.show_page("garage")
 		suffix="garage-hub"
 	await RenderingServer.frame_post_draw
 	await RenderingServer.frame_post_draw

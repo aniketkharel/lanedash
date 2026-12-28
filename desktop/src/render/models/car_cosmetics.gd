@@ -62,30 +62,30 @@ static func _ensure_turrets(car: Node3D, geometry) -> Node3D:
 	var right: Vector3=right_marker.position if right_marker else center+Vector3(0.48,0,-0.1)
 	var steel:=Color("#2b3550")
 	var ink_dark:=Color("#191f30")
-	# Style 0: single nose blaster.
+	# Style 0: slim single nose blaster.
 	var s0:=Node3D.new()
 	s0.name="Style0"
 	root.add_child(s0)
-	geometry.box(s0,Vector3(0.32,0.22,0.46),center+Vector3(0,0.10,0.20),ink_dark,0.03)
-	geometry.rod(s0,center+Vector3(0,0.10,-0.02),center+Vector3(0,0.14,-0.92),0.105,steel,0.03)
-	geometry.cylinder(s0,0.16,0.18,0.14,center+Vector3(0,0.14,-0.94),ink_dark,0.025)
-	geometry.box(s0,Vector3(0.14,0.05,0.32),center+Vector3(0,0.27,-0.25),Color("#57f6e6"))
-	# Style 1: twin headlight pods.
+	geometry.box(s0,Vector3(0.18,0.11,0.26),center+Vector3(0,0.07,0.14),ink_dark,0.022)
+	geometry.rod(s0,center+Vector3(0,0.08,0.02),center+Vector3(0,0.10,-0.42),0.052,steel,0.02)
+	geometry.cylinder(s0,0.075,0.085,0.075,center+Vector3(0,0.10,-0.44),ink_dark,0.02)
+	geometry.box(s0,Vector3(0.06,0.025,0.16),center+Vector3(0,0.15,-0.10),Color("#57f6e6"))
+	# Style 1: short twin pods.
 	var s1:=Node3D.new()
 	s1.name="Style1"
 	root.add_child(s1)
 	for marker_pos in [left,right]:
-		geometry.box(s1,Vector3(0.22,0.18,0.36),marker_pos+Vector3(0,0.10,0.18),ink_dark,0.025)
-		geometry.rod(s1,marker_pos+Vector3(0,0.10,0.0),marker_pos+Vector3(0,0.12,-0.72),0.085,steel,0.025)
-		geometry.cylinder(s1,0.13,0.14,0.10,marker_pos+Vector3(0,0.12,-0.74),ink_dark,0.022)
-		geometry.box(s1,Vector3(0.10,0.04,0.28),marker_pos+Vector3(0,0.23,-0.22),Color("#ff9ac2"))
-	# Style 2: Interceptor rail cannon.
+		geometry.box(s1,Vector3(0.12,0.09,0.20),marker_pos+Vector3(0,0.06,0.10),ink_dark,0.02)
+		geometry.rod(s1,marker_pos+Vector3(0,0.06,0.0),marker_pos+Vector3(0,0.08,-0.32),0.042,steel,0.018)
+		geometry.cylinder(s1,0.058,0.066,0.055,marker_pos+Vector3(0,0.08,-0.34),ink_dark,0.018)
+		geometry.box(s1,Vector3(0.05,0.022,0.14),marker_pos+Vector3(0,0.125,-0.08),Color("#ff9ac2"))
+	# Style 2: thin Interceptor rail cannon.
 	var s2:=Node3D.new()
 	s2.name="Style2"
 	root.add_child(s2)
-	geometry.box(s2,Vector3(0.42,0.26,0.60),center+Vector3(0,0.12,0.18),Color("#30243f"),0.035)
-	geometry.rod(s2,center+Vector3(0,0.12,-0.08),center+Vector3(0,0.15,-1.18),0.12,Color("#3d2a4e"),0.035)
-	geometry.box(s2,Vector3(0.08,0.14,0.95),center+Vector3(-0.17,0.13,-0.62),Color("#ffd35c"))
-	geometry.box(s2,Vector3(0.08,0.14,0.95),center+Vector3(0.17,0.13,-0.62),Color("#ffd35c"))
-	geometry.cylinder(s2,0.16,0.18,0.12,center+Vector3(0,0.15,-1.20),Color("#22192e"),0.025)
+	geometry.box(s2,Vector3(0.20,0.12,0.34),center+Vector3(0,0.07,0.12),Color("#30243f"),0.024)
+	geometry.rod(s2,center+Vector3(0,0.08,-0.02),center+Vector3(0,0.10,-0.62),0.058,Color("#3d2a4e"),0.022)
+	geometry.box(s2,Vector3(0.035,0.075,0.52),center+Vector3(-0.085,0.085,-0.28),Color("#ffd35c"))
+	geometry.box(s2,Vector3(0.035,0.075,0.52),center+Vector3(0.085,0.085,-0.28),Color("#ffd35c"))
+	geometry.cylinder(s2,0.072,0.082,0.065,center+Vector3(0,0.10,-0.64),Color("#22192e"),0.02)
 	return root

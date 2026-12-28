@@ -32,6 +32,15 @@ func _ready() -> void:
 	fill.set_corner_radius_all(2)
 	burn.add_theme_stylebox_override("background",background)
 	burn.add_theme_stylebox_override("fill",fill)
+	var keycap:=StyleBoxFlat.new()
+	keycap.bg_color=Color(0.05,0.085,0.145,0.96)
+	keycap.border_color=Color(0.48,0.62,0.72,0.85)
+	keycap.set_border_width_all(1)
+	keycap.set_corner_radius_all(6)
+	ammo_chip.get_node("Content/Key").add_theme_stylebox_override("normal",keycap)
+	var empty:=StyleBoxEmpty.new()
+	nitro_chip.add_theme_stylebox_override("panel",empty)
+	$Root/Bottom/Speed.add_theme_stylebox_override("panel",empty)
 	$Root/Actions/Pause.pressed.connect(func(): pause_requested.emit())
 	$Root/Actions/Sound.pressed.connect(func(): mute_requested.emit())
 	$Root/Actions/Fullscreen.pressed.connect(func(): fullscreen_requested.emit())
@@ -66,10 +75,10 @@ func refresh(progress, travel: float, nitro: int, ammo: int, speed: float, boost
 	$Root/Bottom/Speed/Content/SpeedRow/Value.text=str(roundi(speed*4))
 	ammo_chip.get_node("Content/Slots").set_charges(ammo,progress.fever>0)
 	if rail_ready and ammo>0:
-		ammo_chip.get_node("Content/Key").text="RAIL BEAM READY"
+		ammo_chip.get_node("Content/Key").text="R"
 		ammo_chip.get_node("Content/Key").modulate=CYAN
 	else:
-		ammo_chip.get_node("Content/Key").text="%s  /  %s" % [fire_key,"INF" if progress.fever>0 else str(ammo)]
+		ammo_chip.get_node("Content/Key").text="F" if fire_key=="F" else fire_key
 		ammo_chip.get_node("Content/Key").modulate=GOLD if progress.fever>0 else Color.WHITE
 
 func update_settings(settings) -> void:

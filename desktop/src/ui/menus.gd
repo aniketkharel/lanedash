@@ -4,7 +4,7 @@ signal title_requested
 signal settings_changed
 signal difficulty_changed(difficulty: String)
 signal contract_changed(contract: String)
-signal garage_view_toggled(enabled: bool)
+signal cosmetics_changed(kind: String)
 
 const SettingsData = preload("res://src/core/settings.gd")
 const Difficulty = preload("res://src/game/difficulty.gd")
@@ -15,9 +15,11 @@ const ICON_PAUSE = preload("res://assets/ui/pause.svg")
 const ICON_STREAK = preload("res://assets/ui/streak.svg")
 const ICON_BACK = preload("res://assets/ui/back.svg")
 const ICON_QUIT = preload("res://assets/ui/quit.svg")
-const ICON_GARAGE = preload("res://assets/ui/garage.svg")
-const ICON_PLAY = preload("res://assets/ui/play.svg")
 const CarCosmetics = preload("res://src/render/models/car_cosmetics.gd")
+const GarageHubScene = preload("res://scenes/ui/garage_hub.tscn")
+const Storage = preload("res://src/core/storage.gd")
+const UI_HOVER_SOUND = preload("res://assets/audio/ui_hover.wav")
+const UI_SELECT_SOUND = preload("res://assets/audio/ui_select.wav")
 var settings: SettingsData
 var model_library: Resource
 var current_page: String = "home"
@@ -25,7 +27,11 @@ var home_mode: String = "title"
 var controls_parent: String = "home"
 var binding: String = ""
 var garage_car: Node3D
-var garage_view_active: bool=false
+var garage_hub: Node3D
+var geometry
+var boss_wins: int=0
+var hover_sound: AudioStreamPlayer
+var select_sound: AudioStreamPlayer
 
 @onready var screen: Control = $Screen
 @onready var card: PanelContainer = $Screen/Card
@@ -35,9 +41,16 @@ var garage_view_active: bool=false
 @onready var options: VBoxContainer = $Screen/Card/Settings
 @onready var controls: VBoxContainer = $Screen/Card/Controls
 @onready var garage: VBoxContainer = $Screen/Card/Garage
-@onready var view_toggle: Button = $Screen/ViewToggle
 
 func _ready() -> void:
+	hover_sound=AudioStreamPlayer.new()
+	hover_sound.stream=UI_HOVER_SOUND
+	hover_sound.volume_db=-13.0
+	add_child(hover_sound)
+	select_sound=AudioStreamPlayer.new()
+	select_sound.stream=UI_SELECT_SOUND
+	select_sound.volume_db=-6.0
+	add_child(select_sound)
 	home.get_node("PlayRow/Play").pressed.connect(func(): action_requested.emit())
 	difficulty_button.pressed.connect(func(): _cycle_difficulty(1))
 	contract_button.pressed.connect(func(): _cycle_contract(1))
@@ -45,12 +58,13 @@ func _ready() -> void:
 	home.get_node("Options/Settings").pressed.connect(func(): show_page("settings"))
 	home.get_node("Options/Controls").pressed.connect(func(): open_controls("home"))
 	home.get_node("Exit").pressed.connect(_exit_home)
-	view_toggle.pressed.connect(_toggle_garage_view)
 	options.get_node("Volume").value_changed.connect(_volume)
 	options.get_node("Mute").toggled.connect(func(value): settings.muted=value; changed())
 	options.get_node("Shake").toggled.connect(func(value): settings.screen_shake=value; changed())
 	options.get_node("Antialias").toggled.connect(func(value): settings.antialias=value; changed())
 	options.get_node("Fullscreen").toggled.connect(func(value): settings.fullscreen=value; changed())
+	options.get_node("Ghost").toggled.connect(func(value): settings.ghost_enabled=value; changed())
+	options.get_node("Boss").toggled.connect(func(value): settings.boss_enabled=value; changed())
 	options.get_node("Controls").pressed.connect(func(): open_controls("settings"))
 	options.get_node("Back").pressed.connect(back)
 	controls.get_node("Back").pressed.connect(back)
@@ -59,61 +73,84 @@ func _ready() -> void:
 		controls.get_node(action.capitalize()).pressed.connect(_bind.bind(action))
 	garage.get_node("Paints/Previous").pressed.connect(_paint.bind(-1))
 	garage.get_node("Paints/Next").pressed.connect(_paint.bind(1))
+	garage.get_node("Flame").pressed.connect(_cycle_flame.bind(1))
+	garage.get_node("Turret").pressed.connect(_cycle_turret.bind(1))
 	garage.get_node("Back").pressed.connect(back)
 	_build_garage()
+	attach_ui_sounds(self)
 	refresh_settings()
 
-func _build_garage() -> void:
-	var viewport: SubViewport = garage.get_node("Preview/Viewport")
-	garage_car=model_library.instantiate("car")
-	viewport.add_child(garage_car)
-	var lighting:=WorldEnvironment.new()
-	var environment:=Environment.new()
-	environment.background_mode=Environment.BG_COLOR
-	environment.ambient_light_source=Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color=Color("#b3d5ed")
-	environment.ambient_light_energy=0.7
-	var sky:=Sky.new()
-	var sky_material:=ProceduralSkyMaterial.new()
-	sky_material.sky_top_color=Color("#718bb5")
-	sky_material.sky_horizon_color=Color("#e9d5bd")
-	sky.sky_material=sky_material
-	environment.sky=sky
-	environment.reflected_light_source=1
-	lighting.environment=environment
-	viewport.add_child(lighting)
-	var key:=DirectionalLight3D.new()
-	key.rotation_degrees=Vector3(-48,-38,0)
-	key.light_color=Color("#ffe3be")
-	key.light_energy=1.7
-	viewport.add_child(key)
-	var fill:=DirectionalLight3D.new()
-	fill.rotation_degrees=Vector3(-28,142,0)
-	fill.light_color=Color("#86c9ff")
-	fill.light_energy=0.8
-	viewport.add_child(fill)
-	var view := Camera3D.new()
-	viewport.add_child(view)
-	view.position=Vector3(3.2,2.4,4.1)
-	view.look_at(Vector3(0,0.65,0))
-	view.fov=35
-	view.current=true
-	CarCosmetics.apply(garage_car,null,settings.paint,settings.exhaust_color,settings.turret_style,0)
-	garage.get_node("PaintName").text=Appearance.NAMES[settings.paint].to_upper()
+func attach_ui_sounds(node: Node) -> void:
+	if node is BaseButton:
+		var button:=node as BaseButton
+		if not button.has_meta("ui_sound_attached"):
+			button.set_meta("ui_sound_attached",true)
+			button.mouse_entered.connect(_play_hover_sound)
+			button.focus_entered.connect(func():
+				if not button.is_hovered():
+					_play_hover_sound())
+			button.pressed.connect(_play_select_sound)
+	for child in node.get_children():
+		attach_ui_sounds(child)
 
-func _process(dt: float) -> void:
-	if current_page=="garage" and screen.visible and garage_car:
-		garage_car.rotation.y+=dt*0.45
+func _play_hover_sound() -> void:
+	if hover_sound==null:
+		return
+	hover_sound.pitch_scale=randf_range(0.97,1.03)
+	hover_sound.play()
+
+func _play_select_sound() -> void:
+	if select_sound==null:
+		return
+	select_sound.pitch_scale=1.0
+	select_sound.play()
+
+func _build_garage() -> void:
+	if geometry==null:
+		geometry=preload("res://src/render/models/shared.gd").new()
+	var viewport: SubViewport = garage.get_node("Preview/Viewport")
+	boss_wins=Storage.load_boss_wins()
+	garage_hub=GarageHubScene.instantiate() as Node3D
+	viewport.add_child(garage_hub)
+	garage_hub.setup(geometry,model_library,settings,boss_wins)
+	garage_car=garage_hub.car
+	_refresh_garage_labels()
+
+func _refresh_garage_labels() -> void:
+	if garage_car==null:
+		return
+	var paint_idx:=clampi(int(settings.paint),0,Appearance.NAMES.size()-1)
+	garage.get_node("PaintName").text=Appearance.NAMES[paint_idx].to_upper()
+	if garage.has_node("Flame"):
+		var flame_idx:=CarCosmetics.resolved_flame(int(settings.exhaust_color),boss_wins)
+		var turret_idx:=CarCosmetics.resolved_turret(int(settings.turret_style),boss_wins)
+		garage.get_node("Flame").text="FLAME  /  %s" % CarCosmetics.FLAME_NAMES[flame_idx]
+		garage.get_node("Turret").text="TURRET  /  %s" % CarCosmetics.TURRET_NAMES[turret_idx]
+
+func _apply_garage_cosmetics() -> void:
+	if garage_hub:
+		garage_hub.set_boss_wins(boss_wins)
+		garage_hub.refresh_cosmetics()
+	_refresh_garage_labels()
+
+func set_boss_wins(wins: int) -> void:
+	boss_wins=wins
+	if garage_hub:
+		garage_hub.set_boss_wins(boss_wins)
+	_refresh_garage_labels()
 
 func refresh_settings() -> void:
 	difficulty_button.caption=Difficulty.label(settings.difficulty)
 	contract_button.caption=Contract.caption(settings.contract)
+	_refresh_garage_labels()
 	options.get_node("Volume").set_value_no_signal(settings.volume*100)
 	options.get_node("VolumeLabel").text="VOLUME  %d%%" % roundi(settings.volume*100)
 	options.get_node("Mute").set_pressed_no_signal(settings.muted)
 	options.get_node("Shake").set_pressed_no_signal(settings.screen_shake)
 	options.get_node("Antialias").set_pressed_no_signal(settings.antialias)
 	options.get_node("Fullscreen").set_pressed_no_signal(settings.fullscreen)
+	options.get_node("Ghost").set_pressed_no_signal(settings.ghost_enabled)
+	options.get_node("Boss").set_pressed_no_signal(settings.boss_enabled)
 	for action in settings.keys:
 		controls.get_node(action.capitalize()).text="%s    /    %s" % [action.to_upper(),OS.get_keycode_string(settings.keys[action])]
 
@@ -128,18 +165,6 @@ func _cycle_difficulty(direction: int) -> void:
 	settings.set_difficulty(Difficulty.next(settings.difficulty,direction))
 	changed()
 	difficulty_changed.emit(settings.difficulty)
-
-func _toggle_garage_view() -> void:
-	if current_page!="home" or home_mode!="title":
-		return
-	set_garage_view(not garage_view_active)
-	garage_view_toggled.emit(garage_view_active)
-
-func set_garage_view(active: bool) -> void:
-	garage_view_active=active
-	if view_toggle:
-		view_toggle.caption="HIGHWAY VIEW" if active else "GARAGE VIEW"
-		view_toggle.glyph=ICON_PLAY if active else ICON_GARAGE
 
 func _cycle_contract(direction: int) -> void:
 	if home_mode!="title" or current_page!="home":
@@ -160,9 +185,23 @@ func _volume(value: float) -> void:
 
 func _paint(direction: int) -> void:
 	settings.paint=posmod(settings.paint+direction,Appearance.NAMES.size())
-	CarCosmetics.apply(garage_car,null,settings.paint,settings.exhaust_color,settings.turret_style,0)
-	garage.get_node("PaintName").text=Appearance.NAMES[settings.paint].to_upper()
+	_apply_garage_cosmetics()
 	changed()
+	cosmetics_changed.emit("paint")
+
+func _cycle_flame(direction: int) -> void:
+	var flames:=CarCosmetics.unlocked_flames(boss_wins)
+	settings.exhaust_color=posmod(int(settings.exhaust_color)+direction,flames)
+	_apply_garage_cosmetics()
+	changed()
+	cosmetics_changed.emit("exhaust_color")
+
+func _cycle_turret(direction: int) -> void:
+	var turrets:=CarCosmetics.unlocked_turrets(boss_wins)
+	settings.turret_style=posmod(int(settings.turret_style)+direction,turrets)
+	_apply_garage_cosmetics()
+	changed()
+	cosmetics_changed.emit("turret_style")
 
 func _reset_keys() -> void:
 	settings.keys=SettingsData.DEFAULT_KEYS.duplicate()
@@ -222,16 +261,18 @@ func show_page(page: String) -> void:
 	$Screen/Shade.visible=page!="home" or home_mode!="title"
 	$Screen/Logo.visible=page=="home" and home_mode=="title"
 	$Screen/Tagline.visible=page=="home" and home_mode=="title"
-	$Screen/ViewToggle.visible=page=="home" and home_mode=="title"
-	if page!="home" and garage_view_active:
-		set_garage_view(false)
-		garage_view_toggled.emit(false)
 	card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM if page=="home" else Control.PRESET_CENTER)
 	card.offset_left=-280
 	card.offset_right=280
 	if page=="home":
 		card.offset_top=-356
 		card.offset_bottom=-24
+	elif page=="garage":
+		card.offset_top=-305
+		card.offset_bottom=305
+	elif page=="settings":
+		card.offset_top=-315
+		card.offset_bottom=315
 	else:
 		card.offset_top=-245
 		card.offset_bottom=245
@@ -294,9 +335,6 @@ func show_menu(heading: String, detail: String, action: String) -> void:
 		badge_icon.texture=ICON_STREAK
 		exit_button.caption="MAIN MENU"
 		exit_button.glyph=ICON_BACK
-	if home_mode!="title" and garage_view_active:
-		set_garage_view(false)
-		garage_view_toggled.emit(false)
 	home.get_node("PlayRow/Play").caption=action
 	home.get_node("PlayRow/Difficulty").visible=home_mode=="title"
 	home.get_node("ContractRow").visible=home_mode=="title"

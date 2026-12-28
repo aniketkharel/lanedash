@@ -1,7 +1,7 @@
 extends RefCounted
 ## 500 m rival boss encounter: THE INTERCEPTOR.
 const Appearance = preload("res://src/render/models/car_appearance.gd")
-const SignFont = preload("res://assets/fonts/bungee-400.woff2")
+const BOSS_ICON = preload("res://assets/ui/interceptor.svg")
 const LANES := [-2.35, 0.0, 2.35]
 const BOSS_NAME := "THE INTERCEPTOR"
 const SPAWN_INTERVAL := 500.0
@@ -9,7 +9,7 @@ const MAX_HEALTH := 4
 var root: Node3D
 var boss_node: Node3D
 var weak_spot: MeshInstance3D
-var tag: Label3D
+var tag: Sprite3D
 var geometry
 var rng := RandomNumberGenerator.new()
 var active: bool=false
@@ -71,17 +71,14 @@ func build(parent: Node3D, shared_geometry, model_library: Resource) -> void:
 	core.material_override=geometry.material(Color("#ffe7ef"))
 	core.position=Vector3(0,0.72,2.08)
 	boss_node.add_child(core)
-	tag=Label3D.new()
-	tag.name="BossTag"
-	tag.text=BOSS_NAME
-	tag.font=SignFont
-	tag.font_size=64
-	tag.pixel_size=0.008
-	tag.modulate=Color("#ffd8e6")
-	tag.outline_modulate=Color("#0a0a0f")
-	tag.outline_size=12
+	tag=Sprite3D.new()
+	tag.name="BossIcon"
+	tag.texture=BOSS_ICON
+	tag.pixel_size=0.0105
+	tag.modulate=Color.WHITE
 	tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-	tag.position=Vector3(0,2.0,0)
+	tag.shaded=false
+	tag.position=Vector3(0,2.05,0)
 	boss_node.add_child(tag)
 
 func reset() -> void:
@@ -102,7 +99,9 @@ func reset() -> void:
 
 func _update_tag() -> void:
 	if tag:
-		tag.text="%s  %d/%d" % [BOSS_NAME,health,MAX_HEALTH]
+		var ratio:=clampf(float(health)/float(MAX_HEALTH),0.0,1.0)
+		tag.modulate=Color(1.0,1.0,1.0,0.45+0.55*ratio)
+		tag.scale=Vector3.ONE*(0.88+0.12*ratio)
 
 func spawn_at(travel: float, lane: int) -> void:
 	active=true

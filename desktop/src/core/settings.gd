@@ -8,6 +8,8 @@ var muted: bool = false
 var screen_shake: bool = true
 var fullscreen: bool = true
 var antialias: bool = true
+var ghost_enabled: bool = false
+var boss_enabled: bool = true
 var paint: int = 0
 var difficulty: String = "Normal"
 var contract: String = "standard"
@@ -23,6 +25,8 @@ func load_settings(path: String="user://settings.cfg") -> void:
 	screen_shake=bool(config.get_value("display","shake",screen_shake))
 	fullscreen=bool(config.get_value("display","fullscreen",fullscreen))
 	antialias=bool(config.get_value("display","antialias",antialias))
+	ghost_enabled=bool(config.get_value("display","ghost_enabled",ghost_enabled))
+	boss_enabled=bool(config.get_value("display","boss_enabled",boss_enabled))
 	paint=clampi(int(config.get_value("garage","paint",paint)),0,4)
 	exhaust_color=clampi(int(config.get_value("garage","exhaust_color",exhaust_color)),0,2)
 	turret_style=clampi(int(config.get_value("garage","turret_style",turret_style)),0,2)
@@ -38,6 +42,8 @@ func save_settings(path: String="user://settings.cfg") -> void:
 	config.set_value("display","shake",screen_shake)
 	config.set_value("display","fullscreen",fullscreen)
 	config.set_value("display","antialias",antialias)
+	config.set_value("display","ghost_enabled",ghost_enabled)
+	config.set_value("display","boss_enabled",boss_enabled)
 	config.set_value("garage","paint",paint)
 	config.set_value("garage","exhaust_color",clampi(exhaust_color,0,2))
 	config.set_value("garage","turret_style",clampi(turret_style,0,2))

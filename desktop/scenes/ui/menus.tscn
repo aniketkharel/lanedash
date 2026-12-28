@@ -1,4 +1,4 @@
-[gd_scene load_steps=12 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://src/ui/menus.gd" id="1"]
 [ext_resource type="Theme" path="res://assets/ui/menu_theme.tres" id="2"]
@@ -8,9 +8,6 @@
 [ext_resource type="PackedScene" path="res://scenes/ui/garage.tscn" id="6"]
 [ext_resource type="FontFile" path="res://assets/fonts/bungee-400.woff2" id="7"]
 [ext_resource type="Script" path="res://src/ui/menu_panel.gd" id="8"]
-[ext_resource type="Script" path="res://src/ui/icon_button.gd" id="9"]
-[ext_resource type="Texture2D" path="res://assets/ui/garage.svg" id="10"]
-[ext_resource type="Texture2D" path="res://assets/ui/play.svg" id="11"]
 
 [node name="Menus" type="CanvasLayer"]
 layer = 5
@@ -65,24 +62,6 @@ theme_override_constants/outline_size = 4
 theme_override_font_sizes/font_size = 12
 horizontal_alignment = 1
 text = "N E O N   H I G H W A Y   R A C E R"
-
-[node name="ViewToggle" type="Button" parent="Screen"]
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -206.0
-offset_top = 24.0
-offset_right = -24.0
-offset_bottom = 64.0
-grow_horizontal = 0
-theme_override_font_sizes/font_size = 13
-tooltip_text = "Toggle garage turntable and highway preview"
-script = ExtResource("9")
-caption = "GARAGE VIEW"
-glyph = ExtResource("10")
-glyph_size = 20.0
-gap = 8.0
 
 [node name="Card" type="PanelContainer" parent="Screen"]
 layout_mode = 1

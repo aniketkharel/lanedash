@@ -17,7 +17,6 @@ const RivalBoss = preload("res://src/game/rival_boss_controller.gd")
 const Contract = preload("res://src/game/contract_manager.gd")
 const GhostRecorder = preload("res://src/game/ghost_recorder.gd")
 const CarCosmetics = preload("res://src/render/models/car_cosmetics.gd")
-const GarageHubScene = preload("res://scenes/ui/garage_hub.tscn")
 @export var highway_billboards: Array[String] = ["COIN RUSH", "X5 MULTIPLIER", "LANE DASH"]
 @export var gantry_guides: Array[String] = ["MILESTONE"]
 const ModelLibrary = preload("res://src/render/models/model_library.gd")
@@ -121,7 +120,6 @@ var race_fever: float=0.0
 var fever_cooldown: float=0.0
 var draft_rewarded: bool=false
 var lan_button: Button
-var garage_hub: CanvasLayer
 
 func _ready() -> void:
 	rng.randomize()
@@ -168,18 +166,15 @@ func _ready() -> void:
 	hud.fullscreen_requested.connect(toggle_fullscreen)
 	menus.settings=settings
 	menus.model_library=model_library
+	menus.geometry=geometry
 	add_child(menus)
 	menus.action_requested.connect(_start_or_resume)
 	menus.title_requested.connect(return_to_title)
 	menus.settings_changed.connect(apply_settings)
 	menus.difficulty_changed.connect(_difficulty_changed)
 	menus.contract_changed.connect(_contract_changed)
-	menus.garage_view_toggled.connect(_garage_view_toggled)
+	menus.cosmetics_changed.connect(_cosmetics_changed)
 	boss_wins=Storage.load_boss_wins()
-	garage_hub=GarageHubScene.instantiate()
-	add_child(garage_hub)
-	garage_hub.setup(geometry,model_library,settings,boss_wins)
-	garage_hub.cosmetic_changed.connect(_cosmetics_changed)
 	setup_lan()
 	apply_settings()
 	speed_lines.build(self,geometry,rng)
@@ -246,6 +241,8 @@ func reset(difficulty_id: String = "") -> void:
 	boss.reset()
 	run_time=0.0
 	ghost.begin_run(not lan.running)
+	if not settings.ghost_enabled:
+		ghost.hide_ghost()
 	speed=float(difficulty_preset.start_speed)
 	respawn=0
 	draft_time=0
@@ -299,10 +296,6 @@ func reset(difficulty_id: String = "") -> void:
 	car.rotation=Vector3.ZERO
 	car_shadow.position=Vector3.ZERO
 	vehicle_motion.reset()
-	if garage_hub:
-		garage_hub.deactivate()
-	if menus.garage_view_active:
-		menus.set_garage_view(false)
 	Backdrop.race_view(camera)
 	camera_rig.begin_race()
 	juice.reset_fx()
@@ -428,14 +421,17 @@ func _physics_process(dt: float) -> void:
 				reload_cursor=0.0
 				reload_direction=1.0
 	wave_director.advance(dx,travel,progress,trails,lan_rng if lan.running else rng,spawn,notify,lan.running)
-	var boss_event:=boss.update_boss(dt,dx,travel,car.position.x,boost>0,_boss_spawn_mine)
-	if boss_event=="defeat":
-		_on_boss_defeated()
-	elif boss_event=="bump":
-		camera_rig.add_trauma(0.35)
-		notify("INTERCEPTOR RAM / BOOST TO SMASH")
-	elif boss_event=="escaped":
-		notify("INTERCEPTOR ESCAPED")
+	if settings.boss_enabled:
+		var boss_event:=boss.update_boss(dt,dx,travel,car.position.x,boost>0,_boss_spawn_mine)
+		if boss_event=="defeat":
+			_on_boss_defeated()
+		elif boss_event=="bump":
+			camera_rig.add_trauma(0.35)
+			notify("INTERCEPTOR RAM / BOOST TO SMASH")
+		elif boss_event=="escaped":
+			notify("INTERCEPTOR ESCAPED")
+	elif boss.active:
+		boss.reset()
 	var fire_down := Controls.pressed(settings,"fire")
 	if fire_down and not fire_pressed:
 		if ammo<=0 and progress.fever<=0.0 and reload_active:
@@ -604,7 +600,10 @@ func _physics_process(dt: float) -> void:
 			objects.remove_at(i)
 	if not lan.running:
 		ghost.record_frame(dt,run_time,car.position.x/2.35,car.position.y,boost>0)
-		ghost.update_ghost(run_time)
+		if settings.ghost_enabled:
+			ghost.update_ghost(run_time)
+		else:
+			ghost.hide_ghost()
 	else:
 		ghost.hide_ghost()
 	hud.refresh(progress,travel,nitro,ammo,speed,boost,boost_cooldown,rail_beam_ready)
@@ -623,21 +622,9 @@ func _contract_changed(contract_id: String) -> void:
 	contract=Contract.preset(contract_id)
 	GameEvents.contract_changed.emit(contract.id)
 
-func _garage_view_toggled(enabled: bool) -> void:
-	if garage_hub==null:
-		return
-	if enabled and not playing and not paused and not lan.running:
-		garage_hub.set_boss_wins(boss_wins)
-		garage_hub.activate()
-	else:
-		garage_hub.deactivate()
-
 func _cosmetics_changed(_kind: String) -> void:
 	CarCosmetics.apply(car,geometry,int(settings.paint),int(settings.exhaust_color),int(settings.turret_style),boss_wins)
 	applied_paint=int(settings.paint)
-	if menus.garage_car:
-		CarCosmetics.apply(menus.garage_car,geometry,int(settings.paint),int(settings.exhaust_color),int(settings.turret_style),boss_wins)
-		menus.garage.get_node("PaintName").text=Appearance.NAMES[clampi(int(settings.paint),0,Appearance.NAMES.size()-1)].to_upper()
 
 func _boss_spawn_mine(lane: int, z: float) -> void:
 	spawn("mine",lane,z)
@@ -656,8 +643,8 @@ func _on_boss_defeated() -> void:
 			spawn("coin",lane,-9.0-float(k)*3.6-float(lane)*0.8)
 	progress.bonus(1000,60)
 	boss_wins=Storage.add_boss_win()
-	if garage_hub:
-		garage_hub.set_boss_wins(boss_wins)
+	if menus:
+		menus.set_boss_wins(boss_wins)
 	notify("THE INTERCEPTOR DEFEATED / SHOWER +1000")
 	audio.play_fx("perk")
 	audio.play_fx("smash")
@@ -851,6 +838,10 @@ func apply_settings() -> void:
 	if applied_paint!=settings.paint:
 		CarCosmetics.apply(car,geometry,int(settings.paint),int(settings.exhaust_color),int(settings.turret_style),boss_wins)
 		applied_paint=settings.paint
+	if not settings.ghost_enabled:
+		ghost.hide_ghost()
+	if not settings.boss_enabled and boss.active:
+		boss.reset()
 	hud.update_settings(settings)
 
 func return_to_title() -> void:
@@ -874,14 +865,9 @@ func return_to_title() -> void:
 	juice.reset_fx()
 	music.stop_race()
 	day_cycle.show_title()
-	if garage_hub:
-		garage_hub.deactivate()
-		garage_hub.set_boss_wins(boss_wins)
-	if menus.garage_view_active:
-		menus.set_garage_view(false)
+	if menus:
+		menus.set_boss_wins(boss_wins)
 	CarCosmetics.apply(car,geometry,int(settings.paint),int(settings.exhaust_color),int(settings.turret_style),boss_wins)
-	if menus.garage_car:
-		CarCosmetics.apply(menus.garage_car,geometry,int(settings.paint),int(settings.exhaust_color),int(settings.turret_style),boss_wins)
 	hud.hide()
 	menus.refresh_settings()
 	show_menu("LANE DASH","%d POINTS" % best,"PLAY")
@@ -930,6 +916,7 @@ func setup_lan() -> void:
 	button.custom_minimum_size.y=44
 	menus.home.add_child(button)
 	menus.home.move_child(button,2)
+	menus.attach_ui_sounds(button)
 	button.pressed.connect(func():
 		menus.hide_menu()
 		lan_ui.lobby_view())

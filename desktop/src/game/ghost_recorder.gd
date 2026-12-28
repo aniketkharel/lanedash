@@ -4,10 +4,11 @@ const DEFAULT_PATH := "user://best_ghost.dat"
 const MAGIC := "LDGH1"
 const SAMPLE_INTERVAL := 0.05
 const MAX_SNAPSHOTS := 6000
-const SignFont = preload("res://assets/fonts/bungee-400.woff2")
+const PB_ICON = preload("res://assets/ui/pb_icon.svg")
+const GHOST_OUTLINE = preload("res://src/render/shaders/ghost_outline.gdshader")
 var root: Node3D
 var ghost_car: Node3D
-var ghost_tag: Label3D
+var ghost_tag: Sprite3D
 var ghost_material: StandardMaterial3D
 var save_path: String=DEFAULT_PATH
 var record_buffer := PackedFloat32Array()
@@ -30,32 +31,33 @@ func build(parent: Node3D, geometry, model_library: Resource) -> void:
 	ghost_car.name="PBGhostCar"
 	root.add_child(ghost_car)
 	ghost_material=StandardMaterial3D.new()
-	ghost_material.albedo_color=Color(0.42,0.95,1.0,0.32)
+	ghost_material.albedo_color=Color(0.42,0.95,1.0,0.10)
 	ghost_material.shading_mode=BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	ghost_material.transparency=BaseMaterial3D.TRANSPARENCY_ALPHA
 	ghost_material.diffuse_mode=BaseMaterial3D.DIFFUSE_TOON
 	ghost_material.specular_mode=BaseMaterial3D.SPECULAR_TOON
 	ghost_material.emission_enabled=true
 	ghost_material.emission=Color(0.26,0.86,1.0)
-	ghost_material.emission_energy_multiplier=0.45
-	ghost_material.next_pass=geometry.ink_material(0.02)
+	ghost_material.emission_energy_multiplier=0.14
+	var outline:=ShaderMaterial.new()
+	outline.shader=GHOST_OUTLINE
+	outline.set_shader_parameter("outline_width",0.010)
+	outline.set_shader_parameter("outline_alpha",0.22)
+	ghost_material.next_pass=outline
 	for mesh in ghost_car.find_children("*","MeshInstance3D",true,false):
 		var mi:=mesh as MeshInstance3D
 		if mi.mesh==null:
 			continue
 		for surface in range(mi.mesh.get_surface_count()):
 			mi.set_surface_override_material(surface,ghost_material)
-	ghost_tag=Label3D.new()
-	ghost_tag.name="GhostTag"
-	ghost_tag.text="PB GHOST"
-	ghost_tag.font=SignFont
-	ghost_tag.font_size=64
+	ghost_tag=Sprite3D.new()
+	ghost_tag.name="GhostIcon"
+	ghost_tag.texture=PB_ICON
 	ghost_tag.pixel_size=0.0075
-	ghost_tag.modulate=Color("#ccf8ff")
-	ghost_tag.outline_modulate=Color("#0a0a0f")
-	ghost_tag.outline_size=12
+	ghost_tag.modulate=Color(1,1,1,0.42)
 	ghost_tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-	ghost_tag.position=Vector3(0,1.75,0)
+	ghost_tag.shaded=false
+	ghost_tag.position=Vector3(0,1.72,0)
 	ghost_car.add_child(ghost_tag)
 	ghost_car.visible=false
 
@@ -172,9 +174,9 @@ func update_ghost(elapsed: float) -> void:
 	ghost_car.visible=true
 	ghost_visible=true
 	hue_time+=0.016
-	ghost_material.albedo_color=Color(0.42,0.95,1.0,0.36 if boosting else 0.30)
+	ghost_material.albedo_color=Color(0.42,0.95,1.0,0.14 if boosting else 0.09)
 	if ghost_tag:
-		ghost_tag.modulate=Color("#fff3bd") if boosting else Color("#ccf8ff")
+		ghost_tag.modulate=Color(1,1,1,0.52) if boosting else Color(1,1,1,0.36)
 
 func hide_ghost() -> void:
 	ghost_visible=false

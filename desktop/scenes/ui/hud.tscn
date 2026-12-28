@@ -2,8 +2,8 @@
 
 [ext_resource type="Script" path="res://src/ui/hud.gd" id="1"]
 [ext_resource type="Theme" path="res://assets/ui/hud_theme.tres" id="2"]
-[ext_resource type="Texture2D" path="res://assets/ui/nitro.svg" id="3"]
-[ext_resource type="Texture2D" path="res://assets/ui/ammo.svg" id="4"]
+[ext_resource type="Texture2D" path="res://assets/ui/boost.svg" id="3"]
+[ext_resource type="Texture2D" path="res://assets/ui/bullet.svg" id="4"]
 [ext_resource type="Texture2D" path="res://assets/ui/streak.svg" id="5"]
 [ext_resource type="Texture2D" path="res://assets/ui/shield.svg" id="6"]
 [ext_resource type="Texture2D" path="res://assets/ui/pause.svg" id="7"]
@@ -180,10 +180,14 @@ anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -150.0
-offset_top = -154.0
-offset_right = 150.0
-offset_bottom = -98.0
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -210.0
+offset_top = -138.0
+offset_right = -22.0
+offset_bottom = -88.0
 grow_horizontal = 2
 grow_vertical = 0
 mouse_filter = 2
@@ -204,59 +208,67 @@ theme_override_constants/outline_size = 7
 horizontal_alignment = 1
 
 [node name="Bottom" type="HBoxContainer" parent="Root"]
-anchor_left = 0.5
+anchor_left = 0.0
 anchor_top = 1.0
-anchor_right = 0.5
+anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -262.0
-offset_right = 262.0
-offset_top = -90.0
-offset_bottom = -14.0
+offset_left = 22.0
+offset_right = -22.0
+offset_top = -82.0
+offset_bottom = -16.0
 mouse_filter = 2
 alignment = 1
 theme_override_constants/separation = 8
 
 [node name="Nitro" type="PanelContainer" parent="Root/Bottom"]
-custom_minimum_size = Vector2(152, 0)
+custom_minimum_size = Vector2(188, 0)
 mouse_filter = 2
 
 [node name="Content" type="VBoxContainer" parent="Root/Bottom/Nitro"]
 mouse_filter = 2
+alignment = 1
 
 [node name="Slots" type="Control" parent="Root/Bottom/Nitro/Content"]
-custom_minimum_size = Vector2(122, 28)
+custom_minimum_size = Vector2(90, 32)
+size_flags_horizontal = 0
 mouse_filter = 2
 script = ExtResource("13")
 icon = ExtResource("3")
 capacity = 3
 
 [node name="Charge" type="ProgressBar" parent="Root/Bottom/Nitro/Content"]
+visible = false
 custom_minimum_size = Vector2(0, 4)
 max_value = 3.0
 show_percentage = false
 mouse_filter = 2
 
 [node name="Key" type="Label" parent="Root/Bottom/Nitro/Content"]
+visible = false
 theme_type_variation = &"StrongLabel"
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.63, 0.76, 0.83, 1)
 horizontal_alignment = 1
 text = "SPACE"
 
+[node name="SpacerLeft" type="Control" parent="Root/Bottom"]
+size_flags_horizontal = 3
+mouse_filter = 2
+
 [node name="Speed" type="PanelContainer" parent="Root/Bottom"]
-custom_minimum_size = Vector2(156, 0)
-theme_type_variation = &"SpeedPanel"
+custom_minimum_size = Vector2(146, 0)
 mouse_filter = 2
 
 [node name="Content" type="VBoxContainer" parent="Root/Bottom/Speed"]
 mouse_filter = 2
+alignment = 1
 
 [node name="SpeedRow" type="HBoxContainer" parent="Root/Bottom/Speed/Content"]
 alignment = 1
 mouse_filter = 2
 
 [node name="Icon" type="TextureRect" parent="Root/Bottom/Speed/Content/SpeedRow"]
-custom_minimum_size = Vector2(24, 24)
+custom_minimum_size = Vector2(25, 25)
 texture = ExtResource("10")
 expand_mode = 1
 stretch_mode = 5
@@ -269,28 +281,37 @@ horizontal_alignment = 1
 text = "104"
 
 [node name="Unit" type="Label" parent="Root/Bottom/Speed/Content"]
+visible = false
 theme_override_font_sizes/font_size = 12
 theme_override_colors/font_color = Color(0.63, 0.76, 0.83, 1)
 horizontal_alignment = 1
 text = "KM/H"
 
-[node name="Ammo" type="PanelContainer" parent="Root/Bottom"]
-custom_minimum_size = Vector2(172, 0)
+[node name="SpacerRight" type="Control" parent="Root/Bottom"]
+size_flags_horizontal = 3
 mouse_filter = 2
 
-[node name="Content" type="VBoxContainer" parent="Root/Bottom/Ammo"]
+[node name="Ammo" type="PanelContainer" parent="Root/Bottom"]
+custom_minimum_size = Vector2(188, 0)
 mouse_filter = 2
+
+[node name="Content" type="HBoxContainer" parent="Root/Bottom/Ammo"]
+mouse_filter = 2
+alignment = 1
+theme_override_constants/separation = 7
+
+[node name="Key" type="Label" parent="Root/Bottom/Ammo/Content"]
+custom_minimum_size = Vector2(28, 28)
+theme_type_variation = &"StrongLabel"
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.9, 0.95, 1, 1)
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "F"
 
 [node name="Slots" type="Control" parent="Root/Bottom/Ammo/Content"]
-custom_minimum_size = Vector2(138, 28)
+custom_minimum_size = Vector2(130, 30)
 mouse_filter = 2
 script = ExtResource("13")
 icon = ExtResource("4")
 capacity = 5
-
-[node name="Key" type="Label" parent="Root/Bottom/Ammo/Content"]
-theme_type_variation = &"StrongLabel"
-theme_override_font_sizes/font_size = 12
-theme_override_colors/font_color = Color(0.63, 0.76, 0.83, 1)
-horizontal_alignment = 1
-text = "F  /  0"
