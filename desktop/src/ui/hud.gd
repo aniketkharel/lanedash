@@ -21,6 +21,7 @@ var fire_key: String = "F"
 @onready var ammo_chip: PanelContainer = $Root/Bottom/Ammo
 @onready var burn: ProgressBar = $Root/Bottom/Nitro/Content/Charge
 @onready var cycle_label: Label = $Root/Score/Cycle
+@onready var heat_label: Label = $Root/Score/Heat
 @onready var reload_meter: Control = $Root/Reload
 
 func _ready() -> void:
@@ -93,6 +94,7 @@ func reset() -> void:
 	track.set_run(0,0)
 	reload_meter.visible=false
 	reload_meter.set_state(false,0.5,0.38,0.62)
+	heat_label.text=""
 	show()
 
 func set_reload(active: bool, cursor: float, sweet_min: float, sweet_max: float) -> void:
@@ -106,3 +108,6 @@ func notify(message: String) -> void:
 
 func set_cycle(phase: String) -> void:
 	cycle_label.text=phase.to_upper()
+
+func set_heat(level: int, pot: float) -> void:
+	heat_label.text="HEAT x%d  ·  POT %d" % [level,int(pot)] if level>0 else ""

@@ -13,6 +13,7 @@ var beams: Array[Dictionary] = []
 var mines: Array[Node3D] = []
 var mine_active: Array[bool] = []
 var debris: Array[Dictionary] = []
+var debris_tints: Dictionary={}
 var rng := RandomNumberGenerator.new()
 
 func build(parent: Node3D, shared_geometry) -> void:
@@ -47,6 +48,8 @@ func build(parent: Node3D, shared_geometry) -> void:
 	for i in range(DEBRIS_POOL_SIZE):
 		var chunk:=_make_debris(i)
 		debris.append(chunk)
+	for tint in [Color("#ff6f9f"),Color("#55f7ea"),Color("#8afcf5"),Color("#c78b4d"),Color("#85858b")]:
+		debris_tints[tint]=geometry.toon_material(tint,0.022)
 
 func _make_ramp() -> Node3D:
 	var ramp:=Node3D.new()
@@ -103,7 +106,7 @@ func _make_debris(index: int) -> Dictionary:
 	var tint:Color=palette[index%palette.size()]
 	var node: MeshInstance3D=geometry.box(root,Vector3(0.20,0.11,0.24),Vector3.ZERO,tint,0.022)
 	node.visible=false
-	return {"node":node,"active":false,"age":0.0,"life":0.55,"vel":Vector3.ZERO,"spin":Vector3.ZERO}
+	return {"node":node,"material":node.material_override,"active":false,"age":0.0,"life":0.55,"vel":Vector3.ZERO,"spin":Vector3.ZERO}
 
 func acquire_ramp() -> Node3D:
 	for ramp in ramps:
@@ -152,7 +155,7 @@ func release_mine(node: Node3D) -> void:
 	else:
 		node.visible=false
 
-func burst_debris(world_position: Vector3, _tint: Color=Color.WHITE, count: int=8) -> void:
+func burst_debris(world_position: Vector3, tint: Color=Color.WHITE, count: int=8) -> void:
 	var spawned:=0
 	for chunk in debris:
 		if spawned>=count:
@@ -166,6 +169,7 @@ func burst_debris(world_position: Vector3, _tint: Color=Color.WHITE, count: int=
 		chunk.spin=Vector3(rng.randf_range(-9,9),rng.randf_range(-9,9),rng.randf_range(-9,9))
 		chunk.node.position=world_position+Vector3(rng.randf_range(-0.4,0.4),rng.randf_range(0.2,1.0),rng.randf_range(-0.3,0.3))
 		chunk.node.rotation=Vector3.ZERO
+		chunk.node.material_override=debris_tints.get(tint,chunk.material)
 		chunk.node.visible=true
 		spawned+=1
 

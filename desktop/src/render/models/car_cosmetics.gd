@@ -1,26 +1,26 @@
 extends RefCounted
 ## Comic cosmetics: wraps, exhaust flame colors and prebuilt hood turret attachments.
 const Appearance = preload("res://src/render/models/car_appearance.gd")
-const FLAME_NAMES := ["CYAN FLARE", "AMBER BURN", "INTERCEPTOR PINK"]
-const FLAME_PRIMARY := [Color("#14d9ff"), Color("#ffc44d"), Color("#ff5f9e")]
-const FLAME_SECONDARY := [Color("#ff4d14"), Color("#ff5f2e"), Color("#b96bff")]
+const FLAME_NAMES := ["CYAN FLARE", "AMBER BURN", "INTERCEPTOR PINK", "GOLD RUSH"]
+const FLAME_PRIMARY := [Color("#14d9ff"), Color("#ffc44d"), Color("#ff5f9e"), Color("#ffd35c")]
+const FLAME_SECONDARY := [Color("#ff4d14"), Color("#ff5f2e"), Color("#b96bff"), Color("#ff7a2e")]
 const TURRET_NAMES := ["NOSE BLASTER", "TWIN PODS", "INTERCEPTOR RAIL"]
 
-static func unlocked_flames(boss_wins: int) -> int:
-	return 2 + (1 if boss_wins>=1 else 0)
+static func unlocked_flames(boss_wins: int, gold_medals: int=0) -> int:
+	return 2 + (1 if boss_wins>=1 else 0) + (1 if gold_medals>=5 else 0)
 
 static func unlocked_turrets(boss_wins: int) -> int:
 	return 2 + (1 if boss_wins>=2 else 0)
 
-static func resolved_flame(index: int, boss_wins: int) -> int:
-	return clampi(index,0,unlocked_flames(boss_wins)-1)
+static func resolved_flame(index: int, boss_wins: int, gold_medals: int=0) -> int:
+	return clampi(index,0,unlocked_flames(boss_wins,gold_medals)-1)
 
 static func resolved_turret(index: int, boss_wins: int) -> int:
 	return clampi(index,0,unlocked_turrets(boss_wins)-1)
 
-static func apply(car: Node3D, geometry, paint_index: int, flame_index: int=0, turret_index: int=0, boss_wins: int=0, include_turrets: bool=true) -> void:
+static func apply(car: Node3D, geometry, paint_index: int, flame_index: int=0, turret_index: int=0, boss_wins: int=0, include_turrets: bool=true, gold_medals: int=0) -> void:
 	Appearance.apply(car,paint_index)
-	var flame:=resolved_flame(flame_index,boss_wins)
+	var flame:=resolved_flame(flame_index,boss_wins,gold_medals)
 	var primary: Color=FLAME_PRIMARY[flame]
 	var secondary: Color=FLAME_SECONDARY[flame]
 	for side in ["ExhaustLeft","ExhaustRight"]:

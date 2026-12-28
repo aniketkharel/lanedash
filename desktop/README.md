@@ -21,7 +21,9 @@ Open Godot 4.8 (standard edition), import [project.godot](project.godot), and pr
 
 Fresh profiles open fullscreen. Settings offers volume, mute, camera shake, fullscreen, 4x MSAA, a **Personal Best Ghost** toggle (off by default; runs are still recorded so enabling it later shows your best run) and an **Interceptor Rival Boss** toggle (on by default). The Controls page lets you remap the five gameplay keyboard bindings. The Garage shows the actual car with five paint choices. Preferences and best scores are saved locally, and the UI adapts to widescreen and narrow windows.
 
-A compact **Easy / Normal / Hard** selector sits beside Play on the home screen (click or press Left/Right while focused). Each preset changes starting and top speed, acceleration, row spacing, cone-pair/double-block/roadblock unlock distances, double-block frequency and pickup repeat intervals; the first ammo (wave 3) and nitro (wave 5) waves, six perk milestones, collision clearances and steering response stay the same. Normal keeps the original tuning. The chosen difficulty is saved, shown in home, pause and wipeout UI, retained on retry, and keeps a separate solo best score per preset (legacy `profile.best` migrates to Normal).
+The home screen uses a compact left-side menu in widescreen and a centered bottom menu in narrow windows. Play is the main action, with difficulty and contract selectors underneath. Daily Run and LAN Multiplayer sit together, and Daily Goals expands to show individual objectives and medal progress.
+
+Choose **Easy / Normal / Hard** by clicking the difficulty selector or pressing Left/Right while focused. Each preset changes starting and top speed, acceleration, row spacing, obstacle unlock distances, double-block frequency and pickup intervals. The first ammo (wave 3) and nitro (wave 5) waves, six perk milestones, collision clearances and steering response stay the same. Normal keeps the original tuning. The chosen difficulty is saved, retained on retry, and keeps a separate solo best score per preset (legacy `profile.best` migrates to Normal).
 
 Races begin at dusk and run a 150-second day/night cycle (dusk → night → dawn → day → dusk). The sky, striped sun, stars, city windows, mountains, terrain, road, scenery shading, lights and neon/lamp glow all blend through the cycle; the home title keeps the sunset composition. The current phase is shown subtly under the score. Solo time advances only while racing and freezes on pause; retry restarts at dusk. In LAN the cycle follows the host's shared match clock with a smoothed visual clock.
 
@@ -93,6 +95,8 @@ The current Cyan Hatch is scaled to 0.82. On a replacement car, position Exhaust
 
 [car_appearance.gd](src/render/models/car_appearance.gd) recognizes the named Lagoon cyan paint, Roof cyan, Shadow teal paint and Smoked blue glass materials. Older models can use BodyPaint and RoofPaint mesh names. The garage uses the same car scene, and the original web car remains available as car.glb.
 
+The editable [cargo crate](scenes/models/cargo.tscn) and [rolling tyre](scenes/models/tire.tscn) scenes are registered in the model library and recycled through [EncounterPool](src/render/encounter_pool.gd). Their collision widths are in collision.gd. The tyre's warning and lane crossing are handled by [rolling_tire.gd](src/render/models/rolling_tire.gd). Cargo can be broken with shots, an aerial slam or Nitro Overcharge.
+
 Pickups use a ground-level root and raised Visual child. The coin's centre is currently 0.72 m above the road. [pickup_finish.gd](src/render/models/pickup_finish.gd) caches the comic materials, preserves the pickup contrast and adds a gentle bob and sway. Missed ammo and nitro despawn shortly behind the player.
 
 ## Edit the highway
@@ -108,6 +112,8 @@ Pickups use a ground-level root and raised Visual child. The coin's centre is cu
 | [city.gd](src/render/city.gd) | Skyline, mountains and matching inked ridge crests |
 | [day_cycle.gd](src/render/day_cycle.gd) | Editable 150 s day/night keyframes, 4 Hz theme updates, lights, sun and shared shader theme uniforms |
 | [difficulty.gd](src/game/difficulty.gd) | Easy/Normal/Hard presets and LAN distance sanity rate |
+| [encounter_patterns.gd](src/game/encounter_patterns.gd) | Authored obstacle and stunt sequences |
+| [weather_director.gd](src/render/weather_director.gd) | Seeded clear, rain and mist transitions, fixed GPU effect batches |
 | [Shaders](src/render/shaders/) | Comic shading, outlines, road/terrain textures, sky, sun, haze, neon and effects |
 
 We use ten 40 m road chunks and ten matching roadside chunks. They scroll past the car and wrap by 400 m when a chunk's Z exceeds 45 m. Two reusable gantries scroll separately with exact 250 m spacing. All scenery is created at startup, then recycled by changing transforms, visibility and milestone text.
@@ -126,6 +132,13 @@ The day/night cycle lives in [day_cycle.gd](src/render/day_cycle.gd). It ports t
 - **Ghost & garage:** [ghost_recorder.gd](src/game/ghost_recorder.gd) records 20 Hz snapshots (`time`, `lane`, `pos_y`, `is_boosting`), saves the highest-scoring solo run to `user://best_ghost.dat`, and replays a very faint translucent inked ghost car marked with a small PB rosette icon when **Personal Best Ghost** is enabled. [garage_hub.tscn](scenes/ui/garage_hub.tscn) + [garage_hub.gd](src/ui/garage_hub.gd) build the live 3D garage turntable inside the **Garage page preview**, with controls for wraps, exhaust flame colors and slim hood turret attachments ([car_cosmetics.gd](src/render/models/car_cosmetics.gd)); Interceptor Pink flame unlocks at 1 boss win and Interceptor Rail turret at 2. THE INTERCEPTOR uses the radar-warning icon above the boss instead of a text label.
 - **HUD:** boost charges sit bottom-left with cyan flame icons, speed bottom-centre, ammo bottom-right with bullet slots and an F keycap; the compact round-ended active-reload slider sits above the ammo pill on the right.
 
+## Retention pass: daily runs, contracts and heat gates
+
+- **Daily Seeded Challenge:** [daily_challenge.gd](src/game/daily_challenge.gd) derives a deterministic seed and fixed difficulty preset from the local date. Select **Daily Run**, then **Play Daily**. The race uses Standard contract, locks the difficulty/contract selectors, and records the daily best, consecutive-day streak and Gold Medal payouts in `profile.cfg`. The menu badge shows the daily best and streak while the challenge is selected.
+- **Daily Mini-Contracts + Medal Track:** [mini_contracts.gd](src/game/mini_contracts.gd) picks three objectives each day from a pool and persists progress across runs. Open **Daily Goals** in the home menu to see all three, their progress and the total Gold Medals. Completing one pays Gold Medals, notifies in-game and saves immediately. Reaching five Gold Medals unlocks the **GOLD RUSH** exhaust flame in the Garage page (alongside Interceptor Pink at one boss win and Interceptor Rail turret at two).
+- **Risk/Reward Heat Gates:** [heat_gate.gd](src/game/heat_gate.gd) spawns a pooled inked three-lane gate every ~360 m (first at 220 m). Left lane **BANK** locks in the accumulated Heat pot as score and clears heat; center **KEEP** leaves everything unchanged; right lane **PUSH** raises Heat level (max x3), increasing speed by 5%/level and raising the pot rate by 50%/level — but Heat pot is lost on wipeout. HUD shows `HEAT xN · POT` under the score, and wipeout results include any lost Heat. Gates are disabled in LAN.
+- **UI polish:** added UI hover and select sounds (`assets/audio/ui_hover.wav`, `ui_select.wav`) wired to all menu buttons, and removed the decorative yellow card corner brackets.
+
 ## Menus, sound and effects
 
 The [UI scenes](scenes/ui/) define the home, settings, controls, garage and HUD. Keep the named nodes that the scripts in src/ui use, or update their paths when renaming them. Shared styles live in [menu_theme.tres](assets/ui/menu_theme.tres) and [hud_theme.tres](assets/ui/hud_theme.tres); the original Bungee and Chakra Petch fonts are retained. Menu panels, icon buttons and HUD meters have small reusable scripts.
@@ -136,13 +149,15 @@ The [projectile scene](scenes/models/projectile.tscn), exhaust jets and flashes 
 
 ## Development checks
 
-Run the commands from the repository root with Godot on your PATH, or substitute the path to your Godot executable.
+Run the commands from the repository root with Godot on your PATH, or substitute the path to your Godot executable. For an isolated Windows test profile, set APPDATA in the test terminal to a folder under %TEMP%/lane-dash-desktop before starting Godot.
 
 ```powershell
 godot --headless --editor --path desktop --import --quit
 godot --headless --path desktop -- --smoke
 godot --headless --path desktop --script res://tests/car_shot_check.gd
 godot --headless --path desktop --script res://tests/lan_track_check.gd
+godot --headless --path desktop --script res://tests/encounter_models_check.gd
+godot --headless --path desktop --script res://tests/weather_check.gd
 godot --path desktop -- --preview --drive --fullscreen
 godot --path desktop -- --preview --boost --fullscreen
 godot --path desktop -- --preview --drive --road-at=465 --fullscreen
@@ -155,7 +170,7 @@ godot --path desktop -- --boost-demo
 godot --path desktop -- --benchmark --benchmark-seconds=20 --fullscreen
 ```
 
-The smoke test covers menus, settings, difficulty selection (keyboard/controller actions), per-difficulty best migration, day/night phases and wrap, pause/retry cycle behavior, camera rig/hitstop/audio stems, pooled ramps/shockwave/rail beams/debris, active reload, boss encounters and rewards, contract effects, ghost save/load/replay, garage hub cosmetics, progression, weapons, nitro, collision feedback and the scenery pool. The seeded [lan_track_check.gd](tests/lan_track_check.gd) compares Easy, Normal and Hard at two step sizes and perk states, verifies first pickup waves, repeat intervals and safe lanes, and confirms Normal keeps its original 290-encounter schedule (Easy 239, Hard 315). Preview options include `--title`, `--settings`, `--controls`, `--garage`, `--twin-shot`, `--impact`, `--portrait`, `--difficulty=` and `--cycle-at=<seconds>`; fixed cycle times 0 / 37.5 / 75 / 112.5 capture night / dawn / day / dusk. The road-at option captures a protected run at a chosen distance. The benchmark reports FPS and 95th-percentile frame time.
+The smoke test covers menus, settings, difficulty selection (keyboard/controller actions), per-difficulty best migration, day/night phases and wrap, pause/retry cycle behavior, camera rig/hitstop/audio stems, pooled ramps/shockwave/rail beams/debris, active reload, boss encounters and rewards, contract effects, ghost save/load/replay, garage hub cosmetics, progression, weapons, nitro, collision feedback and the scenery pool. The seeded [lan_track_check.gd](tests/lan_track_check.gd) compares Easy, Normal and Hard at two step sizes and perk states, verifies first pickup waves, repeat intervals and safe lanes, and checks the new authored sequences, reachable lane transitions and heat-gate reservations across difficulties and contracts. Preview options include `--title`, `--settings`, `--controls`, `--garage`, `--twin-shot`, `--impact`, `--portrait`, `--difficulty=` and `--cycle-at=<seconds>`; fixed cycle times 0 / 37.5 / 75 / 112.5 capture night / dawn / day / dusk. The road-at option captures a protected run at a chosen distance. The benchmark reports FPS and 95th-percentile frame time.
 
 For LAN testing, run both of these in separate terminals. The first hosts a room and the second joins it on the same machine. The [lan_game_check.gd](tests/lan_game_check.gd) harness can be used the same way to verify the full game integration.
 
@@ -168,4 +183,4 @@ Settings and scores live in Godot's user data directory. Screenshots, measuremen
 
 ## Next development pass
 
-Selectable Easy/Normal/Hard race settings and the smooth day/night cycle are implemented. The [desktop port plan](../DESKTOP_PORT_PLAN.md) keeps the handover notes, tuning values and verification checklist for this pass and the ideas after it.
+Difficulty presets, multi-row encounters, encounter-clear bonuses and clear/rain/mist weather are implemented. The 20-second Hard rain benchmark measured 234.7 FPS / 5.61 ms p95 on the local RTX 4060. The next pass can expand the pattern library, playtest the risk/reward loop and refine weather ambience. The [desktop port plan](../DESKTOP_PORT_PLAN.md#handover-for-the-next-desktop-pass) has the current encounter and weather handover.

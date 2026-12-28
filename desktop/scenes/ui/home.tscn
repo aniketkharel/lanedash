@@ -1,4 +1,4 @@
-[gd_scene load_steps=11 format=3]
+[gd_scene load_steps=12 format=3]
 
 [ext_resource type="Texture2D" path="res://assets/ui/play.svg" id="1"]
 [ext_resource type="Texture2D" path="res://assets/ui/garage.svg" id="2"]
@@ -9,18 +9,23 @@
 [ext_resource type="Script" path="res://src/ui/icon_button.gd" id="7"]
 [ext_resource type="Texture2D" path="res://assets/ui/difficulty.svg" id="8"]
 [ext_resource type="Texture2D" path="res://assets/ui/contract.svg" id="9"]
+[ext_resource type="Texture2D" path="res://assets/ui/daily.svg" id="10"]
+
+[sub_resource type="StyleBoxEmpty" id="QuietButton"]
+content_margin_top = 4.0
+content_margin_bottom = 4.0
 
 [node name="Home" type="VBoxContainer"]
-theme_override_constants/separation = 14
+theme_override_constants/separation = 8
 
 [node name="RunBadge" type="PanelContainer" parent="."]
 theme_type_variation = &"BadgePanel"
 
 [node name="Row" type="HBoxContainer" parent="RunBadge"]
-theme_override_constants/separation = 14
+theme_override_constants/separation = 10
 
 [node name="Icon" type="TextureRect" parent="RunBadge/Row"]
-custom_minimum_size = Vector2(46, 46)
+custom_minimum_size = Vector2(32, 32)
 size_flags_vertical = 4
 texture = ExtResource("6")
 expand_mode = 1
@@ -48,7 +53,7 @@ autowrap_mode = 2
 theme_override_constants/separation = 10
 
 [node name="Play" type="Button" parent="PlayRow"]
-custom_minimum_size = Vector2(0, 68)
+custom_minimum_size = Vector2(0, 60)
 size_flags_horizontal = 3
 theme_type_variation = &"PrimaryButton"
 theme_override_font_sizes/font_size = 27
@@ -58,20 +63,23 @@ glyph = ExtResource("1")
 glyph_size = 28.0
 gap = 12.0
 
-[node name="Difficulty" type="Button" parent="PlayRow"]
-custom_minimum_size = Vector2(154, 68)
-theme_override_font_sizes/font_size = 15
+[node name="RaceSetup" type="HBoxContainer" parent="."]
+theme_override_constants/separation = 8
+
+[node name="Difficulty" type="Button" parent="RaceSetup"]
+custom_minimum_size = Vector2(0, 42)
+size_flags_horizontal = 3
+theme_type_variation = &"GhostButton"
+theme_override_font_sizes/font_size = 14
 tooltip_text = "Race difficulty (Left/Right to change)"
 script = ExtResource("7")
 caption = "NORMAL"
 glyph = ExtResource("8")
-glyph_size = 23.0
+glyph_size = 19.0
 gap = 8.0
 
-[node name="ContractRow" type="HBoxContainer" parent="."]
-
-[node name="Contract" type="Button" parent="ContractRow"]
-custom_minimum_size = Vector2(0, 40)
+[node name="Contract" type="Button" parent="RaceSetup"]
+custom_minimum_size = Vector2(0, 42)
 size_flags_horizontal = 3
 theme_type_variation = &"GhostButton"
 theme_override_font_sizes/font_size = 13
@@ -79,46 +87,113 @@ tooltip_text = "Contract heat modifier (Left/Right to change)"
 script = ExtResource("7")
 caption = "STANDARD 1.0x"
 glyph = ExtResource("9")
+glyph_size = 19.0
+gap = 8.0
+
+[node name="DailyRow" type="HBoxContainer" parent="."]
+theme_override_constants/separation = 8
+
+[node name="Daily" type="Button" parent="DailyRow"]
+custom_minimum_size = Vector2(0, 42)
+size_flags_horizontal = 3
+theme_type_variation = &"GhostButton"
+theme_override_font_sizes/font_size = 13
+tooltip_text = "Daily seeded challenge with fixed preset and local streak"
+script = ExtResource("7")
+caption = "DAILY RUN"
+glyph = ExtResource("10")
 glyph_size = 21.0
 gap = 8.0
 
+[node name="Lan" type="Button" parent="DailyRow"]
+custom_minimum_size = Vector2(0, 42)
+size_flags_horizontal = 3
+theme_type_variation = &"GhostButton"
+theme_override_font_sizes/font_size = 13
+text = "LAN MULTIPLAYER"
+tooltip_text = "Host or join a race on your local network"
+
+[node name="ObjectivesToggle" type="Button" parent="."]
+custom_minimum_size = Vector2(0, 34)
+theme_type_variation = &"GhostButton"
+theme_override_styles/normal = SubResource("QuietButton")
+theme_override_font_sizes/font_size = 13
+text = "DAILY GOALS"
+tooltip_text = "Show today's goals and Gold Medals"
+
+[node name="Objectives" type="VBoxContainer" parent="."]
+visible = false
+theme_override_constants/separation = 4
+
+[node name="Title" type="Label" parent="Objectives"]
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 12
+theme_override_colors/font_color = Color(0.98, 0.83, 0.46, 0.95)
+horizontal_alignment = 1
+text = "TODAY'S OBJECTIVES"
+
+[node name="Line0" type="Label" parent="Objectives"]
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.68, 0.79, 0.89, 1)
+horizontal_alignment = 1
+text = ""
+
+[node name="Line1" type="Label" parent="Objectives"]
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.68, 0.79, 0.89, 1)
+horizontal_alignment = 1
+text = ""
+
+[node name="Line2" type="Label" parent="Objectives"]
+theme_type_variation = &"CaptionLabel"
+theme_override_font_sizes/font_size = 13
+theme_override_colors/font_color = Color(0.68, 0.79, 0.89, 1)
+horizontal_alignment = 1
+text = ""
+
 [node name="Options" type="HBoxContainer" parent="."]
-theme_override_constants/separation = 10
+theme_override_constants/separation = 8
 
 [node name="Garage" type="Button" parent="Options"]
-custom_minimum_size = Vector2(0, 46)
+custom_minimum_size = Vector2(0, 40)
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 14
+theme_type_variation = &"GhostButton"
+theme_override_font_sizes/font_size = 12
 script = ExtResource("7")
 caption = "GARAGE"
 glyph = ExtResource("2")
-glyph_size = 24.0
-gap = 8.0
+glyph_size = 18.0
+gap = 5.0
 
 [node name="Settings" type="Button" parent="Options"]
-custom_minimum_size = Vector2(0, 46)
+custom_minimum_size = Vector2(0, 40)
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 14
+theme_type_variation = &"GhostButton"
+theme_override_font_sizes/font_size = 12
 script = ExtResource("7")
 caption = "SETTINGS"
 glyph = ExtResource("3")
-glyph_size = 24.0
-gap = 8.0
+glyph_size = 18.0
+gap = 5.0
 
 [node name="Controls" type="Button" parent="Options"]
-custom_minimum_size = Vector2(0, 46)
+custom_minimum_size = Vector2(0, 40)
 size_flags_horizontal = 3
-theme_override_font_sizes/font_size = 14
+theme_type_variation = &"GhostButton"
+theme_override_font_sizes/font_size = 12
 script = ExtResource("7")
 caption = "CONTROLS"
 glyph = ExtResource("4")
-glyph_size = 26.0
-gap = 8.0
+glyph_size = 18.0
+gap = 5.0
 
 [node name="Exit" type="Button" parent="."]
-custom_minimum_size = Vector2(0, 42)
+custom_minimum_size = Vector2(0, 30)
 theme_type_variation = &"GhostButton"
-theme_override_font_sizes/font_size = 15
+theme_override_styles/normal = SubResource("QuietButton")
+theme_override_font_sizes/font_size = 13
 script = ExtResource("7")
 caption = "QUIT"
 glyph = ExtResource("5")

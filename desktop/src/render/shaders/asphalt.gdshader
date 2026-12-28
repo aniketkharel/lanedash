@@ -5,6 +5,7 @@ uniform vec4 asphalt_near : source_color=vec4(0.095,0.108,0.135,1);
 uniform vec4 asphalt_far : source_color=vec4(0.26,0.16,0.21,1);
 uniform vec4 asphalt_stroke : source_color=vec4(0.035,0.041,0.055,1);
 uniform vec4 asphalt_edge : source_color=vec4(0.01,0.065,0.062,1);
+uniform float wetness=0.0;
 varying vec3 world_pos;
 float hash(vec2 v) { return fract(sin(dot(v,vec2(127.1,311.7)))*43758.5453); }
 void vertex() { world_pos=(MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; }
@@ -33,5 +34,22 @@ void fragment() {
 	surface*=mix(1.0,0.79,smoothstep(3.525,3.65,ax));
 	// A restrained strip of reflected teal along the guardrail.
 	surface+=asphalt_edge.rgb*pow(smoothstep(3.3,4.5,ax),3.0)*3.0;
+	if (wetness>0.005) {
+		// Long, soft painted reflections follow the existing neon rails.
+		float pulse=hash(floor(vec2(p.x*5.0,p.y*0.22)));
+		float smear=0.45+0.55*smoothstep(0.12,0.88,pulse);
+		float edge=exp(-pow((ax-3.75)/0.85,2.0));
+		float wet_patch=0.50+0.50*hash(floor(vec2(p.x*0.8,p.y*0.13)));
+		surface*=1.0-wetness*wet_patch*0.15;
+		surface+=vec3(0.04,0.31,0.29)*edge*smear*wetness*0.40;
+		vec2 puddle_grid=p*vec2(0.82,0.17);
+		vec2 pool=fract(puddle_grid)-0.5;
+		float pool_seed=hash(floor(puddle_grid));
+		float puddle=(1.0-smoothstep(0.25,0.48,length(pool*vec2(1.35,1.0))))*step(0.42,pool_seed);
+		vec3 reflected_sky=mix(asphalt_far.rgb,vec3(0.16,0.24,0.30),0.35);
+		surface=mix(surface,reflected_sky,puddle*wetness*0.20);
+		float shine=exp(-pow(p.x/1.5,2.0))*fog;
+		surface+=asphalt_far.rgb*shine*wetness*0.12;
+	}
 	ALBEDO=surface;
 }

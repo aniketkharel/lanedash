@@ -5,6 +5,12 @@ extends PanelContainer
 const CYAN := Color(0.24, 0.95, 0.84)
 const PINK := Color(1.0, 0.42, 0.62)
 var _time: float = 0.0
+var decorated: bool = true
+
+func set_decorated(value: bool) -> void:
+	decorated = value
+	set_process(value and not Engine.is_editor_hint())
+	queue_redraw()
 
 func _ready() -> void:
 	resized.connect(queue_redraw)
@@ -17,6 +23,8 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 func _draw() -> void:
+	if not decorated:
+		return
 	var w := size.x
 	var h := size.y
 	if w < 80.0 or h < 80.0:

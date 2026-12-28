@@ -15,6 +15,7 @@ uniform float halo_alpha = 1.0;
 uniform float glow_alpha = 1.0;
 uniform float star_alpha = 1.0;
 uniform float streak_alpha = 0.20;
+uniform float weather_cloud = 0.0;
 
 float hash(vec2 p) { return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float noise(vec2 p) {
@@ -56,5 +57,10 @@ void sky() {
 	float point=1.0-smoothstep(0.045,0.16,length(fract(stars)-0.5));
 	color+=vec3(0.78,0.86,1.0)*point*step(0.9885,star)*smoothstep(0.16,0.38,elevation)*(1.0-core)*0.95*star_alpha;
 	color+=(hash(floor(vec2(angle,elevation)*1500.0))-0.5)*0.008;
+	if (weather_cloud>0.005) {
+		float cloud=noise(vec2(angle*2.5,elevation*17.0))*0.65+noise(vec2(angle*5.5+2.0,elevation*33.0))*0.35;
+		float sheet=smoothstep(0.27,0.76,cloud)*smoothstep(0.018,0.12,elevation);
+		color=mix(color,vec3(0.10,0.12,0.19),sheet*weather_cloud*0.54);
+	}
 	COLOR=max(color,vec3(0.0));
 }

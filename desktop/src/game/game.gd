@@ -13,9 +13,14 @@ const CameraRig = preload("res://src/render/camera_rig.gd")
 const JuiceOverlay = preload("res://src/ui/juice_overlay.gd")
 const DynamicAudioManager = preload("res://src/audio/dynamic_audio_manager.gd")
 const StuntPool = preload("res://src/render/stunt_pool.gd")
+const EncounterPool = preload("res://src/render/encounter_pool.gd")
+const RollingTire = preload("res://src/render/models/rolling_tire.gd")
 const RivalBoss = preload("res://src/game/rival_boss_controller.gd")
 const Contract = preload("res://src/game/contract_manager.gd")
 const GhostRecorder = preload("res://src/game/ghost_recorder.gd")
+const Daily = preload("res://src/game/daily_challenge.gd")
+const MiniContracts = preload("res://src/game/mini_contracts.gd")
+const HeatGate = preload("res://src/game/heat_gate.gd")
 const CarCosmetics = preload("res://src/render/models/car_cosmetics.gd")
 @export var highway_billboards: Array[String] = ["COIN RUSH", "X5 MULTIPLIER", "LANE DASH"]
 @export var gantry_guides: Array[String] = ["MILESTONE"]
@@ -48,6 +53,7 @@ var camera_rig = CameraRig.new()
 var juice = JuiceOverlay.new()
 var music = DynamicAudioManager.new()
 var stunt_pool = StuntPool.new()
+var encounter_pool = EncounterPool.new()
 var boss = RivalBoss.new()
 var ghost = GhostRecorder.new()
 var run_time: float=0.0
@@ -55,6 +61,15 @@ var contract: Dictionary = Contract.preset("standard")
 var contract_medal_awarded: bool=false
 var run_gold_payout: int=0
 var boss_wins: int=0
+var daily_active: bool=false
+var daily_date: String=""
+var daily_recorded: bool=false
+var daily_result: Dictionary={}
+var objectives = MiniContracts.new()
+var heat_gate = HeatGate.new()
+var heat_level: int=0
+var heat_pot: float=0.0
+var heat_lost: int=0
 var ground_glow = GroundGlow.new()
 var particles = ImpactParticles.new()
 var feedback = ScreenFeedback.new()
@@ -140,10 +155,15 @@ func _ready() -> void:
 	road.build(self,geometry,gantry_guides)
 	roadside.build(self,geometry,highway_billboards)
 	stunt_pool.build(self,geometry)
+	encounter_pool.build(self,model_library,ground_glow)
 	boss.build(self,geometry,model_library)
 	boss.reset()
+	heat_gate.build(self,geometry)
+	heat_gate.reset()
 	ghost.build(self,geometry,model_library)
 	ghost.load_best()
+	add_child(objectives)
+	objectives.objective_completed.connect(_on_objective_completed)
 	day_cycle.bind(self,geometry,road,roadside,camera)
 	car=model_library.instantiate("car")
 	add_child(car)
@@ -167,6 +187,7 @@ func _ready() -> void:
 	menus.settings=settings
 	menus.model_library=model_library
 	menus.geometry=geometry
+	menus.objectives_path=objectives.profile_path
 	add_child(menus)
 	menus.action_requested.connect(_start_or_resume)
 	menus.title_requested.connect(return_to_title)
@@ -193,6 +214,15 @@ func _ready() -> void:
 		Checks.boost_demo.call_deferred(self)
 
 func spawn(kind: String, lane: int, z: float, trail_id: int = -1) -> void:
+	if kind in ["cargo","tire"]:
+		var prop: Node3D=encounter_pool.acquire(kind)
+		if prop==null:
+			return
+		prop.position=Vector3(LANES[lane],0,z)
+		if prop is RollingTire:
+			prop.configure(LANES[lane])
+		objects.append({"node":prop,"kind":kind,"trail":trail_id,"passed":false,"threat":false})
+		return
 	if kind=="ramp":
 		var ramp:=stunt_pool.acquire_ramp()
 		ramp.position=Vector3(LANES[lane],0,z)
@@ -222,22 +252,43 @@ func _release_object_node(item: Dictionary) -> void:
 	match item.kind:
 		"ramp": stunt_pool.release_ramp(n)
 		"mine": stunt_pool.release_mine(n)
+		"cargo","tire": encounter_pool.release(n)
 		_: n.queue_free()
 
 func reset(difficulty_id: String = "") -> void:
 	var previous_multiplier:int=progress.multiplier
+	daily_active=menus.daily_mode and not lan.running and difficulty_id==""
+	daily_date=Daily.today() if daily_active else ""
+	daily_recorded=false
+	daily_result={}
 	if difficulty_id!="":
 		active_difficulty=Difficulty.resolve(difficulty_id)
 	elif lan.running:
 		active_difficulty=Difficulty.resolve(lan.difficulty)
 	else:
 		active_difficulty=Difficulty.resolve(settings.difficulty)
+	if daily_active:
+		active_difficulty=Daily.difficulty_for_date(daily_date)
 	difficulty_preset=Difficulty.preset(active_difficulty)
 	wave_director.set_difficulty(active_difficulty)
-	contract=Contract.preset("standard" if lan.running else settings.contract)
-	wave_director.set_contract_spacing(float(contract.spacing_scale))
+	contract=Contract.preset("standard" if lan.running or daily_active else settings.contract)
+	wave_director.set_contract_spacing(float(contract.spacing_scale),float(contract.speed_multiplier))
 	contract_medal_awarded=false
 	run_gold_payout=0
+	heat_level=0
+	heat_pot=0.0
+	heat_lost=0
+	heat_gate.reset()
+	GameEvents.heat_changed.emit(0,0.0)
+	if daily_active:
+		rng.seed=Daily.seed_for_date(daily_date)
+	else:
+		rng.randomize()
+	objectives.flush()
+	if lan.running:
+		objectives.active=false
+	else:
+		objectives.begin(Daily.today(),objectives.profile_path)
 	boss.reset()
 	run_time=0.0
 	ghost.begin_run(not lan.running)
@@ -255,6 +306,7 @@ func reset(difficulty_id: String = "") -> void:
 		_release_object_node(item)
 	objects.clear()
 	stunt_pool.reset()
+	encounter_pool.reset()
 	for shot in rounds:
 		shot.node.queue_free()
 	rounds.clear()
@@ -344,7 +396,7 @@ func _physics_process(dt: float) -> void:
 		f.visible=boost>0
 		f.scale.z=1.05+sin(travel*3)*0.13
 	respawn=maxf(0,respawn-dt)
-	speed=minf(float(difficulty_preset.max_speed),float(difficulty_preset.start_speed)+travel*float(difficulty_preset.speed_per_metre))*(1.38 if boost>0 else 1)*(0.58 if respawn>0 else 1.0)*(1.25 if slingshot>0 else 1.0)*float(contract.speed_multiplier)
+	speed=minf(float(difficulty_preset.max_speed),float(difficulty_preset.start_speed)+travel*float(difficulty_preset.speed_per_metre))*(1.38 if boost>0 else 1)*(0.58 if respawn>0 else 1.0)*(1.25 if slingshot>0 else 1.0)*float(contract.speed_multiplier)*(1.0+0.05*float(heat_level))
 	audio.set_engine(speed,true,boost>0,dt)
 	var dx:=speed*dt
 	vehicle_motion.advance(dx,velocity)
@@ -354,6 +406,8 @@ func _physics_process(dt: float) -> void:
 	road.advance(dx,travel)
 	roadside.advance(dx)
 	stunt_pool.advance(dt,dx)
+	if not lan.running and objectives.active:
+		objectives.record("distance",dx)
 	var previous_multiplier:int=progress.multiplier
 	var previous_fever:float=progress.fever
 	var unlocked: String=progress.advance(dt,travel,dx)
@@ -364,6 +418,8 @@ func _physics_process(dt: float) -> void:
 	if unlocked!="":
 		notify(unlocked)
 		audio.play_fx("perk")
+	if not lan.running and heat_level>0:
+		heat_pot+=dx*0.8*progress.multiplier*progress.score_multiplier*(0.5*float(heat_level))
 	if not contract_medal_awarded and travel>=float(contract.medal_distance):
 		contract_medal_awarded=true
 		run_gold_payout=int(contract.medal_payout)
@@ -420,7 +476,19 @@ func _physics_process(dt: float) -> void:
 			elif reload_cursor<=0.0:
 				reload_cursor=0.0
 				reload_direction=1.0
-	wave_director.advance(dx,travel,progress,trails,lan_rng if lan.running else rng,spawn,notify,lan.running)
+	var reserved_gate_distance: float=INF
+	if not lan.running:
+		if heat_gate.active:
+			reserved_gate_distance=travel-dx-heat_gate.gate.position.z
+		elif not (settings.boss_enabled and boss.active):
+			reserved_gate_distance=maxf(travel,heat_gate.next_gate_distance)-HeatGate.SPAWN_Z
+	wave_director.advance(dx,travel,progress,trails,lan_rng if lan.running else rng,spawn,notify,lan.running,reserved_gate_distance)
+	if not lan.running:
+		var gate_event:=heat_gate.advance(dt,dx,travel,car.position.x,not (settings.boss_enabled and boss.active) and _heat_gate_clear())
+		if gate_event=="spawn":
+			notify("HEAT GATE / LEFT BANK · RIGHT PUSH")
+		elif gate_event!="":
+			_resolve_heat_gate(gate_event)
 	if settings.boss_enabled:
 		var boss_event:=boss.update_boss(dt,dx,travel,car.position.x,boost>0,_boss_spawn_mine)
 		if boss_event=="defeat":
@@ -485,6 +553,10 @@ func _physics_process(dt: float) -> void:
 				if hit.is_empty() or item.node.position.z>hit.node.position.z: hit=item
 		if not hit.is_empty():
 			particles.burst(hit.node.position+Vector3(0,0.65,0),Color("#ffb34e"),22)
+			if hit.kind=="cargo":
+				stunt_pool.burst_debris(hit.node.position,Color("#c78b4d"),6)
+			elif hit.kind=="tire":
+				stunt_pool.burst_debris(hit.node.position,Color("#85858b"),5)
 			_release_object_node(hit)
 			objects.erase(hit)
 			var smash_points: int=Collision.HAZARDS[hit.kind].smash
@@ -502,6 +574,8 @@ func _physics_process(dt: float) -> void:
 		n.position.z+=dx
 		if n is PickupFinish:
 			n.advance(dt)
+		elif n is RollingTire:
+			n.advance(dt)
 		if item.kind=="coin":
 			if (boost>0 or progress.magnet>0) and n.position.z>-15 and n.position.z<2 and abs(n.position.x-car.position.x)<2.65:
 				n.position.x=lerpf(n.position.x,car.position.x,1-exp(-8*dt))
@@ -509,13 +583,16 @@ func _physics_process(dt: float) -> void:
 			item.threat=true
 		if abs(n.position.z)<1.3 and abs(n.position.x-car.position.x)<Collision.contact_width(item.kind):
 			match item.kind:
-				"barrier","cone","roadblock","cone_pair","left","right","mine":
-					if item.kind in ["cone","cone_pair"] and boost>0 and progress.unlocked>=3:
-						progress.bonus(15,24)
+				"barrier","cone","roadblock","cone_pair","left","right","mine","cargo","tire":
+					if item.kind in ["cone","cone_pair","cargo"] and boost>0 and progress.unlocked>=3:
+						var smash_bonus: int=Collision.HAZARDS[item.kind].smash if item.kind=="cargo" else 15
+						progress.bonus(smash_bonus,24)
+						if item.kind=="cargo":
+							stunt_pool.burst_debris(n.position,Color("#c78b4d"),6)
 						particles.burst(n.position+Vector3(0,0.55,0),Color("#ffb34e"),20)
 						notify("OVERCHARGE SMASH")
 						audio.play_fx("smash")
-						GameEvents.obstacle_smashed.emit(item.kind,n.position,15,"boost")
+						GameEvents.obstacle_smashed.emit(item.kind,n.position,smash_bonus,"boost")
 					elif jump<0.1 and progress.shield>0:
 						progress.shield-=1
 						particles.burst(car.position+Vector3(0,0.7,-0.6),Color("#61f6f5"),26)
@@ -529,9 +606,17 @@ func _physics_process(dt: float) -> void:
 						audio.play_fx("crash")
 					elif jump<0.1 and not lan.running:
 						playing=false
-						if int(progress.points)>best:
+						if heat_level>0 and heat_pot>0.0:
+							heat_lost+=int(round(heat_pot))
+						heat_level=0
+						heat_pot=0.0
+						GameEvents.heat_changed.emit(0,0.0)
+						if daily_active:
+							_finish_daily_run()
+						elif int(progress.points)>best:
 							best=int(progress.points)
 							save_best()
+						objectives.flush()
 						ghost.end_run(progress.points)
 						audio.play_fx("crash")
 						particles.burst(car.position+Vector3(0,0.7,-0.6),Color("#ff7447"),42,1.3)
@@ -551,6 +636,7 @@ func _physics_process(dt: float) -> void:
 				"coin":
 					var coin_mult_before: int=progress.multiplier
 					progress.coin()
+					GameEvents.coin_collected.emit(1)
 					if progress.multiplier!=coin_mult_before:
 						GameEvents.multiplier_changed.emit(progress.multiplier,coin_mult_before)
 					if lan.running:
@@ -574,13 +660,16 @@ func _physics_process(dt: float) -> void:
 			_release_object_node(item)
 			objects.remove_at(i)
 		elif item.kind=="coin" and n.position.z>2.3:
-			var miss_before:int=progress.multiplier
-			if progress.miss():
-				notify("SHIELD SAVED")
-				audio.play_fx("shield")
-			elif progress.multiplier!=miss_before:
-				GameEvents.multiplier_changed.emit(progress.multiplier,miss_before)
-			resolve_trail(item.trail,false)
+			# Only authored coin trails demand a perfect collection. Boss showers and
+			# slam-generated rewards use trail -1 and can span all three lanes.
+			if trails.has(item.trail):
+				var miss_before:int=progress.multiplier
+				if progress.miss():
+					notify("SHIELD SAVED")
+					audio.play_fx("shield")
+				elif progress.multiplier!=miss_before:
+					GameEvents.multiplier_changed.emit(progress.multiplier,miss_before)
+				resolve_trail(item.trail,false)
 			_release_object_node(item)
 			objects.remove_at(i)
 		elif n.position.z>3 and Collision.is_hazard(item.kind) and not item.passed:
@@ -608,6 +697,7 @@ func _physics_process(dt: float) -> void:
 		ghost.hide_ghost()
 	hud.refresh(progress,travel,nitro,ammo,speed,boost,boost_cooldown,rail_beam_ready)
 	hud.set_reload(reload_active,reload_cursor,reload_sweet_min,reload_sweet_max)
+	hud.set_heat(heat_level,heat_pot)
 	if not camera_rig.active:
 		camera_rig.begin_race()
 	var min_speed:=float(difficulty_preset.start_speed)
@@ -616,6 +706,48 @@ func _physics_process(dt: float) -> void:
 	var speed_ratio:=clampf((speed-min_speed)/maxf(max_base-min_speed,0.001),0.0,1.0)
 	juice.advance_visual(dt,speed_ratio,boost>0,true)
 
+func _resolve_heat_gate(choice: String) -> void:
+	match choice:
+		"push":
+			heat_level=mini(3,heat_level+1)
+			notify("HEAT UP x%d / PUSH" % heat_level)
+			audio.play_fx("perk")
+			GameEvents.heat_gate_resolved.emit("push",0.0)
+		"bank":
+			var banked:=int(round(heat_pot))
+			if banked>0:
+				progress.points+=heat_pot
+				notify("BANKED +%d / HEAT CLEAR" % banked)
+				audio.play_fx("coin")
+			else:
+				notify("HEAT CLEAR")
+			heat_level=0
+			heat_pot=0.0
+			GameEvents.heat_gate_resolved.emit("bank",float(banked))
+		_:
+			if heat_level>0:
+				notify("HEAT KEPT x%d" % heat_level)
+			else:
+				notify("HEAT GATE / NO CHANGE")
+			GameEvents.heat_gate_resolved.emit("keep",heat_pot)
+	GameEvents.heat_changed.emit(heat_level,heat_pot)
+
+func _on_objective_completed(title: String, reward: int) -> void:
+	notify("CONTRACT COMPLETE / %s (+%d GOLD)" % [title,reward])
+	audio.play_fx("perk")
+	if menus:
+		menus.refresh_settings()
+
+func _finish_daily_run() -> void:
+	if not daily_active or daily_recorded or daily_date=="":
+		return
+	daily_recorded=true
+	if travel<5.0:
+		return
+	daily_result=Daily.record_result(daily_date,int(progress.points))
+	if menus:
+		menus.refresh_settings()
+
 func _contract_changed(contract_id: String) -> void:
 	if playing or paused or wipeout_pending:
 		return
@@ -623,11 +755,30 @@ func _contract_changed(contract_id: String) -> void:
 	GameEvents.contract_changed.emit(contract.id)
 
 func _cosmetics_changed(_kind: String) -> void:
-	CarCosmetics.apply(car,geometry,int(settings.paint),int(settings.exhaust_color),int(settings.turret_style),boss_wins)
+	CarCosmetics.apply(car,geometry,int(settings.paint),int(settings.exhaust_color),int(settings.turret_style),boss_wins,true,Storage.load_gold_medals())
 	applied_paint=int(settings.paint)
 
 func _boss_spawn_mine(lane: int, z: float) -> void:
+	if heat_gate.active and absf(heat_gate.gate.position.z-z)<wave_director.choice_clearance(travel):
+		return
+	var occupied: Dictionary={}
+	for item in objects:
+		if Collision.is_hazard(item.kind) and absf(item.node.position.z-z)<6.0:
+			occupied[clampi(roundi(item.node.position.x/2.35)+1,0,2)]=true
+	if occupied.has(lane) or occupied.size()>=2:
+		return
 	spawn("mine",lane,z)
+
+func _heat_gate_clear() -> bool:
+	if heat_gate.active or travel<heat_gate.next_gate_distance:
+		return true
+	var clearance: float=wave_director.choice_clearance(travel-HeatGate.SPAWN_Z)
+	for item in objects:
+		if absf(item.node.position.z-HeatGate.SPAWN_Z)>clearance:
+			continue
+		if Collision.is_hazard(item.kind) or item.kind in ["ramp","coin"]:
+			return false
+	return true
 
 func _on_boss_defeated() -> void:
 	var pos: Vector3=boss.defeat_position
@@ -809,6 +960,12 @@ func resolve_trail(id: int, collected: bool) -> void:
 			progress.perfect_trail()
 			notify("PERFECT TRAIL / SHIELD")
 			audio.play_fx("perk")
+		var encounter_result: Dictionary=wave_director.resolve_encounter(int(trail.get("encounter",0)),not trail.missed)
+		if not encounter_result.is_empty():
+			var bonus: int=int(encounter_result.bonus)
+			var awarded:=roundi(bonus*progress.multiplier*float(progress.score_multiplier))
+			progress.bonus(bonus,12)
+			notify("%s CLEAR / +%d" % [encounter_result.label,awarded])
 		trails.erase(id)
 
 func notify(message: String) -> void:
@@ -836,7 +993,7 @@ func apply_settings() -> void:
 		var mode := DisplayServer.WINDOW_MODE_FULLSCREEN if settings.fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
 		if DisplayServer.window_get_mode()!=mode: DisplayServer.window_set_mode(mode)
 	if applied_paint!=settings.paint:
-		CarCosmetics.apply(car,geometry,int(settings.paint),int(settings.exhaust_color),int(settings.turret_style),boss_wins)
+		CarCosmetics.apply(car,geometry,int(settings.paint),int(settings.exhaust_color),int(settings.turret_style),boss_wins,true,Storage.load_gold_medals())
 		applied_paint=settings.paint
 	if not settings.ghost_enabled:
 		ghost.hide_ghost()
@@ -845,6 +1002,10 @@ func apply_settings() -> void:
 	hud.update_settings(settings)
 
 func return_to_title() -> void:
+	if not lan.running:
+		objectives.flush()
+	if daily_active and playing and not lan.running:
+		_finish_daily_run()
 	if ghost.recording_active and not lan.running:
 		ghost.end_run(progress.points)
 	ghost.hide_ghost()
@@ -867,7 +1028,7 @@ func return_to_title() -> void:
 	day_cycle.show_title()
 	if menus:
 		menus.set_boss_wins(boss_wins)
-	CarCosmetics.apply(car,geometry,int(settings.paint),int(settings.exhaust_color),int(settings.turret_style),boss_wins)
+	CarCosmetics.apply(car,geometry,int(settings.paint),int(settings.exhaust_color),int(settings.turret_style),boss_wins,true,Storage.load_gold_medals())
 	hud.hide()
 	menus.refresh_settings()
 	show_menu("LANE DASH","%d POINTS" % best,"PLAY")
@@ -887,7 +1048,18 @@ func finish_wipeout() -> void:
 	await get_tree().create_timer(0.32).timeout
 	if not wipeout_pending: return
 	wipeout_pending=false
-	show_menu("WIPEOUT","%s  •  %s  •  %d points / %.0f m / Best %d" % [Difficulty.label(active_difficulty),Contract.caption(contract.id),int(progress.points),travel,best],"RUN IT BACK")
+	var wipeout_detail: String
+	if daily_active and not daily_result.is_empty():
+		wipeout_detail="DAILY %s  •  STREAK %d  •  BEST %d  •  %d pts / %.0f m  •  +%d GOLD%s" % [
+			daily_date,int(daily_result.get("streak",1)),int(daily_result.get("best_score",0)),
+			int(progress.points),travel,int(daily_result.get("payout",0)),
+			"  •  NEW DAILY BEST" if bool(daily_result.get("new_best",false)) else "",
+		]
+	else:
+		wipeout_detail="%s  •  %s  •  %d points / %.0f m / Best %d" % [Difficulty.label(active_difficulty),Contract.caption(contract.id),int(progress.points),travel,best]
+	if heat_lost>0:
+		wipeout_detail+="  •  HEAT LOST %d" % heat_lost
+	show_menu("WIPEOUT",wipeout_detail,"RUN IT BACK")
 func toggle_fullscreen() -> void:
 	settings.fullscreen=not settings.fullscreen
 	menus.changed()
@@ -910,14 +1082,8 @@ func setup_lan() -> void:
 	add_child(lan)
 	lan_ui.session=lan
 	add_child(lan_ui)
-	var button:=Button.new()
-	lan_button=button
-	button.text="LAN MULTIPLAYER"
-	button.custom_minimum_size.y=44
-	menus.home.add_child(button)
-	menus.home.move_child(button,2)
-	menus.attach_ui_sounds(button)
-	button.pressed.connect(func():
+	lan_button=menus.home.get_node("DailyRow/Lan")
+	lan_button.pressed.connect(func():
 		menus.hide_menu()
 		lan_ui.lobby_view())
 	lan_ui.back_requested.connect(return_to_title)

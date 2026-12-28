@@ -2,6 +2,7 @@ extends Node3D
 ## 3D comic-inked garage turntable used inside the Garage page preview.
 
 const CarCosmetics = preload("res://src/render/models/car_cosmetics.gd")
+const Storage = preload("res://src/core/storage.gd")
 const SignFont = preload("res://assets/fonts/bungee-400.woff2")
 var turntable: Node3D
 var car: Node3D
@@ -110,7 +111,7 @@ func _build_stage() -> void:
 func refresh_cosmetics() -> void:
 	if settings==null or car==null:
 		return
-	CarCosmetics.apply(car,geometry,int(settings.paint),int(settings.exhaust_color),int(settings.turret_style),boss_wins)
+	CarCosmetics.apply(car,geometry,int(settings.paint),int(settings.exhaust_color),int(settings.turret_style),boss_wins,true,Storage.load_gold_medals())
 
 func set_boss_wins(wins: int) -> void:
 	boss_wins=wins

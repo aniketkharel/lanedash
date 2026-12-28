@@ -5,6 +5,7 @@ signal settings_changed
 signal difficulty_changed(difficulty: String)
 signal contract_changed(contract: String)
 signal cosmetics_changed(kind: String)
+signal daily_changed(enabled: bool)
 
 const SettingsData = preload("res://src/core/settings.gd")
 const Difficulty = preload("res://src/game/difficulty.gd")
@@ -20,6 +21,16 @@ const GarageHubScene = preload("res://scenes/ui/garage_hub.tscn")
 const Storage = preload("res://src/core/storage.gd")
 const UI_HOVER_SOUND = preload("res://assets/audio/ui_hover.wav")
 const UI_SELECT_SOUND = preload("res://assets/audio/ui_select.wav")
+const Daily = preload("res://src/game/daily_challenge.gd")
+const MiniContracts = preload("res://src/game/mini_contracts.gd")
+const CONTRACT_CAPTIONS := {
+	"standard": "STANDARD 1x",
+	"hyper": "HYPER 1.5x",
+	"glass": "GLASS 2x",
+	"overdrive": "OVERDRIVE 2.5x",
+}
+@export var title_card_style: StyleBox
+@export var title_badge_style: StyleBox
 var settings: SettingsData
 var model_library: Resource
 var current_page: String = "home"
@@ -32,12 +43,17 @@ var geometry
 var boss_wins: int=0
 var hover_sound: AudioStreamPlayer
 var select_sound: AudioStreamPlayer
+var daily_mode: bool=false
+var objectives_path: String="user://profile.cfg"
+var title_detail: String="0 POINTS"
 
 @onready var screen: Control = $Screen
 @onready var card: PanelContainer = $Screen/Card
 @onready var home: VBoxContainer = $Screen/Card/Home
-@onready var difficulty_button: Button = $Screen/Card/Home/PlayRow/Difficulty
-@onready var contract_button: Button = $Screen/Card/Home/ContractRow/Contract
+@onready var difficulty_button: Button = $Screen/Card/Home/RaceSetup/Difficulty
+@onready var contract_button: Button = $Screen/Card/Home/RaceSetup/Contract
+@onready var daily_button: Button = $Screen/Card/Home/DailyRow/Daily
+@onready var objectives_toggle: Button = $Screen/Card/Home/ObjectivesToggle
 @onready var options: VBoxContainer = $Screen/Card/Settings
 @onready var controls: VBoxContainer = $Screen/Card/Controls
 @onready var garage: VBoxContainer = $Screen/Card/Garage
@@ -54,6 +70,9 @@ func _ready() -> void:
 	home.get_node("PlayRow/Play").pressed.connect(func(): action_requested.emit())
 	difficulty_button.pressed.connect(func(): _cycle_difficulty(1))
 	contract_button.pressed.connect(func(): _cycle_contract(1))
+	daily_button.pressed.connect(_toggle_daily)
+	objectives_toggle.pressed.connect(_toggle_objectives)
+	screen.resized.connect(_layout_menu)
 	home.get_node("Options/Garage").pressed.connect(func(): show_page("garage"))
 	home.get_node("Options/Settings").pressed.connect(func(): show_page("settings"))
 	home.get_node("Options/Controls").pressed.connect(func(): open_controls("home"))
@@ -122,7 +141,7 @@ func _refresh_garage_labels() -> void:
 	var paint_idx:=clampi(int(settings.paint),0,Appearance.NAMES.size()-1)
 	garage.get_node("PaintName").text=Appearance.NAMES[paint_idx].to_upper()
 	if garage.has_node("Flame"):
-		var flame_idx:=CarCosmetics.resolved_flame(int(settings.exhaust_color),boss_wins)
+		var flame_idx:=CarCosmetics.resolved_flame(int(settings.exhaust_color),boss_wins,Storage.load_gold_medals())
 		var turret_idx:=CarCosmetics.resolved_turret(int(settings.turret_style),boss_wins)
 		garage.get_node("Flame").text="FLAME  /  %s" % CarCosmetics.FLAME_NAMES[flame_idx]
 		garage.get_node("Turret").text="TURRET  /  %s" % CarCosmetics.TURRET_NAMES[turret_idx]
@@ -140,8 +159,8 @@ func set_boss_wins(wins: int) -> void:
 	_refresh_garage_labels()
 
 func refresh_settings() -> void:
-	difficulty_button.caption=Difficulty.label(settings.difficulty)
-	contract_button.caption=Contract.caption(settings.contract)
+	_refresh_daily_caption()
+	_refresh_objectives()
 	_refresh_garage_labels()
 	options.get_node("Volume").set_value_no_signal(settings.volume*100)
 	options.get_node("VolumeLabel").text="VOLUME  %d%%" % roundi(settings.volume*100)
@@ -154,20 +173,86 @@ func refresh_settings() -> void:
 	for action in settings.keys:
 		controls.get_node(action.capitalize()).text="%s    /    %s" % [action.to_upper(),OS.get_keycode_string(settings.keys[action])]
 
+func _refresh_objectives() -> void:
+	if not home.has_node("Objectives"):
+		return
+	var box:=home.get_node("Objectives")
+	var date_str:=Daily.today()
+	var objectives:=MiniContracts.preview(date_str,objectives_path)
+	var completed:=0
+	for i in range(3):
+		var label:=box.get_node("Line%d" % i) as Label
+		if i>=objectives.size():
+			label.text=""
+			continue
+		var obj: Dictionary=objectives[i]
+		if bool(obj.completed):
+			completed+=1
+			label.text="✓  %s  ·  DONE" % str(obj.title)
+			label.add_theme_color_override("font_color",Color("#ffd35c"))
+		else:
+			label.text="%s   %d/%d" % [str(obj.title),int(float(obj.progress)),int(float(obj.target))]
+			label.add_theme_color_override("font_color",Color(0.68,0.79,0.89,1))
+	var marker:="−" if box.visible else "+"
+	objectives_toggle.text="DAILY GOALS %d/%d  ·  %d GOLD   %s" % [completed,objectives.size(),Storage.load_gold_medals(objectives_path),marker]
+
+func _toggle_objectives() -> void:
+	var box: Control=home.get_node("Objectives")
+	box.visible=not box.visible
+	_refresh_objectives()
+	_layout_menu.call_deferred()
+
+func _refresh_daily_caption() -> void:
+	var date_str:=Daily.today()
+	var selected_difficulty:=Daily.difficulty_for_date(date_str) if daily_mode else settings.difficulty
+	var selected_contract:="standard" if daily_mode else settings.contract
+	difficulty_button.caption=Difficulty.label(selected_difficulty)
+	contract_button.caption=CONTRACT_CAPTIONS[Contract.resolve(selected_contract)]
+	contract_button.tooltip_text="%s · Left/Right to change" % Contract.caption(selected_contract)
+	difficulty_button.disabled=daily_mode
+	contract_button.disabled=daily_mode
+	daily_button.caption="DAILY SELECTED" if daily_mode else "DAILY RUN"
+	if daily_mode:
+		daily_button.add_theme_color_override("font_color",Color("#79eee2"))
+	else:
+		daily_button.remove_theme_color_override("font_color")
+	daily_button.tooltip_text="%s · Fixed track and daily streak" % Daily.preset_caption(date_str)
+	if home_mode!="title":
+		return
+	var heading: Label=home.get_node("RunBadge/Row/Texts/Heading")
+	var detail: Label=home.get_node("RunBadge/Row/Texts/Detail")
+	home.get_node("PlayRow/Play").caption="PLAY DAILY" if daily_mode else "PLAY"
+	if daily_mode:
+		var state:=Daily.load_state()
+		var streak:=int(state.streak) if int(state.last_day)>=Daily.day_number(date_str)-1 else 0
+		var daily_best:=int(state.best_score) if str(state.best_date)==date_str else 0
+		heading.text="DAILY BEST · STREAK %d" % streak
+		detail.text="%d POINTS" % daily_best
+	else:
+		heading.text="BEST RUN · %s" % Difficulty.label(settings.difficulty)
+		detail.text=title_detail
+
+func _toggle_daily() -> void:
+	if home_mode!="title" or current_page!="home":
+		return
+	daily_mode=not daily_mode
+	_refresh_daily_caption()
+	daily_changed.emit(daily_mode)
+
 func changed() -> void:
 	settings.save_settings()
 	refresh_settings()
 	settings_changed.emit()
 
 func _cycle_difficulty(direction: int) -> void:
-	if home_mode!="title" or current_page!="home":
+	if home_mode!="title" or current_page!="home" or daily_mode:
 		return
 	settings.set_difficulty(Difficulty.next(settings.difficulty,direction))
 	changed()
 	difficulty_changed.emit(settings.difficulty)
 
 func _cycle_contract(direction: int) -> void:
-	if home_mode!="title" or current_page!="home":
+	if home_mode!="title" or current_page!="home" or daily_mode:
 		return
 	settings.set_contract(Contract.next(settings.contract,direction))
 	changed()
@@ -175,9 +260,8 @@ func _cycle_contract(direction: int) -> void:
 
 func set_title_best(best: int, difficulty: String) -> void:
 	settings.set_difficulty(difficulty)
-	difficulty_button.caption=Difficulty.label(settings.difficulty)
-	if home_mode=="title":
-		home.get_node("RunBadge/Row/Texts/Detail").text="%d POINTS" % best
+	title_detail="%d POINTS" % best
+	_refresh_daily_caption()
 
 func _volume(value: float) -> void:
 	settings.volume=value/100.0
@@ -190,7 +274,7 @@ func _paint(direction: int) -> void:
 	cosmetics_changed.emit("paint")
 
 func _cycle_flame(direction: int) -> void:
-	var flames:=CarCosmetics.unlocked_flames(boss_wins)
+	var flames:=CarCosmetics.unlocked_flames(boss_wins,Storage.load_gold_medals())
 	settings.exhaust_color=posmod(int(settings.exhaust_color)+direction,flames)
 	_apply_garage_cosmetics()
 	changed()
@@ -260,22 +344,8 @@ func show_page(page: String) -> void:
 	garage.visible=page=="garage"
 	$Screen/Shade.visible=page!="home" or home_mode!="title"
 	$Screen/Logo.visible=page=="home" and home_mode=="title"
-	$Screen/Tagline.visible=page=="home" and home_mode=="title"
-	card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM if page=="home" else Control.PRESET_CENTER)
-	card.offset_left=-280
-	card.offset_right=280
-	if page=="home":
-		card.offset_top=-356
-		card.offset_bottom=-24
-	elif page=="garage":
-		card.offset_top=-305
-		card.offset_bottom=305
-	elif page=="settings":
-		card.offset_top=-315
-		card.offset_bottom=315
-	else:
-		card.offset_top=-245
-		card.offset_bottom=245
+	_layout_menu()
+	_layout_menu.call_deferred()
 	if page=="home":
 		home.get_node("PlayRow/Play").grab_focus()
 	elif page=="settings":
@@ -284,6 +354,42 @@ func show_page(page: String) -> void:
 		controls.get_node("Left").grab_focus()
 	elif page=="garage":
 		garage.get_node("Paints/Next").grab_focus()
+
+func _layout_menu() -> void:
+	var title:=current_page=="home" and home_mode=="title"
+	var wide:=screen.size.x>=940.0 and screen.size.x>screen.size.y*1.25
+	var badge: PanelContainer=home.get_node("RunBadge")
+	var logo: Label=$Screen/Logo
+	card.set_decorated(not title)
+	if title:
+		card.add_theme_stylebox_override("panel",title_card_style)
+		badge.add_theme_stylebox_override("panel",title_badge_style)
+		var width:=minf(432.0 if wide else 540.0,screen.size.x-36.0)
+		card.set_anchors_preset(Control.PRESET_BOTTOM_LEFT if wide else Control.PRESET_CENTER_BOTTOM)
+		card.offset_left=26.0 if wide else -width*0.5
+		card.offset_right=card.offset_left+width
+		card.offset_bottom=-24.0
+		card.offset_top=card.offset_bottom-card.get_combined_minimum_size().y
+		logo.horizontal_alignment=HORIZONTAL_ALIGNMENT_LEFT if wide else HORIZONTAL_ALIGNMENT_CENTER
+		return
+	card.remove_theme_stylebox_override("panel")
+	badge.remove_theme_stylebox_override("panel")
+	card.set_anchors_preset(Control.PRESET_CENTER_BOTTOM if current_page=="home" else Control.PRESET_CENTER)
+	var half_width:=minf(280.0,(screen.size.x-28.0)*0.5)
+	card.offset_left=-half_width
+	card.offset_right=half_width
+	if current_page=="home":
+		card.offset_top=-356
+		card.offset_bottom=-24
+	elif current_page=="garage":
+		card.offset_top=-305
+		card.offset_bottom=305
+	elif current_page=="settings":
+		card.offset_top=-315
+		card.offset_bottom=315
+	else:
+		card.offset_top=-245
+		card.offset_bottom=245
 
 func back() -> void:
 	binding=""
@@ -300,13 +406,14 @@ func show_menu(heading: String, detail: String, action: String) -> void:
 	var badge_icon: TextureRect=home.get_node("RunBadge/Row/Icon")
 	var exit_button := home.get_node("Exit")
 	if home_mode=="title":
+		title_detail=detail
 		heading_label.theme_type_variation=&"CaptionLabel"
 		heading_label.text="BEST RUN"
 		heading_label.add_theme_font_size_override("font_size",13)
 		heading_label.add_theme_color_override("font_color",Color(0.64,0.79,0.9,1))
 		detail_label.theme_type_variation=&"DisplayLabel"
 		detail_label.text=detail
-		detail_label.add_theme_font_size_override("font_size",27)
+		detail_label.add_theme_font_size_override("font_size",23)
 		detail_label.add_theme_color_override("font_color",Color(1,0.86,0.52,1))
 		badge_icon.texture=ICON_TROPHY
 		exit_button.caption="QUIT"
@@ -336,8 +443,12 @@ func show_menu(heading: String, detail: String, action: String) -> void:
 		exit_button.caption="MAIN MENU"
 		exit_button.glyph=ICON_BACK
 	home.get_node("PlayRow/Play").caption=action
-	home.get_node("PlayRow/Difficulty").visible=home_mode=="title"
-	home.get_node("ContractRow").visible=home_mode=="title"
+	home.get_node("RaceSetup").visible=home_mode=="title"
+	home.get_node("DailyRow").visible=home_mode=="title"
+	objectives_toggle.visible=home_mode=="title"
+	home.get_node("Objectives").hide()
+	_refresh_daily_caption()
+	_refresh_objectives()
 	home.get_node("Options/Garage").visible=home_mode!="pause"
 	screen.show()
 	show_page("home")

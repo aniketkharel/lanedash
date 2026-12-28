@@ -1,4 +1,4 @@
-[gd_resource type="Resource" load_steps=13 format=3]
+[gd_resource type="Resource" load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://src/render/models/model_library.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/models/car.tscn" id="2"]
@@ -12,6 +12,8 @@
 [ext_resource type="PackedScene" path="res://scenes/models/cone_pair.tscn" id="10"]
 [ext_resource type="PackedScene" path="res://scenes/models/left.tscn" id="11"]
 [ext_resource type="PackedScene" path="res://scenes/models/right.tscn" id="12"]
+[ext_resource type="PackedScene" path="res://scenes/models/cargo.tscn" id="13"]
+[ext_resource type="PackedScene" path="res://scenes/models/tire.tscn" id="14"]
 
 [resource]
 script = ExtResource("1")
@@ -26,3 +28,5 @@ ramp = ExtResource("9")
 cone_pair = ExtResource("10")
 left = ExtResource("11")
 right = ExtResource("12")
+cargo = ExtResource("13")
+tire = ExtResource("14")

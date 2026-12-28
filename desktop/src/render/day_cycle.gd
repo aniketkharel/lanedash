@@ -3,6 +3,7 @@ extends RefCounted
 ## Colors are adapted to the quieter comic palette used by the 3D renderer.
 
 const DAY_CYCLE_SECONDS := 150.0
+const Weather = preload("res://src/render/weather_director.gd")
 const RACE_START_SECONDS := 112.5
 const CYCLE_PHASES := ["night", "dawn", "day", "dusk"]
 const THEME_HZ := 4.0
@@ -328,6 +329,7 @@ var fill_light: DirectionalLight3D
 var skyline_material: ShaderMaterial
 var mountain_materials: Array = []
 var theme: Dictionary = {}
+var weather := Weather.new()
 var cycle_time: float = RACE_START_SECONDS
 var phase: String = "dusk"
 var _race_active: bool = false
@@ -343,6 +345,7 @@ func bind(game_node: Node, shared_geometry, road_controller, roadside_controller
 	road=road_controller
 	roadside=roadside_controller
 	camera=race_camera
+	weather.build(game_node)
 	var env_node:=game_node.get_node_or_null("Environment") as Node3D
 	if env_node==null:
 		return
@@ -365,6 +368,7 @@ func bind(game_node: Node, shared_geometry, road_controller, roadside_controller
 func show_title() -> void:
 	_race_active=false
 	_lan_mode=false
+	weather.reset(0)
 	cycle_time=RACE_START_SECONDS
 	_apply(true)
 	if game and game.hud and game.hud.has_method("set_cycle"):
@@ -373,6 +377,10 @@ func show_title() -> void:
 func start_race(lan_mode: bool=false) -> void:
 	_race_active=true
 	_lan_mode=lan_mode
+	var seed_value: int=0
+	if game:
+		seed_value=game.lan_rng.seed if lan_mode else game.rng.seed
+	weather.reset(seed_value)
 	cycle_time=RACE_START_SECONDS
 	_apply(true)
 	if game and game.hud and game.hud.has_method("set_cycle"):
@@ -384,6 +392,7 @@ func advance_solo(dt: float) -> void:
 	cycle_time+=dt
 	_apply_if_due()
 	_smooth_sun(dt,false)
+	_animate_weather()
 
 func drive_lan(host_elapsed: float, dt: float) -> void:
 	if not _race_active or not _lan_mode:
@@ -393,6 +402,7 @@ func drive_lan(host_elapsed: float, dt: float) -> void:
 	cycle_time+=(target-cycle_time)*(1.0-exp(-minf(dt*5.0,1.0)))
 	_apply_if_due()
 	_smooth_sun(dt,false)
+	_animate_weather()
 
 func set_cycle_time(seconds: float) -> void:
 	_race_active=true
@@ -411,11 +421,16 @@ func _apply(force: bool) -> void:
 	_last_bucket=floori(cycle_time*THEME_HZ)
 	theme=sample(cycle_time)
 	phase=str(theme.get("phase","dusk"))
+	weather.compose(theme,maxf(0.0,cycle_time-RACE_START_SECONDS),_race_active)
 	_apply_theme(theme)
+	_animate_weather()
 	if game and game.hud and game.hud.has_method("set_cycle"):
 		game.hud.set_cycle(phase)
 	if force:
 		_smooth_sun(0.0,true)
+
+func _animate_weather() -> void:
+	weather.animate(maxf(0.0,cycle_time-RACE_START_SECONDS),road.scene_travel if road else 0.0)
 
 func _apply_theme(t: Dictionary) -> void:
 	if sky_material:
@@ -433,6 +448,7 @@ func _apply_theme(t: Dictionary) -> void:
 		sky_material.set_shader_parameter("streak_color",t.streak_color)
 		sky_material.set_shader_parameter("streak_warm_color",t.streak_warm_color)
 		sky_material.set_shader_parameter("streak_alpha",float(t.streak_alpha))
+		sky_material.set_shader_parameter("weather_cloud",float(t.weather_cloud))
 	if sun_material:
 		sun_material.set_shader_parameter("top_color",t.sun_top)
 		sun_material.set_shader_parameter("bottom_color",t.sun_bottom)
@@ -468,6 +484,7 @@ func _apply_theme(t: Dictionary) -> void:
 			road.asphalt.set_shader_parameter("asphalt_far",t.asphalt_far)
 			road.asphalt.set_shader_parameter("asphalt_stroke",t.asphalt_stroke)
 			road.asphalt.set_shader_parameter("asphalt_edge",t.asphalt_edge)
+			road.asphalt.set_shader_parameter("wetness",float(t.weather_wetness))
 		if road.terrain_material:
 			road.terrain_material.set_shader_parameter("terrain_earth_near",t.terrain_earth_near)
 			road.terrain_material.set_shader_parameter("terrain_earth_far",t.terrain_earth_far)

@@ -11,6 +11,8 @@ extends Resource
 @export var cone_pair: PackedScene
 @export var left: PackedScene
 @export var right: PackedScene
+@export var cargo: PackedScene
+@export var tire: PackedScene
 
 func instantiate(kind: String) -> Node3D:
 	var scene := get(kind) as PackedScene

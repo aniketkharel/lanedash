@@ -8,6 +8,8 @@ const DayCycle = preload("res://src/render/day_cycle.gd")
 const Collision = preload("res://src/game/collision.gd")
 const Contract = preload("res://src/game/contract_manager.gd")
 const CarCosmetics = preload("res://src/render/models/car_cosmetics.gd")
+const Daily = preload("res://src/game/daily_challenge.gd")
+const MiniContracts = preload("res://src/game/mini_contracts.gd")
 
 static func smoke_test(game: Node) -> void:
 	# Headless runs validate audio resources without starting a dummy audio driver playback.
@@ -30,6 +32,8 @@ static func smoke_test(game: Node) -> void:
 	var temp := OS.get_temp_dir().path_join("lane-dash-desktop")
 	DirAccess.make_dir_recursive_absolute(temp)
 	game.ghost.save_path=temp.path_join("smoke-ghost.dat")
+	game.objectives.profile_path=temp.path_join("smoke-contracts.cfg")
+	game.menus.objectives_path=game.objectives.profile_path
 	var config_path := temp.path_join("settings-check.cfg")
 	var test_settings := SettingsData.new()
 	test_settings.volume=0.41
@@ -90,7 +94,7 @@ static func smoke_test(game: Node) -> void:
 	# Difficulty selector: keyboard/controller focus, saving, persistence and Hard profile.
 	var original_difficulty: String=game.settings.difficulty
 	game.menus.show_page("home")
-	var difficulty_button: Button=game.menus.home.get_node("PlayRow/Difficulty")
+	var difficulty_button: Button=game.menus.difficulty_button
 	difficulty_button.grab_focus()
 	var start_difficulty: String=game.settings.difficulty
 	var right_event:=InputEventAction.new()
@@ -255,7 +259,7 @@ static func smoke_test(game: Node) -> void:
 	if profile_backup_exists:
 		profile_backup=FileAccess.get_file_as_bytes("user://profile.cfg")
 	game.menus.show_menu("LANE DASH","%d POINTS" % game.best,"PLAY")
-	var contract_button: Button=game.menus.home.get_node("ContractRow/Contract")
+	var contract_button: Button=game.menus.contract_button
 	contract_button.grab_focus()
 	await game.get_tree().process_frame
 	assert(contract_button.has_focus())
@@ -382,6 +386,121 @@ static func smoke_test(game: Node) -> void:
 	game.settings.turret_style=orig_turret
 	game.menus.changed()
 	game._cosmetics_changed("paint")
+	game.juice.reset_fx()
+	game.reset()
+	# Feature 1: Daily seeded challenge, streak and payout.
+	var daily_path:=temp.path_join("daily-check.cfg")
+	if FileAccess.file_exists(daily_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(daily_path))
+	assert(Daily.seed_for_date("2026-01-01")==Daily.seed_for_date("2026-01-01"))
+	assert(Daily.seed_for_date("2026-01-01")!=Daily.seed_for_date("2026-01-02"))
+	assert(Daily.day_number("2026-01-02")-Daily.day_number("2026-01-01")==1)
+	var d1:=Daily.record_result("2026-01-01",100,daily_path)
+	assert(int(d1.streak)==1 and int(d1.best_score)==100 and bool(d1.new_best) and int(d1.payout)==50)
+	var d2:=Daily.record_result("2026-01-01",80,daily_path)
+	assert(int(d2.streak)==1 and int(d2.best_score)==100 and not bool(d2.new_best) and int(d2.payout)==50)
+	var d3:=Daily.record_result("2026-01-02",120,daily_path)
+	assert(int(d3.streak)==2 and int(d3.payout)==75)
+	var d4:=Daily.record_result("2026-01-04",140,daily_path)
+	assert(int(d4.streak)==1)
+	assert(Storage.load_gold_medals(daily_path)==4)
+	var daily_backup_exists:=FileAccess.file_exists("user://profile.cfg")
+	var daily_backup:=PackedByteArray()
+	if daily_backup_exists:
+		daily_backup=FileAccess.get_file_as_bytes("user://profile.cfg")
+	game.menus.daily_mode=true
+	game.reset()
+	assert(game.daily_active and game.active_difficulty==Daily.difficulty_for_date(Daily.today()))
+	assert(game.contract.id=="standard" and game.rng.seed==Daily.seed_for_date(Daily.today()))
+	game.progress.points=4321.0
+	game.travel=120.0
+	game.daily_recorded=false
+	game._finish_daily_run()
+	assert(game.daily_recorded and not game.daily_result.is_empty() and int(game.daily_result.payout)>0 and int(game.daily_result.streak)>=1)
+	game.playing=false
+	game.menus.show_menu("LANE DASH","%d POINTS" % game.best,"PLAY")
+	assert(game.menus.difficulty_button.disabled and game.menus.contract_button.disabled)
+	game.menus.daily_button.pressed.emit()
+	assert(not game.menus.daily_mode)
+	assert(not game.menus.difficulty_button.disabled and not game.menus.contract_button.disabled)
+	assert(not game.menus.home.get_node("Objectives").visible)
+	game.menus.objectives_toggle.pressed.emit()
+	assert(game.menus.home.get_node("Objectives").visible)
+	game.menus.objectives_toggle.pressed.emit()
+	assert(not game.menus.home.get_node("Objectives").visible)
+	if daily_backup_exists:
+		var daily_restore:=FileAccess.open("user://profile.cfg",FileAccess.WRITE)
+		daily_restore.store_buffer(daily_backup)
+		daily_restore.close()
+	elif FileAccess.file_exists("user://profile.cfg"):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path("user://profile.cfg"))
+	game.reset()
+	# Feature 2: rotating mini-contracts, Gold Medal track and cosmetic unlock.
+	var mini_path:=temp.path_join("mini-check.cfg")
+	if FileAccess.file_exists(mini_path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(mini_path))
+	var preview_a:=MiniContracts.preview("2026-01-01",mini_path)
+	var preview_b:=MiniContracts.preview("2026-01-01",mini_path)
+	assert(preview_a.size()==3 and str(preview_a[0].id)==str(preview_b[0].id))
+	var mini:=MiniContracts.new()
+	mini.begin("2026-01-01",mini_path)
+	assert(mini.objectives.size()==3)
+	var completed_events:Array=[]
+	mini.objective_completed.connect(func(title,reward): completed_events.append([title,reward]))
+	var target_metric:=str(mini.objectives[0].metric)
+	var target_amount:=float(mini.objectives[0].target)
+	mini.record(target_metric,target_amount)
+	assert(completed_events.size()==1 and bool(mini.objectives[0].completed))
+	assert(Storage.load_gold_medals(mini_path)>=1)
+	mini.flush()
+	mini.free()
+	assert(CarCosmetics.unlocked_flames(0,4)==2 and CarCosmetics.unlocked_flames(0,5)==3)
+	assert(game.objectives.active and game.objectives.objectives.size()==3)
+	var contract_metric:=str(game.objectives.objectives[0].metric)
+	var contract_target:=float(game.objectives.objectives[0].target)
+	var medals_before:=Storage.load_gold_medals(game.objectives.profile_path)
+	game.objectives.record(contract_metric,contract_target)
+	assert(bool(game.objectives.objectives[0].completed))
+	assert(Storage.load_gold_medals(game.objectives.profile_path)>=medals_before)
+	assert(game.menus.home.get_node("Objectives/Line0").text.find("DONE")>=0)
+	# Feature 3: Risk/Reward Heat Gates (BANK / KEEP / PUSH).
+	game.reset()
+	assert(not game.heat_gate.active and not game.heat_gate.gate.visible)
+	assert(game.heat_gate.advance(0.016,0.0,game.heat_gate.next_gate_distance,0.0,true)=="spawn")
+	assert(game.heat_gate.active and game.heat_gate.gate.visible)
+	game.reset()
+	game.heat_gate.active=true
+	game.heat_gate.resolved=false
+	game.heat_gate.gate.visible=true
+	game.heat_gate.gate.position=Vector3(0,0,-0.05)
+	game.car.position.x=2.35
+	game._physics_process(1.0/60.0)
+	assert(game.heat_level==1)
+	for i in range(10):
+		game._physics_process(1.0/60.0)
+	assert(game.heat_pot>0.0 and game.hud.heat_label.text.begins_with("HEAT x1"))
+	game.heat_gate.active=true
+	game.heat_gate.resolved=false
+	game.heat_gate.gate.visible=true
+	game.heat_gate.gate.position=Vector3(0,0,-0.05)
+	assert(game.heat_gate.advance(0.016,0.5,game.travel,0.0,true)=="keep")
+	game.heat_gate.active=true
+	game.heat_gate.resolved=false
+	game.heat_gate.gate.visible=true
+	game.heat_gate.gate.position=Vector3(0,0,-0.05)
+	game.car.position.x=-2.35
+	var bank_points_before: float=game.progress.points
+	var bank_pot: float=game.heat_pot
+	game._physics_process(1.0/60.0)
+	assert(game.heat_level==0 and is_equal_approx(game.heat_pot,0.0))
+	assert(game.progress.points>=bank_points_before+bank_pot-1.0)
+	assert(game.hud.heat_label.text=="")
+	game.heat_level=2
+	game.heat_pot=500.0
+	game.progress.shield=0
+	game.spawn("barrier",0,0.0)
+	game._physics_process(1.0/60.0)
+	assert(not game.playing and game.heat_lost>=500 and game.heat_level==0)
 	game.juice.reset_fx()
 	game.reset()
 	# Fixed cycle captures/frames keep the HUD phase label in sync.

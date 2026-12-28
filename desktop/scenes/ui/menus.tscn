@@ -1,4 +1,4 @@
-[gd_scene load_steps=9 format=3]
+[gd_scene load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://src/ui/menus.gd" id="1"]
 [ext_resource type="Theme" path="res://assets/ui/menu_theme.tres" id="2"]
@@ -9,9 +9,36 @@
 [ext_resource type="FontFile" path="res://assets/fonts/bungee-400.woff2" id="7"]
 [ext_resource type="Script" path="res://src/ui/menu_panel.gd" id="8"]
 
+[sub_resource type="StyleBoxFlat" id="TitleCard"]
+content_margin_left = 18.0
+content_margin_top = 16.0
+content_margin_right = 18.0
+content_margin_bottom = 12.0
+bg_color = Color(0.043, 0.059, 0.102, 0.94)
+border_width_left = 1
+border_width_top = 1
+border_width_right = 1
+border_width_bottom = 1
+border_color = Color(0.24, 0.33, 0.42, 0.9)
+corner_radius_top_left = 15
+corner_radius_top_right = 15
+corner_radius_bottom_left = 15
+corner_radius_bottom_right = 15
+shadow_color = Color(0.01, 0.02, 0.05, 0.5)
+shadow_size = 12
+shadow_offset = Vector2(0, 6)
+
+[sub_resource type="StyleBoxEmpty" id="TitleBadge"]
+content_margin_left = 4.0
+content_margin_right = 4.0
+content_margin_top = 3.0
+content_margin_bottom = 4.0
+
 [node name="Menus" type="CanvasLayer"]
 layer = 5
 script = ExtResource("1")
+title_card_style = SubResource("TitleCard")
+title_badge_style = SubResource("TitleBadge")
 
 [node name="Screen" type="Control" parent="."]
 layout_mode = 3
@@ -36,32 +63,20 @@ color = Color(0.02, 0.025, 0.055, 0.72)
 layout_mode = 1
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 30.0
-offset_bottom = 124.0
+offset_left = 26.0
+offset_top = 24.0
+offset_right = -26.0
+offset_bottom = 108.0
 theme_override_colors/font_color = Color(1, 0.86, 0.65, 1)
 theme_override_colors/font_outline_color = Color(0.11, 0.045, 0.13, 1)
 theme_override_colors/font_shadow_color = Color(0.94, 0.2, 0.47, 1)
 theme_override_constants/outline_size = 6
 theme_override_constants/shadow_offset_x = 0
-theme_override_constants/shadow_offset_y = 5
+theme_override_constants/shadow_offset_y = 3
 theme_override_fonts/font = ExtResource("7")
 theme_override_font_sizes/font_size = 54
 horizontal_alignment = 1
 text = "LANE DASH"
-
-[node name="Tagline" type="Label" parent="Screen"]
-layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_top = 118.0
-offset_bottom = 144.0
-theme_type_variation = &"CaptionLabel"
-theme_override_colors/font_color = Color(0.69, 0.94, 0.9, 0.92)
-theme_override_colors/font_outline_color = Color(0.05, 0.07, 0.12, 0.85)
-theme_override_constants/outline_size = 4
-theme_override_font_sizes/font_size = 12
-horizontal_alignment = 1
-text = "N E O N   H I G H W A Y   R A C E R"
 
 [node name="Card" type="PanelContainer" parent="Screen"]
 layout_mode = 1
