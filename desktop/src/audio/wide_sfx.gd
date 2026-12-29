@@ -10,6 +10,10 @@ static func ensure(bank) -> void:
 		effects["ballistic_launch"]=make_launch()
 	if not effects.has("ballistic_boom"):
 		effects["ballistic_boom"]=make_boom()
+	if not effects.has("interceptor_alert"):
+		effects["interceptor_alert"]=make_alert()
+	if not effects.has("interceptor_shot"):
+		effects["interceptor_shot"]=make_shot()
 
 static func _to_stream(samples: PackedFloat32Array) -> AudioStreamWAV:
 	var data:=PackedByteArray()
@@ -77,4 +81,46 @@ static func make_boom() -> AudioStreamWAV:
 	for i in range(fade):
 		var idx:=count-1-i
 		samples[idx]*=float(i)/float(fade)
+	return _to_stream(samples)
+
+static func make_alert() -> AudioStreamWAV:
+	var duration:=0.56
+	var count:=int(duration*RATE)
+	var samples:=PackedFloat32Array()
+	samples.resize(count)
+	var phase:=0.0
+	for i in range(count):
+		var t:=float(i)/float(RATE)
+		var first:=t<0.22
+		var local:=t if first else t-0.28
+		var env:=0.0
+		if first:
+			env=sin(clampf(local/0.22,0.0,1.0)*PI)
+		elif local>=0.0 and local<0.24:
+			env=sin(clampf(local/0.24,0.0,1.0)*PI)*0.9
+		var freq:=980.0 if first else 735.0
+		phase+=TAU*freq/float(RATE)
+		var tone:=sin(phase)*0.5+sin(phase*2.0)*0.16
+		samples[i]=tanh(tone*1.2)*env*0.62
+	return _to_stream(samples)
+
+static func make_shot() -> AudioStreamWAV:
+	var duration:=0.26
+	var count:=int(duration*RATE)
+	var samples:=PackedFloat32Array()
+	samples.resize(count)
+	var phase:=0.0
+	var noise:=0.0
+	for i in range(count):
+		var t:=float(i)/float(RATE)
+		var u:=t/duration
+		var freq:=lerpf(1500.0,190.0,u*u)
+		phase+=TAU*freq/float(RATE)
+		var raw:=sin(float(i)*12.9898+3.1)*43758.5453
+		raw=fposmod(raw,1.0)*2.0-1.0
+		noise=lerpf(noise,raw,0.25)
+		var env:=pow(1.0-u,1.6)*minf(t/0.006,1.0)
+		var zap:=sin(phase)*0.72+sin(phase*1.5)*0.22
+		var crack:=raw*exp(-t*34.0)*0.5+noise*exp(-t*10.0)*0.28
+		samples[i]=tanh((zap+crack)*1.45)*env*0.8
 	return _to_stream(samples)

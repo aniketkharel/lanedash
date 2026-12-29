@@ -33,12 +33,12 @@ export function setupInstall() {
         await pending.prompt();
         await pending.userChoice;
       } catch {
-        message.textContent = 'Use your browser menu to install Lane Dash.';
+        message.textContent = 'Use your browser menu to install Scattershift.';
         message.hidden = false;
       }
       update();
     } else {
-      message.textContent = ios ? 'In Safari, tap Share → Add to Home Screen → Add.' : 'Use your browser menu to install or add Lane Dash to your home screen. On iPhone, open Share and choose Add to Home Screen.';
+      message.textContent = ios ? 'In Safari, tap Share → Add to Home Screen → Add.' : 'Use your browser menu to install or add Scattershift to your home screen. On iPhone, open Share and choose Add to Home Screen.';
       message.hidden = false;
     }
   };

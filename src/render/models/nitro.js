@@ -34,6 +34,9 @@ export function createNitroAssets() {
   capLeft.translate(-0.185, 1.075, 0);
   const capRight = capLeft.clone();
   capRight.translate(0.37, 0, 0);
+  for (const geometry of [base, body, band, shoulder, neck, valve, capLeft, capRight]) {
+    geometry.scale(0.86, 0.82, 0.86);
+  }
 
   const { geometry, edgeGeometry } = mergeColoredParts(
     [

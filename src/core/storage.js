@@ -1,10 +1,10 @@
+import { TOUCH_STEERING } from './config.js';
+
 export const BEST_KEY = 'laneDash.best';
 export const MUTED_KEY = 'laneDash.muted';
 export const VOLUME_KEY = 'laneDash.volume';
 export const PAINT_KEY = 'laneDash.paint';
 export const TOUCH_KEY = 'laneDash.touchSensitivity';
-export const TOUCH_SENSITIVITY_MIN = 0.5;
-export const TOUCH_SENSITIVITY_MAX = 2.5;
 export const HAPTICS_KEY = 'laneDash.haptics';
 
 export function loadHaptics() {
@@ -15,18 +15,18 @@ export function saveHaptics(enabled) {
   try { window.localStorage.setItem(HAPTICS_KEY, enabled ? '1' : '0'); } catch { return; }
 }
 
-export function loadTouchSensitivity() {
+export function loadTouchSteering() {
   try {
     const raw = window.localStorage.getItem(TOUCH_KEY);
-    if (raw === null || raw === '') return 1;
+    if (Object.hasOwn(TOUCH_STEERING, raw)) return raw;
     const value = Number(raw);
-    if (!Number.isFinite(value) || value <= 0) return 1;
-    return Math.min(TOUCH_SENSITIVITY_MAX, Math.max(TOUCH_SENSITIVITY_MIN, value));
-  } catch { return 1; }
+    if (!Number.isFinite(value) || value <= 0) return 'balanced';
+    return value < 0.85 ? 'gentle' : value >= 1.65 ? 'quick' : 'balanced';
+  } catch { return 'balanced'; }
 }
 
-export function saveTouchSensitivity(value) {
-  try { window.localStorage.setItem(TOUCH_KEY, String(value)); } catch { return; }
+export function saveTouchSteering(preset) {
+  try { window.localStorage.setItem(TOUCH_KEY, preset); } catch { return; }
 }
 
 export function loadBest() {
@@ -149,7 +149,7 @@ export function saveDailyState(state) {
 }
 
 export function defaultProfile() {
-  return { closeCalls: 0, smashed: 0, rivalsWins: 0, boostsUsed: 0, bestStyleRank: 0, runs: 0, objectiveRuns: 0, objectivesCompleted: 0, masteryRuns: 0, unlocked: [], medals: { endless: {}, rivals: {} } };
+  return { closeCalls: 0, smashed: 0, boostsUsed: 0, bestStyleRank: 0, runs: 0, objectiveRuns: 0, objectivesCompleted: 0, masteryRuns: 0, unlocked: [], medals: { endless: {} } };
 }
 
 export function loadProfile() {
@@ -159,7 +159,6 @@ export function loadProfile() {
   return {
     closeCalls: Number.isFinite(saved.closeCalls) ? saved.closeCalls : 0,
     smashed: Number.isFinite(saved.smashed) ? saved.smashed : 0,
-    rivalsWins: Number.isFinite(saved.rivalsWins) ? saved.rivalsWins : 0,
     boostsUsed: Number.isFinite(saved.boostsUsed) ? saved.boostsUsed : 0,
     bestStyleRank: Number.isFinite(saved.bestStyleRank) ? saved.bestStyleRank : 0,
     runs: Number.isFinite(saved.runs) ? saved.runs : 0,
@@ -169,7 +168,6 @@ export function loadProfile() {
     unlocked: Array.isArray(saved.unlocked) ? saved.unlocked.filter((id) => typeof id === 'string') : [],
     medals: {
       endless: saved.medals && typeof saved.medals.endless === 'object' && saved.medals.endless ? { ...saved.medals.endless } : {},
-      rivals: saved.medals && typeof saved.medals.rivals === 'object' && saved.medals.rivals ? { ...saved.medals.rivals } : {},
     },
   };
 }

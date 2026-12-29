@@ -1,18 +1,11 @@
 import { CONTRACTS } from '../core/config.js';
 import { clamp } from '../core/utils.js';
-import { RACE } from '../core/config.js';
 import { PERK_TRACK } from '../game/perks.js';
 
 const round = (value, digits = 3) => {
   const factor = 10 ** digits;
   return Math.round(value * factor) / factor;
 };
-
-function raceTime(seconds) {
-  const tenths = Math.round(seconds * 10);
-  const minutes = Math.floor(tenths / 600);
-  return `${minutes}:${String(Math.floor(tenths / 10) % 60).padStart(2, '0')}.${tenths % 10}`;
-}
 
 export class Hud {
   constructor() {
@@ -53,46 +46,6 @@ export class Hud {
     this.touchCoach = document.getElementById('touchCoach');
     this.cyclePhase = 'night';
 
-    this.racePosition = document.getElementById('racePosition');
-    this.raceHealth = document.getElementById('raceHealth');
-    this.raceHealthPips = Array.from(document.querySelectorAll('#raceHealth i'));
-    this.raceDistance = document.getElementById('raceDistance');
-    this.raceProgressBar = document.getElementById('raceProgressBar');
-    this.raceTarget = document.getElementById('raceTarget');
-    this.raceTargetName = document.getElementById('raceTargetName');
-    this.raceTargetHealth = document.getElementById('raceTargetHealth');
-    this.raceTargetPips = Array.from(document.querySelectorAll('#raceTargetHealth i'));
-    this.raceDraft = document.getElementById('raceDraft');
-    this.raceDuel = document.getElementById('raceDuel');
-    this.raceTimerRow = document.getElementById('raceTimerRow');
-    this.raceClock = document.getElementById('raceClock');
-    this.raceScore = document.getElementById('raceScore');
-    this.raceMomentum = document.getElementById('raceMomentum');
-    this.raceMomentumFill = document.getElementById('raceMomentumFill');
-    this.raceMomentumRef = document.getElementById('raceMomentumRef');
-    this.raceMomentumLabel = document.getElementById('raceMomentumLabel');
-    this.raceSpectator = document.getElementById('raceSpectator');
-    this.onlineStatus = document.getElementById('onlineStatus');
-    this.onlineForfeitBtn = document.getElementById('onlineForfeitBtn');
-    this.racePack = document.getElementById('racePack');
-    this.racePackRank = document.getElementById('racePackRank');
-    this.racePackDots = Array.from(document.querySelectorAll('#racePack .race-pack-rail i'));
-    this.raceWarnings = document.getElementById('raceWarnings');
-    this.raceWarningBadges = Array.from(document.querySelectorAll('#raceWarnings .race-lane-warning'));
-    this.raceCountdown = document.getElementById('raceCountdown');
-    this.raceResultTitle = document.getElementById('raceResultTitle');
-    this.raceResultPosition = document.getElementById('raceResultPosition');
-    this.raceResultTime = document.getElementById('raceResultTime');
-    this.raceResultHealth = document.getElementById('raceResultHealth');
-    this.raceResultHits = document.getElementById('raceResultHits');
-    this.raceResultKnockouts = document.getElementById('raceResultKnockouts');
-    this.raceResultDistance = document.getElementById('raceResultDistance');
-    this.raceResultCoins = document.getElementById('raceResultCoins');
-    this.raceResultScoreRow = document.getElementById('raceResultScoreRow');
-    this.raceResultScore = document.getElementById('raceResultScore');
-    this.raceRestartBtn = document.getElementById('raceRestartBtn');
-    this.raceNewTrackBtn = document.getElementById('raceNewTrackBtn');
-    this.raceStandings = document.getElementById('raceStandings');
 
     this.titleBest = document.getElementById('titleBest');
     this.finalScore = document.getElementById('finalScore');
@@ -112,7 +65,6 @@ export class Hud {
     this.runObjective = document.getElementById('runObjective');
     this.pausedObjective = document.getElementById('pausedObjective');
     this.runDailyGoals = document.getElementById('runDailyGoals');
-    this.raceDailyGoals = document.getElementById('raceDailyGoals');
     this.contractName = document.getElementById('contractName');
     this.contractBtn = document.getElementById('contractBtn');
     this.contractMedal = document.getElementById('contractMedal');
@@ -120,11 +72,6 @@ export class Hud {
     this.runMedalLabel = document.getElementById('runMedalLabel');
     this.runMedalHint = document.getElementById('runMedalHint');
     this.runContract = document.getElementById('runContract');
-    this.raceMedal = document.getElementById('raceMedal');
-    this.raceMedalLabel = document.getElementById('raceMedalLabel');
-    this.raceMedalHint = document.getElementById('raceMedalHint');
-    this.raceContract = document.getElementById('raceContract');
-    this.raceSeed = document.getElementById('raceSeed');
 
     this.muteBtn = document.getElementById('muteBtn');
     this.pauseBtn = document.getElementById('pauseBtn');
@@ -228,21 +175,6 @@ export class Hud {
     this.stage.dataset.state = state;
   }
 
-  setMode(mode) {
-    this.stage.dataset.mode = mode;
-    this.perkTrack.hidden = true;
-    this.stage.classList.remove('fever');
-    this.raceCountdown.hidden = true;
-    this.raceTarget.hidden = true;
-    this.raceDraft.hidden = true;
-    this.raceDuel.hidden = true;
-    this.raceTimerRow.hidden = true;
-    this.raceMomentum.hidden = true;
-    this.raceSpectator.hidden = true;
-    this.racePack.hidden = true;
-    this.updateRaceWarnings([]);
-  }
-
   setContract(contract, medalTier = 'none') {
     this.contractName.textContent = contract.name;
     this.contractBtn.dataset.tone = contract.tone;
@@ -293,21 +225,7 @@ export class Hud {
     this.muteBtn.title = muted ? 'Unmute (M)' : 'Mute (M)';
   }
 
-  setOnlineStatus(text = '', tone = 'pink') {
-    const value = String(text || '');
-    if (this.onlineStatus.textContent !== value) this.onlineStatus.textContent = value;
-    this.onlineStatus.hidden = !value;
-    this.onlineStatus.dataset.tone = tone;
-  }
-
-  setOnlineActive(active) {
-    this.stage.classList.toggle('online-match', Boolean(active));
-    this.onlineForfeitBtn.hidden = !active;
-    if (!active) this.setOnlineStatus('');
-  }
-
   resetRun() {
-    this.setOnlineActive(false);
     this.cache = {};
     this.clearToasts();
     this.stage.classList.remove('hit', 'boosting', 'fever');
@@ -332,15 +250,6 @@ export class Hud {
     this.styleRankEl.textContent = 'C';
     this.styleBar.style.transform = 'scaleX(0)';
     this.hideCoach();
-    this.raceCountdown.hidden = true;
-    this.raceTarget.hidden = true;
-    this.raceDraft.hidden = true;
-    this.raceDuel.hidden = true;
-    this.raceTimerRow.hidden = true;
-    this.raceMomentum.hidden = true;
-    this.raceSpectator.hidden = true;
-    this.racePack.hidden = true;
-    this.updateRaceWarnings([]);
   }
 
   clearToasts() {
@@ -613,326 +522,6 @@ export class Hud {
     if (element.hidden) return;
     element.textContent = `${objective.goal.label} · ${objective.completed ? 'GOAL COMPLETE' : objective.status}`;
     element.classList.toggle('complete', objective.completed);
-  }
-
-  updateRace({
-    position, total, health, healthMax = RACE.health, distance, length, target, countdown,
-    drafting = false, duel = null, format = 'gp', timed = false, score = 0, clock = 0,
-    momentum = 0, maxMomentum = RACE.momentumMax, referenceName = '', referenceMomentum = 0,
-    feverActive = false, feverTime = 0, feverCooldown = 0, draftProgress = 0, slingshotTimer = 0,
-    pack = null, spectating = false, spectatorRank = 0,
-  }) {
-    const cache = this.cache;
-    const rank = `${position}/${total}`;
-    if (cache.racePosition !== rank) {
-      this.racePosition.textContent = rank;
-      cache.racePosition = rank;
-    }
-    const healthKey = `${health}/${healthMax}`;
-    if (cache.raceHealth !== healthKey) {
-      this.raceHealthPips.forEach((pip, index) => {
-        pip.classList.toggle('on', index < health);
-        pip.style.display = index < healthMax ? '' : 'none';
-      });
-      this.raceHealth.setAttribute('aria-label', `${health} of ${healthMax} armor`);
-      cache.raceHealth = healthKey;
-    }
-    const meters = Math.floor(clamp(distance, 0, length));
-    if (cache.raceDistance !== meters) {
-      this.raceDistance.textContent = `${meters} / ${length} m`;
-      this.raceProgressBar.style.transform = `scaleX(${meters / length})`;
-      cache.raceDistance = meters;
-    }
-    const targetKey = target ? `${target.id}/${target.health}` : null;
-    if (cache.raceTarget !== targetKey) {
-      this.raceTarget.hidden = !target;
-      if (target) {
-        this.raceTargetName.textContent = target.name;
-        this.raceTargetPips.forEach((pip, index) => pip.classList.toggle('on', index < target.health));
-        this.raceTargetHealth.setAttribute('aria-label', `${target.health} of ${target.maxHealth ?? RACE.health} health`);
-      }
-      cache.raceTarget = targetKey;
-    }
-
-    const draftVisible = drafting || (timed && slingshotTimer > 0);
-    const draftLabel = slingshotTimer > 0 ? 'SLINGSHOT' : timed ? 'DRAFTING' : 'SLIPSTREAM';
-    const draftKey = draftVisible ? draftLabel : null;
-    if (cache.raceDraft !== draftKey) {
-      this.raceDraft.hidden = !draftVisible;
-      if (draftVisible) this.raceDraft.textContent = draftLabel;
-      cache.raceDraft = draftKey;
-    }
-
-    const duelKey = duel ? `${duel.round}/${duel.winsPlayer}/${duel.winsBot}` : null;
-    if (cache.raceDuel !== duelKey) {
-      this.raceDuel.hidden = !duel;
-      if (duel) this.raceDuel.textContent = `DUEL · ${duel.winsPlayer}–${duel.winsBot} · ROUND ${duel.round}`;
-      cache.raceDuel = duelKey;
-    }
-
-    const timedKey = timed ? format : null;
-    if (cache.raceTimed !== timedKey) {
-      this.raceTimerRow.hidden = !timed;
-      this.raceMomentum.hidden = !timed;
-      this.racePack.hidden = !timed;
-      cache.raceTimed = timedKey;
-      cache.raceClock = null;
-      cache.raceScore = null;
-      cache.raceMomentum = null;
-      cache.packRank = null;
-      cache.packKeys = [];
-    }
-    if (timed) {
-      const totalSeconds = Math.max(0, Math.ceil(clock - 1e-6));
-      const minutes = Math.floor(totalSeconds / 60);
-      const seconds = String(totalSeconds % 60).padStart(2, '0');
-      const clockKey = `${format}|${minutes}:${seconds}`;
-      if (cache.raceClock !== clockKey) {
-        this.raceClock.textContent = format === 'knockout' ? `CUT ${minutes}:${seconds}` : `${minutes}:${seconds}`;
-        cache.raceClock = clockKey;
-      }
-      const scoreText = `${Math.floor(score).toLocaleString('en-US')} PTS`;
-      if (cache.raceScore !== scoreText) {
-        this.raceScore.textContent = scoreText;
-        cache.raceScore = scoreText;
-      }
-      const fill = clamp(feverActive ? 1 : momentum / Math.max(1, maxMomentum), 0, 1);
-      const reference = clamp(referenceMomentum / Math.max(1, maxMomentum), 0, 1);
-      const label = feverActive
-        ? `GOLDEN FEVER · ${Math.max(0, Math.ceil(feverTime))}s`
-        : feverCooldown > 0
-          ? 'MOMENTUM LOCKED'
-          : `MOMENTUM · ${referenceName ? referenceName.toUpperCase() : 'PACK'}`;
-      const momentumKey = `${fill.toFixed(2)}|${reference.toFixed(3)}|${label}|${feverActive}`;
-      if (cache.raceMomentum !== momentumKey) {
-        this.raceMomentumFill.style.transform = `scaleX(${fill})`;
-        this.raceMomentumRef.style.left = `${reference * 100}%`;
-        this.raceMomentumLabel.textContent = label;
-        this.raceMomentum.classList.toggle('fever', Boolean(feverActive));
-        this.raceMomentum.classList.toggle('locked', feverCooldown > 0 && !feverActive);
-        cache.raceMomentum = momentumKey;
-      }
-      this.stage.classList.toggle('fever', Boolean(feverActive));
-
-      if (pack && pack.length) {
-        let min = Infinity;
-        let max = -Infinity;
-        for (const item of pack) {
-          if (!item.inMatch) continue;
-          if (item.distance < min) min = item.distance;
-          if (item.distance > max) max = item.distance;
-        }
-        if (!Number.isFinite(min)) {
-          for (const item of pack) {
-            if (item.distance < min) min = item.distance;
-            if (item.distance > max) max = item.distance;
-          }
-        }
-        const anchor = Math.max(0, max - 220);
-        const span = Math.max(8, max - anchor);
-        const order = (cache.packOrder ??= []);
-        order.length = 0;
-        for (const item of pack) {
-          let index = order.length;
-          while (index > 0) {
-            const previous = order[index - 1];
-            if (previous.distance > item.distance || (previous.distance === item.distance && previous.rank < item.rank)) break;
-            index -= 1;
-          }
-          order.splice(index, 0, item);
-        }
-        const tops = (cache.packTops ??= []);
-        const gap = 8;
-        let previous = -Infinity;
-        for (let index = 0; index < order.length; index += 1) {
-          let top = 5 + (1 - clamp((order[index].distance - anchor) / span, 0, 1)) * 81;
-          if (top < previous + gap) top = previous + gap;
-          tops[index] = top;
-          previous = top;
-        }
-        const low = tops[0];
-        const high = tops[order.length - 1];
-        if (high > 95 || low < 4) {
-          const spread = Math.max(0.0001, high - low);
-          if (spread > 91) {
-            for (let index = 0; index < order.length; index += 1) tops[index] = 4 + ((tops[index] - low) / spread) * 91;
-          } else {
-            const shift = low < 4 ? 4 - low : 95 - high;
-            for (let index = 0; index < order.length; index += 1) tops[index] += shift;
-          }
-        }
-        const rankKey = String(position);
-        if (cache.packRank !== rankKey) {
-          this.racePackRank.textContent = rankKey;
-          cache.packRank = rankKey;
-        }
-        cache.packKeys ??= [];
-        for (let index = 0; index < order.length; index += 1) {
-          const item = order[index];
-          const dot = this.racePackDots[item.slot];
-          if (!dot) continue;
-          const top = tops[index];
-          const key = `${top.toFixed(1)}|${item.accent}|${item.isPlayer}|${item.eliminated}|${item.status}`;
-          if (cache.packKeys[item.slot] === key) continue;
-          cache.packKeys[item.slot] = key;
-          dot.style.top = `${top}%`;
-          dot.style.setProperty('--dot', item.accent);
-          dot.classList.toggle('player', Boolean(item.isPlayer));
-          dot.classList.toggle('out', Boolean(item.eliminated));
-          dot.classList.toggle('ghosted', item.status === 'respawning');
-          dot.hidden = false;
-        }
-      }
-
-      const spectatorKey = spectating ? String(spectatorRank) : null;
-      if (cache.raceSpectator !== spectatorKey) {
-        this.raceSpectator.hidden = !spectating;
-        if (spectating) this.raceSpectator.textContent = `SPECTATING · OUT #${spectatorRank}`;
-        cache.raceSpectator = spectatorKey;
-      }
-    } else {
-      this.stage.classList.remove('fever');
-      this.raceSpectator.hidden = true;
-    }
-
-    const seconds = Math.ceil(countdown);
-    if (cache.raceCountdown !== seconds) {
-      this.raceCountdown.hidden = seconds <= 0;
-      this.raceCountdown.textContent = seconds > 0 ? String(seconds) : '';
-      cache.raceCountdown = seconds;
-    }
-  }
-
-  updateRaceWarnings(points = []) {
-    const keys = (this.cache.raceWarnings ??= []);
-    for (let index = 0; index < this.raceWarningBadges.length; index += 1) {
-      const badge = this.raceWarningBadges[index];
-      const point = index < points.length ? points[index] : null;
-      const visible = Boolean(point && point.visible !== false);
-      const key = visible ? `${Math.round(point.left * 10)}|${Math.round(point.top * 10)}` : 'hidden';
-      if (keys[index] === key) continue;
-      keys[index] = key;
-      badge.classList.toggle('show', visible);
-      if (visible) {
-        badge.style.left = `${point.left}%`;
-        badge.style.top = `${point.top}%`;
-      }
-    }
-  }
-
-  showRaceOver(result, { goalsCompleted = [], unlocks = [], contract = 'standard', medal = null, newMedal = false, seed = null } = {}) {
-    this.raceCountdown.hidden = true;
-    this.raceTarget.hidden = true;
-    this.raceDraft.hidden = true;
-    this.raceDuel.hidden = true;
-    this.raceTimerRow.hidden = true;
-    this.raceMomentum.hidden = true;
-    this.raceSpectator.hidden = true;
-    this.racePack.hidden = true;
-    this.updateRaceWarnings([]);
-    const duel = result.mode === 'duel' && result.duelWins;
-    const timed = Boolean(result.timed);
-    const connectionLost = Boolean(result.connectionLost);
-    const online = Boolean(result.online);
-    const format = result.format || result.mode;
-    this.setOnlineActive(false);
-    this.raceResultTitle.textContent = connectionLost
-      ? 'Connection lost'
-      : duel
-      ? result.position === 1
-        ? 'Duel won'
-        : 'Duel lost'
-      : timed && format === 'sprint'
-        ? result.position === 1 ? 'Sprint won' : 'Sprint complete'
-        : timed && format === 'knockout'
-          ? result.position === 1
-            ? 'Knockout won'
-            : result.reason === 'eliminated' ? 'Knocked out' : 'Knockout complete'
-          : result.reason === 'eliminated'
-            ? 'Eliminated'
-            : result.reason === 'last-survivor'
-              ? 'Last standing'
-              : result.position === 1
-                ? 'Victory'
-                : 'Race complete';
-    this.raceResultPosition.textContent = connectionLost ? 'ABORTED' : duel ? `${result.duelWins.player}–${result.duelWins.bot}` : `${result.position}/${result.total}`;
-    this.raceResultPosition.classList.toggle('connection-lost', connectionLost);
-    this.raceResultTime.textContent = connectionLost ? '—' : raceTime(result.time);
-    this.raceResultHealth.textContent = `${result.health}/${result.maxHealth ?? RACE.health}`;
-    this.raceResultHits.textContent = String(result.hits);
-    this.raceResultKnockouts.textContent = String(result.knockouts);
-    this.raceResultDistance.textContent = `${result.distance} m`;
-    this.raceResultCoins.textContent = String(result.coins);
-    this.raceResultScoreRow.hidden = !timed;
-    if (timed) this.raceResultScore.textContent = String(result.score ?? 0);
-
-    this.raceMedal.hidden = !medal;
-    if (medal) {
-      this.raceMedal.dataset.tier = medal.tier;
-      this.raceMedal.classList.toggle('new-medal', Boolean(newMedal));
-      this.raceMedalLabel.textContent = newMedal ? `NEW ${medal.label || 'BEST'}` : medal.label || 'NO MEDAL';
-      this.raceMedalHint.textContent = medal.hint;
-    }
-    const contractDef = CONTRACTS[contract] || CONTRACTS.standard;
-    this.raceContract.hidden = contract === 'standard';
-    if (contract !== 'standard') {
-      this.raceContract.textContent = `${contractDef.name} CONTRACT`;
-      this.raceContract.dataset.tone = contractDef.tone;
-    }
-    this.raceSeed.hidden = connectionLost || seed === null || seed === undefined;
-    if (seed !== null && seed !== undefined) {
-      this.raceSeed.textContent = `TRACK SEED · ${(seed >>> 0).toString(16).toUpperCase().padStart(8, '0')}`;
-    }
-    const restartLabel = this.raceRestartBtn?.firstChild;
-    if (restartLabel?.nodeType === 3) {
-      restartLabel.textContent = connectionLost ? 'Rematch unavailable ' : online ? 'Rematch ' : 'Rematch · same seed ';
-    }
-    if (this.raceRestartBtn) {
-      this.raceRestartBtn.disabled = connectionLost;
-      const key = this.raceRestartBtn.querySelector('kbd');
-      if (key) key.hidden = connectionLost;
-    }
-    if (this.raceNewTrackBtn) this.raceNewTrackBtn.hidden = online;
-
-    this.raceStandings.replaceChildren();
-    result.standings.forEach((racer, index) => {
-      const row = document.createElement('li');
-      row.classList.toggle('player', racer.isPlayer === true || racer.id === 'player' || racer.id === 0);
-      const position = document.createElement('span');
-      position.textContent = String(index + 1);
-      const name = document.createElement('span');
-      name.textContent = racer.name;
-      const status = document.createElement('span');
-      status.textContent = connectionLost
-        ? 'NO RESULT'
-        : duel
-        ? `${racer.wins} round${racer.wins === 1 ? '' : 's'}`
-        : timed
-          ? racer.status === 'eliminated'
-            ? racer.eliminatedReason === 'schedule' ? 'CUT' : 'OUT'
-            : `${racer.score ?? 0} PTS`
-          : racer.status === 'eliminated'
-            ? 'OUT'
-            : racer.time !== null
-              ? raceTime(racer.time)
-              : `${racer.distance} m`;
-      row.append(position, name, status);
-      this.raceStandings.append(row);
-    });
-
-    this.raceDailyGoals.replaceChildren();
-    for (const label of goalsCompleted) {
-      const item = document.createElement('li');
-      item.textContent = `DAILY GOAL · ${label}`;
-      this.raceDailyGoals.append(item);
-    }
-    for (const name of unlocks) {
-      const item = document.createElement('li');
-      item.textContent = `PAINT UNLOCKED · ${name}`;
-      this.raceDailyGoals.append(item);
-    }
-    this.raceDailyGoals.hidden = goalsCompleted.length === 0 && unlocks.length === 0;
-    this.setOverlay('race-over');
   }
 
   showGameOver({

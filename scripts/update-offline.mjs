@@ -16,7 +16,6 @@ async function files(directory) {
 const paths = ['index.html', 'manifest.webmanifest', ...(
   await Promise.all(['src', 'styles', 'assets', 'vendor'].map((directory) => files(join(root, directory))))
 ).flat().map((path) => relative(root, path).replaceAll('\\', '/'))]
-  .filter((path) => path !== 'src/net/public-config.env.js')
   .sort();
 const template = await readFile(new URL('./sw-template.js', import.meta.url), 'utf8');
 const hash = createHash('sha256').update(template);

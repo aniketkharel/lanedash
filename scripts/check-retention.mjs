@@ -33,13 +33,14 @@ Object.defineProperty(globalThis, 'navigator', {
 });
 
 // Existing saved profiles migrate without losing unlocks, medals, or scores.
-data.set('laneDash.profile', JSON.stringify({ closeCalls: 13, unlocked: ['mint'], medals: { endless: { standard: 'gold' } } }));
+data.set('laneDash.profile', JSON.stringify({ closeCalls: 13, unlocked: ['mint', 'ember'], medals: { endless: { standard: 'gold' }, retired: { standard: 'silver' } } }));
 const migrated = loadProfile();
 assert.equal(migrated.objectiveRuns, 0);
 assert.equal(migrated.objectivesCompleted, 0);
 assert.equal(migrated.masteryRuns, 0);
-assert.deepEqual(migrated.unlocked, ['mint']);
+assert.deepEqual(migrated.unlocked, ['mint', 'ember']);
 assert.equal(migrated.medals.endless.standard, 'gold');
+assert.deepEqual(Object.keys(migrated.medals), ['endless']);
 
 const objective = new RunObjective();
 const types = new Set();
@@ -83,6 +84,15 @@ const firstDate = daily.date;
 const firstSeed = daily.seed;
 assert.equal(firstSeed, dailySeedFor(firstDate));
 assert(daily.recordDailyScore(1200, firstDate).isNewBest);
+const olderDaily = JSON.parse(data.get('laneDash.daily'));
+olderDaily.goals[0].progress = 1;
+olderDaily.goals[2] = { type: 'retired', target: 2, progress: 1, done: false };
+data.set('laneDash.daily', JSON.stringify(olderDaily));
+const updatedDaily = daily.refresh();
+assert.equal(updatedDaily.bestScore, 1200);
+assert.equal(updatedDaily.goals.length, 3);
+assert.equal(updatedDaily.goals[0].progress, 1);
+assert(updatedDaily.goals.every((goal) => goal.type !== 'retired'));
 now = new Date('2026-12-28T00:00:01Z');
 assert(daily.recordDailyScore(9999, firstDate).expired);
 assert.equal(daily.bestScore, 0);
@@ -110,10 +120,13 @@ const THREE = await import('three');
 const { Game } = await import('../src/game/game.js');
 data.clear();
 data.set('laneDash.profile', JSON.stringify({ objectivesCompleted: 4 }));
+data.set('laneDash.contract', 'retired');
 let result;
 const scene = stub({ scene: new THREE.Scene() });
 const hud = stub({ showGameOver: (value) => { result = value; } });
 const game = new Game({ scene, hud, sfx: stub() });
+assert.equal(game.contractId, 'standard');
+assert.equal(data.get('laneDash.contract'), 'standard');
 const initialObjects = scene.scene.children.length;
 game.startRun();
 assert.equal(game.objective.goal.type, 'coins');
@@ -185,13 +198,64 @@ game.finishRun();
 game.restartCurrent();
 assert(game.dailyRun);
 assert.equal(game.daily.seed, dailySeed);
-game.startRace({ bots: 1, seed: 42 });
-assert.equal(game.objective.goal, null);
-assert(!game.perks.enabled);
-assert.equal(game.mode, 'rivals');
-game.pause('interruption');
-assert.equal(game.race.player.steering.input, 0);
 game.enterTitle();
 assert.equal(WORLD.roundPool, game.rounds.length);
 
+// Scattershift uses the existing pools and creates predictable, reachable setups.
+const chainKinds = new Set();
+for (let seed = 1; seed <= 20; seed += 1) {
+  const director = new WaveDirector(mulberry32(seed), { chainReactions: true });
+  let previous = [WORLD.startLane];
+  for (let row = 0; row < 80; row += 1) {
+    const plan = director.createWave({ difficulty: Math.min(row / 50, 1), score: row * 100, coinStreak: 0 });
+    assert(previous.every((lane) => plan.freeLanes.some((free) => Math.abs(free - lane) <= 1)));
+    assert(plan.barriers.length <= 2);
+    if (row % 5 === 4) {
+      assert.equal(plan.barriers.length, 2);
+      assert.equal(Math.abs(plan.barriers[0].lane - plan.barriers[1].lane), 1);
+    }
+    for (const barrier of plan.barriers) chainKinds.add(barrier.kind);
+    previous = plan.freeLanes;
+  }
+}
+for (const kind of ['cargo', 'tyre', 'fuel']) assert(chainKinds.has(kind));
+
+game.startRun();
+game.nextWaveTravel = Infinity;
+const chainObjects = scene.scene.children.length;
+game.ammo = 1;
+game.spawnBarrier(1, -40, 'cargo');
+game.spawnBarrier(2, -42, 'tyre');
+game.spawnBarrier(1, -60, 'fuel');
+game.spawnBarrier(0, -60, 'barricade');
+game.spawnBarrier(2, -58, 'cone');
+game.fireRound();
+for (let frame = 0; frame < 80; frame += 1) game.updatePlaying(1 / 60);
+assert.equal(game.state, 'playing');
+assert.equal(game.ammo, 0);
+assert.equal(game.scoring.smashed, 4);
+assert(game.ramps.some((ramp) => ramp.active && ramp.temporary && ramp.x === WORLD.lanes[0]));
+assert.equal(game.chains.slots.filter((slot) => slot.carrier).length, 0);
+assert.equal(scene.scene.children.length, chainObjects);
+
+// Recycled obstacle slots must never be hit by a stale trajectory.
+game.startRun();
+game.nextWaveTravel = Infinity;
+game.spawnBarrier(1, -40, 'cone');
+game.spawnBarrier(2, -40, 'cone');
+const [source, target] = game.barriers.filter((barrier) => barrier.active);
+game.chains.strike(source);
+game.deactivateBarrier(target);
+game.spawnBarrier(2, -40, 'fuel');
+game.chains.advance(1, 0, true);
+assert.equal(game.scoring.smashed, 1);
+assert.equal(target.hit, false);
+game.startDailyRun();
+assert(!game.waves.chainReactions);
+assert(game.chains.slots.every((slot) => !slot.carrier));
+assert(game.chainBlast.effects.every((effect) => !effect.mesh.visible));
+game.profile.boostsUsed = CAR_PAINTS.ember.unlock.target;
+assert(game.unlockEligiblePaints().some((paint) => paint.id === 'ember'));
+
 console.log('Passed objective rotation, permanent rewards, profile migration, daily fairness and retries, haptics, and mobile interruption checks.');
+console.log('Passed Scattershift wave reachability, projectile chains, hit cap, lane ramps, pool reuse and session reset.');

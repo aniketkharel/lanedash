@@ -21,9 +21,10 @@ const SET_PIECE_GAPS = {
 };
 
 export class WaveDirector {
-  constructor(rng = Math.random, { fixedPickups = false } = {}) {
+  constructor(rng = Math.random, { fixedPickups = false, chainReactions = false } = {}) {
     this.rng = rng;
     this.fixedPickups = fixedPickups;
+    this.chainReactions = chainReactions;
     this.reset();
   }
 
@@ -50,6 +51,7 @@ export class WaveDirector {
     const target = adjacent.includes(coinLane) ? coinLane : adjacent[0];
     const choices = Object.entries(OBSTACLES)
       .filter(([type, rule]) => difficulty >= rule.unlock && (type !== 'chevron' || target !== undefined))
+      .filter(([type]) => this.chainReactions || !['cargo', 'tyre', 'fuel'].includes(type))
       .map(([type, rule]) => ({ type, weight: lerp(rule.weightStart, rule.weightEnd, difficulty) }));
     let roll = this.rng() * choices.reduce((total, choice) => total + choice.weight, 0);
     for (const { type, weight } of choices) {
@@ -75,12 +77,19 @@ export class WaveDirector {
 
     const breather = this.lastBlockCount === 2;
     const twoChance = lerp(WORLD.twoBlockChanceStart, WORLD.twoBlockChanceEnd, difficulty);
-    const blockCount = breather ? 1 : this.rng() < twoChance ? 2 : 1;
+    const chainRow = this.chainReactions && !breather && this.wavesSpawned >= 5 && this.wavesSpawned % 5 === 0;
+    const preparingChain = this.chainReactions && this.wavesSpawned % 5 === 4;
+    const blockCount = breather || preparingChain ? 1 : chainRow || this.rng() < twoChance ? 2 : 1;
     const freeOptions = FREE_OPTIONS[blockCount];
     const reachable = freeOptions.filter((option) =>
       this.lastFreeLanes.every((previous) => option.some((lane) => Math.abs(lane - previous) <= 1)),
     );
-    const free = reachable[Math.floor(this.rng() * reachable.length)];
+    const adjacentSetup = chainRow ? reachable.filter((option) => option[0] !== 1) : [];
+    const preparation = preparingChain
+      ? reachable.filter((option) => option.includes(1))
+      : [];
+    const options = adjacentSetup.length ? adjacentSetup : preparation.length ? preparation : reachable;
+    const free = options[Math.floor(this.rng() * options.length)];
     const blocked = shuffled(
       [0, 1, 2].filter((lane) => !free.includes(lane)),
       this.rng,
@@ -124,6 +133,12 @@ export class WaveDirector {
     const kindDifficulty = breather ? Math.min(difficulty, 0.34) : difficulty;
     for (const barrier of barriers) {
       barrier.kind = this.barrierKind(barrier.lane, free, coinLane, kindDifficulty);
+    }
+    if (adjacentSetup.length) {
+      const formations = [['cargo', 'cone'], ['tyre', 'cargo'], ['fuel', 'barricade']];
+      const formation = formations[Math.floor(this.wavesSpawned / 5 - 1) % formations.length];
+      barriers[0].kind = formation[0];
+      barriers[1].kind = formation[1];
     }
 
     const gap = this.waveGap(difficulty);

@@ -30,20 +30,6 @@ const ENDLESS_TEMPLATES = [
   { type: 'nitro', targets: [2, 3], label: (t) => `Use ${t} nitro boosts in a single run` },
 ];
 
-const RIVALS_TEMPLATES = [
-  { type: 'rivalsTop2', targets: [2], label: () => 'Finish top 2 in a Rivals race' },
-  {
-    type: 'rivalsKO',
-    targets: [1, 2],
-    label: (t) => `Knock out ${t} rival${t > 1 ? 's' : ''} in a Rivals race`,
-  },
-  {
-    type: 'rivalsArmor',
-    targets: [3, 4],
-    label: (t) => `Finish a Rivals race with ${t}+ armor`,
-  },
-];
-
 function shuffled(items, rng) {
   const copy = items.slice();
   for (let i = copy.length - 1; i > 0; i -= 1) {
@@ -67,9 +53,7 @@ function makeGoal(template, rng, dateKey) {
 
 export function pickDailyGoals(seed, dateKey = '') {
   const rng = mulberry32(seed);
-  const endless = shuffled(ENDLESS_TEMPLATES, rng).slice(0, 2);
-  const rivals = RIVALS_TEMPLATES[Math.floor(rng() * RIVALS_TEMPLATES.length)];
-  return [...endless, rivals].map((template) => makeGoal(template, rng, dateKey));
+  return shuffled(ENDLESS_TEMPLATES, rng).slice(0, 3).map((template) => makeGoal(template, rng, dateKey));
 }
 
 function fastForward(goal, value) {
@@ -88,6 +72,17 @@ export class DailyChallenges {
     const date = dailyDateKey(this.now());
     const saved = loadDailyState();
     if (saved && saved.date === date && Array.isArray(saved.goals) && saved.goals.length > 0) {
+      const candidates = pickDailyGoals(dailySeedFor(date), date);
+      const validTypes = new Set(ENDLESS_TEMPLATES.map((template) => template.type));
+      const goals = saved.goals.filter((goal) => validTypes.has(goal.type)).slice(0, 3);
+      for (const goal of candidates) {
+        if (goals.length >= 3) break;
+        if (!goals.some((item) => item.type === goal.type)) goals.push(goal);
+      }
+      if (goals.length !== saved.goals.length || goals.some((goal, index) => goal !== saved.goals[index])) {
+        saved.goals = goals;
+        saveDailyState(saved);
+      }
       this.state = saved;
       return saved;
     }
@@ -139,25 +134,6 @@ export class DailyChallenges {
     for (const goal of this.state.goals) {
       if (goal.done || values[goal.type] === undefined) continue;
       fastForward(goal, values[goal.type]);
-      if (goal.done) completed.push(goal.label);
-    }
-    saveDailyState(this.state);
-    return completed;
-  }
-
-  recordRivals(result) {
-    this.state = this.ensureState();
-    const completed = [];
-    for (const goal of this.state.goals) {
-      if (goal.done) continue;
-      let value;
-      if (goal.type === 'rivalsTop2') value = result.position <= goal.target ? goal.target : 0;
-      else if (goal.type === 'rivalsKO') value = result.knockouts ?? 0;
-      else if (goal.type === 'rivalsArmor') {
-        value = result.reason === 'eliminated' ? 0 : Math.min(goal.target, result.health ?? 0);
-      }
-      if (value === undefined) continue;
-      fastForward(goal, value);
       if (goal.done) completed.push(goal.label);
     }
     saveDailyState(this.state);

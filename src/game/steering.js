@@ -10,19 +10,44 @@ export class DriftSteering {
     this.x = x;
     this.velocity = 0;
     this.input = 0;
+    this.touchTarget = null;
     this.roll = 0;
     this.yaw = 0;
   }
 
   setInput(value) {
+    this.touchTarget = null;
     this.input = clamp(value, -1, 1);
   }
 
+  moveTouch(delta) {
+    this.input = 0;
+    this.touchTarget = clamp((this.touchTarget ?? this.x) + delta, -WORLD.carMaxX, WORLD.carMaxX);
+  }
+
+  cancelTouch() {
+    if (this.touchTarget === null) return;
+    this.touchTarget = null;
+    this.velocity = 0;
+  }
+
   update(dt) {
-    const targetVelocity = this.input * WORLD.lateralSpeed;
-    const rate = this.input !== 0 ? WORLD.lateralAccel : WORLD.lateralBrake;
-    this.velocity = damp(this.velocity, targetVelocity, rate, dt);
-    this.x += this.velocity * dt;
+    if (this.touchTarget !== null) {
+      const previous = this.x;
+      const reach = WORLD.touchLateralSpeed * dt;
+      this.x += clamp(damp(this.x, this.touchTarget, WORLD.touchFollowRate, dt) - this.x, -reach, reach);
+      this.velocity = (this.x - previous) / Math.max(dt, 0.001);
+      if (Math.abs(this.touchTarget - this.x) < 0.01) {
+        this.x = this.touchTarget;
+        this.touchTarget = null;
+        this.velocity = 0;
+      }
+    } else {
+      const targetVelocity = this.input * WORLD.lateralSpeed;
+      const rate = this.input !== 0 ? WORLD.lateralAccel : WORLD.lateralBrake;
+      this.velocity = damp(this.velocity, targetVelocity, rate, dt);
+      this.x += this.velocity * dt;
+    }
 
     if (this.x > WORLD.carMaxX) {
       this.x = WORLD.carMaxX;

@@ -201,6 +201,20 @@ grow_vertical = 0
 mouse_filter = 2
 script = ExtResource("14")
 
+[node name="InterceptorAlert" type="Label" parent="Root"]
+visible = false
+anchor_left = 0.5
+anchor_right = 0.5
+anchor_top = 0.145
+anchor_bottom = 0.145
+offset_left = -320.0
+offset_right = 320.0
+theme_type_variation = &"StrongLabel"
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_outline_color = Color(0.025, 0.03, 0.06, 1)
+theme_override_constants/outline_size = 6
+horizontal_alignment = 1
+
 [node name="Notice" type="Label" parent="Root"]
 anchor_left = 0.5
 anchor_right = 0.5

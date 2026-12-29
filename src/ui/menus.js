@@ -1,8 +1,8 @@
-import { CAR_PAINTS, CONTRACTS, RACE } from '../core/config.js';
+import { CAR_PAINTS } from '../core/config.js';
 import { masteryRank, masteryTarget } from '../game/objectives.js';
 import { medalForScore } from '../game/medals.js';
 
-const ROOT_SCREENS = ['title', 'pause', 'over', 'race-over'];
+const ROOT_SCREENS = ['title', 'pause', 'over'];
 const NAVIGATION = {
   ArrowUp: -1,
   ArrowLeft: -1,
@@ -31,29 +31,12 @@ export class Menus {
     this.paintHint = document.getElementById('paintHint');
     this.masteryStatus = document.getElementById('masteryStatus');
     this.lockedPaintMessage = '';
-    this.raceBotCount = document.getElementById('raceBotCount');
-    this.raceBotCountValue = document.getElementById('raceBotCountValue');
-    this.raceDifficulty = RACE.defaultDifficulty;
-    this.raceDifficultyButtons = Array.from(stage.querySelectorAll('[data-race-difficulty]'));
-    this.raceFormat = 'gp';
-    this.raceFormatButtons = Array.from(stage.querySelectorAll('[data-race-format]'));
-    this.raceRulesDistance = document.getElementById('raceRulesDistance');
     this.contractBtn = document.getElementById('contractBtn');
     this.dailyDate = document.getElementById('dailyDate');
     this.dailyCount = document.getElementById('dailyCount');
     this.dailyBest = document.getElementById('dailyBest');
     this.dailyMedalTarget = document.getElementById('dailyMedalTarget');
     this.dailyGoals = document.getElementById('dailyGoals');
-    this.rivalsContractNote = document.getElementById('rivalsContractNote');
-    this.raceRulesArmor = document.getElementById('raceRulesArmor');
-    for (const button of this.raceDifficultyButtons) {
-      const badge = document.createElement('span');
-      badge.className = 'difficulty-medal';
-      badge.dataset.medal = button.dataset.raceDifficulty;
-      badge.hidden = true;
-      button.append(badge);
-    }
-
     for (const button of stage.querySelectorAll('[data-menu-target]')) {
       button.addEventListener('click', () => this.open(button.dataset.menuTarget));
     }
@@ -74,31 +57,6 @@ export class Menus {
       if (this.game.haptics.enabled) this.game.haptics.pulse('hit');
       this.syncHaptics();
     });
-    this.raceBotCount.min = String(RACE.minBots);
-    this.raceBotCount.max = String(RACE.maxBots);
-    this.raceBotCount.value = String(RACE.defaultBots);
-    this.raceBotCount.addEventListener('input', () => this.syncRaceSetup());
-    for (const button of this.raceDifficultyButtons) {
-      button.addEventListener('click', () => {
-        this.raceDifficulty = button.dataset.raceDifficulty;
-        this.syncRaceSetup();
-      });
-    }
-    for (const button of this.raceFormatButtons) {
-      button.addEventListener('click', () => {
-        this.raceFormat = ['duel', 'sprint', 'knockout'].includes(button.dataset.raceFormat) ? button.dataset.raceFormat : 'gp';
-        this.syncRaceSetup();
-      });
-    }
-    document.getElementById('raceStartBtn').addEventListener('click', () => {
-      const timed = this.raceFormat === 'sprint' || this.raceFormat === 'knockout';
-      this.game.startRace({
-        format: this.raceFormat,
-        bots: this.raceFormat === 'duel' ? 1 : timed ? RACE.maxBots : Number(this.raceBotCount.value),
-        difficulty: this.raceDifficulty,
-      });
-    });
-    document.getElementById('raceNewTrackBtn').addEventListener('click', () => this.game.newTrackRace());
     this.contractBtn.addEventListener('click', () => this.game.cycleContract());
     document.getElementById('dailyStartBtn').addEventListener('click', () => {
       this.game.startDailyRun();
@@ -137,7 +95,6 @@ export class Menus {
     this.syncAudio();
     this.syncHaptics();
     this.syncPaint();
-    this.syncRaceSetup();
     this.syncDaily();
   }
 
@@ -157,10 +114,8 @@ export class Menus {
       this.syncHaptics();
     }
     if (screen === 'garage') this.syncPaint();
-    if (screen === 'rivals') this.syncRaceSetup();
     if (screen === 'daily') this.syncDaily();
     if (screen === 'exit') this.game.exit();
-    this.game.onlineUi?.handleScreen?.(screen);
     this.game.hud.setOverlay(screen);
   }
 
@@ -169,8 +124,6 @@ export class Menus {
       this.home();
       return;
     }
-    if (this.screen === 'duel-lobby' && this.game.onlineUi?.handleBack?.()) return;
-    this.game.onlineUi?.handleLeaveScreen?.(this.screen);
     const parent = this.history.pop() || (this.game.state === 'paused' ? 'pause' : 'title');
     this.show(parent);
   }
@@ -250,60 +203,6 @@ export class Menus {
     }
   }
 
-  syncRaceSetup() {
-    const duel = this.raceFormat === 'duel';
-    const timed = this.raceFormat === 'sprint' || this.raceFormat === 'knockout';
-    const bots = duel ? 1 : timed ? RACE.maxBots : Number(this.raceBotCount.value);
-    this.raceBotCount.disabled = duel || timed;
-    this.raceBotCountValue.textContent = duel
-      ? '1 rival · best of 3'
-      : this.raceFormat === 'sprint'
-        ? '5 rivals · 60s score sprint'
-        : this.raceFormat === 'knockout'
-          ? '5 rivals · 15s cuts'
-          : `${bots} ${bots === 1 ? 'bot' : 'bots'}`;
-    const fill = duel ? 0 : ((bots - RACE.minBots) / (RACE.maxBots - RACE.minBots)) * 100;
-    this.raceBotCount.style.setProperty('--range-fill', `${fill}%`);
-    for (const button of this.raceDifficultyButtons) {
-      button.setAttribute('aria-pressed', String(button.dataset.raceDifficulty === this.raceDifficulty));
-      const badge = button.querySelector('.difficulty-medal');
-      if (badge) {
-        const tier = this.game.profile.medals.rivals[button.dataset.raceDifficulty] || 'none';
-        badge.hidden = tier === 'none';
-        badge.dataset.tier = tier;
-        badge.textContent = tier === 'none' ? '' : { gold: 'G', silver: 'S', bronze: 'B' }[tier];
-      }
-    }
-    for (const button of this.raceFormatButtons) {
-      button.setAttribute('aria-pressed', String(button.dataset.raceFormat === this.raceFormat));
-    }
-    if (this.raceRulesDistance) {
-      this.raceRulesDistance.textContent = duel
-        ? `3 × ${RACE.duelDistance} m`
-        : this.raceFormat === 'sprint'
-          ? `${RACE.sprintDuration}s Sprint`
-          : this.raceFormat === 'knockout'
-            ? `Cuts every ${RACE.knockoutInterval}s`
-            : '2 km';
-    }
-
-    const selected = CONTRACTS[this.game.contractId] || CONTRACTS.standard;
-    const raceContract = timed || !selected.modes.includes('rivals') ? CONTRACTS.standard : selected;
-    this.raceRulesArmor.textContent = raceContract.armor ? `${raceContract.armor} lives` : `${RACE.health} lives`;
-    this.rivalsContractNote.dataset.tone = raceContract.tone;
-    if (timed) {
-      this.rivalsContractNote.textContent = this.raceFormat === 'sprint'
-        ? 'Sprint: 60 seconds, score wins. Respawning keeps all six racers in play.'
-        : 'Knockout: the lowest-ranked racer is cut every 15 seconds until one survivor remains.';
-    } else if (raceContract.id === 'standard' && selected.id !== 'standard') {
-      this.rivalsContractNote.textContent = `Rivals uses Standard. ${selected.name} is an Endless contract — pick FRAGILE for a Rivals bet.`;
-    } else if (raceContract.id === 'standard') {
-      this.rivalsContractNote.textContent = 'Contract: Standard. Pick FRAGILE on the main menu for 4 armor and double knockout bounty.';
-    } else {
-      this.rivalsContractNote.textContent = `Contract: ${raceContract.name} — ${raceContract.desc.replace('Rivals: ', '')}`;
-    }
-  }
-
   syncDaily() {
     const daily = this.game.daily.goalsForDisplay();
     this.dailyDate.textContent = daily.date;
@@ -349,7 +248,7 @@ export class Menus {
       event.preventDefault();
       if (event.repeat) return true;
       if (screen === 'pause') this.game.resume();
-      else if (screen === 'over' || screen === 'race-over') this.home();
+      else if (screen === 'over') this.home();
       else if (screen === 'title') this.open('exit');
       else this.back();
       return true;
@@ -360,7 +259,7 @@ export class Menus {
     if (target?.matches?.('input[type="text"]')) return true;
     if (target?.matches?.('input[type="range"]') && ['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(code)) return true;
 
-    if (code === 'KeyM' || (code === 'KeyP' && screen === 'pause') || (code === 'KeyR' && ['title', 'over', 'race-over'].includes(screen))) {
+    if (code === 'KeyM' || (code === 'KeyP' && screen === 'pause') || (code === 'KeyR' && ['title', 'over'].includes(screen))) {
       event.preventDefault();
       if (event.repeat) return true;
       if (code === 'KeyM') this.toggleMute();

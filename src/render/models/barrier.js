@@ -4,15 +4,17 @@ import { createBarricadeGeometry } from './barricade.js';
 import { createConeGeometry } from './cone.js';
 import { createChevronGeometry } from './chevron.js';
 import { createRoadblockGeometry } from './roadblock.js';
+import { createCargoGeometry, createFuelGeometry, createTyreGeometry } from './chainProps.js';
 import { getShadowGeometry, getShadowMaterial, getVertexToonMaterial } from './shared.js';
 import { createInkGeometry, createInkMesh } from '../ink.js';
 
 function prepareVariant(geometry, type) {
   geometry.computeBoundingBox();
   const rule = OBSTACLES[type];
-  const scale = rule.width / (geometry.boundingBox.max.x - geometry.boundingBox.min.x);
+  const widthScale = rule.width / (geometry.boundingBox.max.x - geometry.boundingBox.min.x);
+  const heightScale = rule.height / (geometry.boundingBox.max.y - geometry.boundingBox.min.y);
   const depthScale = rule.depth / (geometry.boundingBox.max.z - geometry.boundingBox.min.z);
-  geometry.scale(scale, scale, depthScale);
+  geometry.scale(widthScale, heightScale, depthScale);
   geometry.translate(0, -geometry.boundingBox.min.y, 0);
   return {
     type,
@@ -32,6 +34,9 @@ export function createBarrierAssets() {
       left: prepareVariant(createChevronGeometry('left'), 'chevron'),
       right: prepareVariant(createChevronGeometry('right'), 'chevron'),
       roadblock: prepareVariant(createRoadblockGeometry(), 'roadblock'),
+      cargo: prepareVariant(createCargoGeometry(), 'cargo'),
+      tyre: prepareVariant(createTyreGeometry(), 'tyre'),
+      fuel: prepareVariant(createFuelGeometry(), 'fuel'),
     },
     fillMaterial: getVertexToonMaterial(),
     shadowGeometry: getShadowGeometry(),

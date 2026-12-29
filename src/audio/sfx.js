@@ -269,9 +269,11 @@ export class Sfx {
     this.tone({ freq: 240, to: 150, dur: 0.045, type: 'square', vol: 0.05 });
   }
 
-  smash() {
-    this.noise({ dur: 0.28, vol: 0.26, cutoff: 2200, type: 'lowpass', slideTo: 260 });
-    this.tone({ freq: 240, to: 70, dur: 0.22, type: 'triangle', vol: 0.16 });
+  smash(chainHits = 1) {
+    const chained = chainHits > 1;
+    const pitch = 1 + (chainHits - 1) * 0.22;
+    this.noise({ dur: chained ? 0.15 : 0.28, vol: chained ? 0.16 : 0.26, cutoff: 2200, type: 'lowpass', slideTo: 260 });
+    this.tone({ freq: 240 * pitch, to: 70 * pitch, dur: chained ? 0.14 : 0.22, type: 'triangle', vol: 0.16 });
   }
 
   milestone() {

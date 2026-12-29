@@ -74,6 +74,8 @@ export class GameScene {
   resize(w, h, dpr, horizon = VIEW.horizon) {
     this.width = w;
     this.height = h;
+    // Keep the title car above the touch menu on shorter phones.
+    this.titleCarZ = WORLD.titleCarZ - 14 * clamp((700 - h) / 180, 0, 1);
     this.horizon = horizon;
     this.baseDpr = dpr;
     setInkViewport(w, h);
@@ -82,19 +84,24 @@ export class GameScene {
 
     const aspect = w / h;
     this.aspect = aspect;
-    // Narrow portrait screens pull the camera back to keep the lanes framed; wide stages keep the base lens
-    // so the car stays above the bottom HUD instead of sliding down into it.
-    const wide = aspect >= VIEW.aspect;
-    const k = wide ? 1 : clamp(Math.sqrt(VIEW.aspect / aspect), 0.72, 1.62);
+    // Frame the same horizontal road width on both compact landscape and portrait stages.
+    const k = clamp(Math.sqrt(VIEW.aspect / aspect), 0.82, 1.62);
     const dz = VIEW.baseDz * k;
-    const tanHalfV = wide
-      ? Math.tan(THREE.MathUtils.degToRad(VIEW.baseFov * 0.5))
-      : VIEW.baseTanHalfH / (k * aspect);
+    const tanHalfV = VIEW.baseTanHalfH / (k * aspect);
     this.baseFov = THREE.MathUtils.radToDeg(2 * Math.atan(tanHalfV));
     this.camera.aspect = aspect;
     this.camera.fov = this.baseFov;
     this.camera.updateProjectionMatrix();
-    this.camBase.set(0, VIEW.camY, dz);
+    // Keep the rear bumper clear of the fixed-height touch controls on short screens.
+    const rearScreenY = 0.79 - 0.05 * clamp((600 - h) / 260, 0, 1);
+    const rearNdcY = 1 - 2 * rearScreenY;
+    const pitch = Math.atan((1 - 2 * horizon) * tanHalfV);
+    const sin = Math.sin(pitch);
+    const cos = Math.cos(pitch);
+    const rearDistance = dz - WORLD.carRearZ;
+    const cameraY = rearDistance * (sin - rearNdcY * cos * tanHalfV) /
+      (cos + rearNdcY * sin * tanHalfV);
+    this.camBase.set(0, cameraY, dz);
   }
 
   update(dt, { speed = 0, travel = 0, boost = 0, focus = 0 } = {}) {

@@ -15,7 +15,7 @@ const GROUND_Y=-0.15
 const CYAN=Color("#00f5d4")
 const MAGENTA=Color("#ff2a85")
 const INK=Color("#0a0a0f")
-const DEFAULT_BILLBOARDS=["COIN RUSH","X5 MULTIPLIER","LANE DASH"]
+const DEFAULT_BILLBOARDS=["COIN RUSH","X5 MULTIPLIER","SCATTERSHIFT"]
 
 var chunks: Array[Node3D]=[]
 var data: Array[Dictionary]=[]

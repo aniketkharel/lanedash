@@ -18,6 +18,7 @@ var fire_key: String = "F"
 var ballistic_key: String = "G"
 var ballistic_chip: PanelContainer
 @onready var notice: Label = $Root/Notice
+@onready var interceptor_alert: Label = $Root/InterceptorAlert
 @onready var stats: VBoxContainer = $Root/Stats
 @onready var track: Control = $Root/Score/Progress
 @onready var nitro_chip: PanelContainer = $Root/Bottom/Nitro
@@ -129,6 +130,19 @@ func reset() -> void:
 
 ## Wide mode folds its style/frenzy status into the existing score header instead of adding
 ## a second debug overlay; the legacy perk track and fire-key prompt are hidden/replaced.
+func set_wide_interceptor(text: String, color: Color, urgent: bool=false) -> void:
+	if interceptor_alert==null:
+		return
+	if text=="":
+		interceptor_alert.visible=false
+		return
+	interceptor_alert.visible=true
+	interceptor_alert.text=text
+	var tint:=color.lightened(0.22)
+	if urgent:
+		tint.a=0.72+0.28*absf(sin(Time.get_ticks_msec()*0.009))
+	interceptor_alert.add_theme_color_override("font_color",tint)
+
 func set_wide_header(style_name: String, frenzy_time: float, position_text: String="") -> void:
 	if style_name=="":
 		$Root/Score/Progress.visible=true
@@ -136,6 +150,8 @@ func set_wide_header(style_name: String, frenzy_time: float, position_text: Stri
 		$Root/Stats/Style.visible=true
 		if ballistic_chip!=null:
 			ballistic_chip.visible=false
+		if interceptor_alert!=null:
+			interceptor_alert.visible=false
 		return
 	$Root/Score/Progress.visible=false
 	$Root/Stats/Style.visible=false

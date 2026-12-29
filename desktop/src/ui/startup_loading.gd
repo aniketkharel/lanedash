@@ -58,7 +58,7 @@ func _ready() -> void:
 	stack.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	center.add_child(stack)
 	var kicker:=Label.new()
-	kicker.text="LANE DASH  //  WIDE HIGHWAY"
+	kicker.text="SCATTERSHIFT  //  WIDE HIGHWAY"
 	kicker.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	kicker.add_theme_font_size_override("font_size",14)
 	kicker.add_theme_color_override("font_color",CYAN)

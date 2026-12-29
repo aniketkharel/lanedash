@@ -6,6 +6,7 @@ const TrackPath = preload("res://src/render/routes/track_path.gd")
 const WideTileBuilder = preload("res://src/render/routes/wide_tile_builder.gd")
 const Kit = preload("res://src/render/routes/route_kit.gd")
 const WideTerrain = preload("res://src/render/routes/wide_terrain.gd")
+const WideInterceptors = preload("res://src/render/routes/wide_interceptors.gd")
 const Settings = preload("res://src/core/settings.gd")
 const Controls = preload("res://src/ui/input.gd")
 const WideSfx = preload("res://src/audio/wide_sfx.gd")
@@ -77,6 +78,7 @@ var settings: Settings
 var path
 var world_root: Node3D
 var wide_terrain: Node3D
+var wide_interceptors
 var track_root: Node3D
 var tile_a: Node3D
 var tile_b: Node3D
@@ -173,6 +175,8 @@ func setup(game_node, shared_geometry) -> void:
 	track_root.add_child(items_root)
 	WideSfx.ensure(game_node.audio.bank)
 	_build_target_marker()
+	wide_interceptors=WideInterceptors.new()
+	wide_interceptors.build(self,game_node,geometry)
 	set_world_visible(false)
 	reset_state()
 
@@ -216,6 +220,8 @@ func reset_state() -> void:
 	wiped_out=false
 	look_yaw=0.0
 	look_pitch=0.0
+	if wide_interceptors!=null:
+		wide_interceptors.reset()
 
 func clear_items() -> void:
 	for item in items:
@@ -341,6 +347,8 @@ func physics_step(game, dt: float) -> String:
 	_cleanup_items()
 	_process_combat(game,dt)
 	_process_items(game)
+	if wide_interceptors!=null:
+		wide_interceptors.update(game,dt)
 	_update_combat_fx(game,dt)
 	game.particles.advance(dt,speed)
 	for anim in pickup_anims:
@@ -444,6 +452,8 @@ func _air_slam(game) -> void:
 		total_pts+=_award(40)
 	_spawn_ring(blast_s,blast_u,CYAN,13.0,0.5)
 	_spawn_ring(blast_s,blast_u,YELLOW,8.0,0.38)
+	if wide_interceptors!=null:
+		wide_interceptors.blast_hit(game,blast_s,blast_u,SLAM_HALF_S,SLAM_HALF_U,2)
 	var center:=Vector3(car_u,0.42,0.0)
 	game.particles.burst(center,CYAN,34,1.32)
 	game.particles.burst(center,YELLOW,22,1.14)
@@ -541,6 +551,9 @@ func _sync_progress(game) -> void:
 	game.hud.refresh(prog,player_s,nitro,ammo,speed,boost,boost_cooldown,false)
 	game.hud.set_wide_header(str(_style()["name"]),frenzy_timer)
 	game.hud.set_wide_ballistic(ballistic)
+	if wide_interceptors!=null:
+		var status: Dictionary=wide_interceptors.hud_status()
+		game.hud.set_wide_interceptor(str(status.get("text","")),status.get("color",Color.WHITE),bool(status.get("urgent",false)))
 
 func _show_message(game, text: String) -> void:
 	if game!=null and game.has_method("notify"):
@@ -992,6 +1005,8 @@ func clear_fx() -> void:
 		target_marker.visible=false
 	if missile_marker!=null:
 		missile_marker.visible=false
+	if wide_interceptors!=null:
+		wide_interceptors.clear_nodes()
 
 func _scene_pos_at(s: float, u: float, h: float=0.0) -> Vector3:
 	var ext: Transform3D=path.ext_transform(s,u,h)
@@ -1198,6 +1213,10 @@ func _update_bullets(game, dt: float) -> void:
 		var hit:=_bullet_hazard_hit(old_s,new_s,old_u,new_u)
 		if not hit.is_empty():
 			_bullet_impact(game,hit)
+			node.queue_free()
+			bullets.remove_at(i)
+			continue
+		if wide_interceptors!=null and wide_interceptors.bullet_hit(game,old_s,new_s,old_u,new_u):
 			node.queue_free()
 			bullets.remove_at(i)
 			continue
@@ -1454,6 +1473,8 @@ func _detonate_ballistic(game, blast_s: float, blast_u: float) -> void:
 	game.particles.burst(bp+Vector3(0,0.4,0.9),Color("#6f6a72"),24,0.95)
 	game.particles.burst(bp+Vector3(1.2,0.2,-0.8),Color("#ffb347"),22,1.45)
 	game.particles.burst(bp+Vector3(-1.4,0.3,-0.4),Color("#ff5d2a"),16,1.35)
+	if wide_interceptors!=null:
+		wide_interceptors.blast_hit(game,blast_s,blast_u,BLAST_HALF_S,BLAST_HALF_U,2)
 	game.audio.play_fx("ballistic_boom",randf_range(0.93,1.03))
 	game.audio.play_fx("smash",0.78)
 	game.camera_rig.add_trauma(0.85 if killed>=2 else 0.66)

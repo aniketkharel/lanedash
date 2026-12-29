@@ -50,12 +50,6 @@ function getInkMaterial() {
   return material;
 }
 
-export function createGhostInkMaterial(opacity = 0.5) {
-  return configureInkMaterial(new THREE.MeshBasicMaterial({
-    color: INK_COLOR, side: THREE.DoubleSide, transparent: true, opacity, depthWrite: false,
-  }));
-}
-
 export function createInkGeometry(edges, weight = 1) {
   const source = edges.attributes.position;
   const segmentCount = source.count / 2;

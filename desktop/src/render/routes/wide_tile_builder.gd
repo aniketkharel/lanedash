@@ -491,7 +491,7 @@ func _build_gantry(parent: Node3D) -> void:
 	geometry.box(holder,Vector3(20.6,0.06,0.08),Vector3(0,6.56,0.17),CYAN)
 	geometry.box(holder,Vector3(20.6,0.055,0.08),Vector3(0,7.40,0.17),MAGENTA)
 	Kit.panel(holder,geometry,Vector3(13.6,0.62,0.16),Vector3(0,7.14,0.04),Kit.PANEL,Kit.CREAM,0.038)
-	Kit.label(holder,"LANE DASH // WIDE 7-LANE HIGHWAY",Vector3(0,7.14,0.14),12.7,0.36,Kit.CREAM,Kit.SignFont,10)
+	Kit.label(holder,"SCATTERSHIFT // WIDE 7-LANE HIGHWAY",Vector3(0,7.14,0.14),12.7,0.36,Kit.CREAM,Kit.SignFont,10)
 	for i in range(LANE_COUNT):
 		var x: float=float(LANES[i])
 		var tint: Color=Kit.CYAN if i<3 else (Kit.MAGENTA if i>3 else Kit.CREAM)

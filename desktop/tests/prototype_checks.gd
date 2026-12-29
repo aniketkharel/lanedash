@@ -288,7 +288,7 @@ static func smoke_test(game: Node) -> void:
 	var profile_backup: PackedByteArray=PackedByteArray()
 	if profile_backup_exists:
 		profile_backup=FileAccess.get_file_as_bytes("user://profile.cfg")
-	game.menus.show_menu("LANE DASH","%d POINTS" % game.best,"PLAY")
+	game.menus.show_menu("SCATTERSHIFT","%d POINTS" % game.best,"PLAY")
 	var contract_button: Button=game.menus.contract_button
 	contract_button.grab_focus()
 	await game.get_tree().process_frame
@@ -386,7 +386,7 @@ static func smoke_test(game: Node) -> void:
 	assert(game.menus.garage_hub!=null and game.menus.garage_car!=null)
 	game.playing=false
 	game.audio.set_engine(0,false)
-	game.menus.show_menu("LANE DASH","%d POINTS" % game.best,"PLAY")
+	game.menus.show_menu("SCATTERSHIFT","%d POINTS" % game.best,"PLAY")
 	game.menus.show_page("garage")
 	assert(game.menus.current_page=="garage" and game.menus.garage_hub.car==game.menus.garage_car)
 	var rot_before: float=game.menus.garage_hub.turntable.rotation.y
@@ -448,7 +448,7 @@ static func smoke_test(game: Node) -> void:
 	game._finish_daily_run()
 	assert(game.daily_recorded and not game.daily_result.is_empty() and int(game.daily_result.payout)>0 and int(game.daily_result.streak)>=1)
 	game.playing=false
-	game.menus.show_menu("LANE DASH","%d POINTS" % game.best,"PLAY")
+	game.menus.show_menu("SCATTERSHIFT","%d POINTS" % game.best,"PLAY")
 	assert(game.menus.difficulty_button.disabled and game.menus.contract_button.disabled)
 	game.menus.daily_button.pressed.emit()
 	assert(not game.menus.daily_mode)
@@ -630,7 +630,7 @@ static func capture_preview(game: Node) -> void:
 			game.day_cycle.set_cycle_time(float(arg.trim_prefix("--cycle-at=")))
 			suffix="cycle-"+game.day_cycle.phase
 	if "--garage-hub" in args:
-		game.menus.show_menu("LANE DASH","%d POINTS" % game.best,"PLAY")
+		game.menus.show_menu("SCATTERSHIFT","%d POINTS" % game.best,"PLAY")
 		game.menus.show_page("garage")
 		suffix="garage-hub"
 	await RenderingServer.frame_post_draw
@@ -813,6 +813,175 @@ static func wide_integration_check(game: Node) -> void:
 	var tire_stack=tire_item["node"] as Node3D
 	assert(tire_stack!=null and str(tire_item["kind"])=="tire" and tire_stack.get_child_count()>=5)
 	assert(tire_stack.get_node_or_null("Visual/Warning")==null)
+	# Wide interceptors: three archetypes, nitro response, lane reading, weapon damage and toggle.
+	var wi=game.wide_runner.wide_interceptors
+	assert(wi!=null and wi.has_active())
+	game.menus.refresh_settings()
+	assert(game.menus.options.get_node("Boss").text=="Interceptors (wide)")
+	wi.next_spawn_s=game.wide_runner.player_s+100000.0
+	game.wide_runner.boost=0.0
+	game.wide_runner.car_u=0.0
+	game.wide_runner.airborne=0.0
+	game.wide_runner.air_height=0.0
+	game.wide_runner.air_pitch=0.0
+	game.wide_runner.air_roll=0.0
+	game.wide_runner.row_cursor_s=game.wide_runner.player_s+10000.0
+	for item in game.wide_runner.items:
+		if str(item["group"])=="ramp":
+			item["used"]=true
+	var hunter=wi.spawn_type(game,"hunter",game.wide_runner.player_s+26.0,3)
+	assert(str(hunter["type"])=="hunter" and int(hunter["hp"])==3 and int(hunter["max_hp"])==3)
+	assert(wi.has_active() and wi.active_type()=="hunter")
+	# Player nitro triggers the interceptor's own delayed nitro response.
+	game.wide_runner.boost=2.0
+	for _f in range(60):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+	assert(float(wi.active["boost_timer"])>0.0)
+	# Side-by-side camping is rejected: an interceptor level with the player vacates the lane.
+	game.wide_runner.boost=0.0
+	wi.active["s"]=game.wide_runner.player_s+2.0
+	wi.active["u"]=0.0
+	wi.active["target_lane"]=3
+	wi.active["avoid_player_timer"]=0.0
+	wi.active["lane_timer"]=0.0
+	wi.active["boost_cooldown"]=999.0
+	wi.active["attack_timer"]=999.0
+	for _f in range(5):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+	assert(int(wi.active["target_lane"])!=3 and float(wi.active["target_gap"])>0.0)
+	# Lane planner swerves out of a blocked lane well before contact.
+	var blocked_lane:int=wi._lane_index(float(wi.active["u"]))
+	var blocked_u: float=[-7.05,-4.70,-2.35,0.0,2.35,4.70,7.05][blocked_lane]
+	wi.active["target_lane"]=blocked_lane
+	wi.active["lane_vel"]=0.0
+	wi.active["lane_timer"]=0.0
+	game.wide_runner._add_hazard("barrier",float(wi.active["s"])+12.0,blocked_u)
+	var lateral_before:=float(wi.active["u"])
+	for _f in range(10):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+	assert(int(wi.active["target_lane"])!=blocked_lane)
+	# Steering eases into the new lane instead of snapping laterally on the first frame.
+	assert(absf(float(wi.active["u"])-lateral_before)<0.45 and absf(float(wi.active["lane_vel"]))>0.0)
+	# Interceptors no longer launch off player ramps; they stay grounded and steer around them.
+	wi.active["s"]=game.wide_runner.player_s+18.0
+	wi.active["u"]=0.0
+	wi.active["lane_vel"]=0.0
+	wi.active["target_lane"]=3
+	wi.active["lane_timer"]=999.0
+	wi.active["air_height"]=0.0
+	game.wide_runner._add_ramp(float(wi.active["s"])+8.0,0.0)
+	for _f in range(24):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+	assert(is_zero_approx(float(wi.active["air_height"])) and absf((wi.active["node"] as Node3D).position.y)<0.01)
+	for item in game.wide_runner.items:
+		if str(item["group"])=="ramp":
+			item["used"]=true
+	game.wide_runner.airborne=0.0
+	game.wide_runner.air_height=0.0
+	# Regular bullets damage interceptor armor.
+	for item in game.wide_runner.items:
+		if bool(item["alive"]) and str(item["group"])=="hazard":
+			item["alive"]=false
+			var node=item["node"] as Node3D
+			if node!=null:
+				node.visible=false
+	var a=wi.active
+	a["s"]=game.wide_runner.player_s+20.0
+	a["u"]=0.0
+	a["target_lane"]=3
+	a["lane_timer"]=999.0
+	a["boost_timer"]=0.0
+	a["boost_cooldown"]=999.0
+	a["attack_timer"]=999.0
+	a["air_remaining"]=0.0
+	a["air_height"]=0.0
+	game.wide_runner.ammo=2
+	game.wide_runner.combo=1
+	var hp_before_bullet:int=int(a["hp"])
+	var score_before_bullet:int=game.wide_runner.score
+	game.wide_runner._fire_regular(game)
+	for _f in range(25):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+	assert(int(wi.active["hp"])==hp_before_bullet-1 and game.wide_runner.score>score_before_bullet)
+	# Missile blast finishes the hunt, pays the bounty and schedules the next type.
+	var score_before_kill:int=game.wide_runner.score
+	game.wide_runner._detonate_ballistic(game,float(wi.active["s"]),float(wi.active["u"]))
+	assert(not wi.has_active())
+	assert(game.wide_runner.score>score_before_kill)
+	assert(wi.next_spawn_s>game.wide_runner.player_s+150.0)
+	# Warden drops a destructible barricade hazard between itself and the player.
+	var warden=wi.spawn_type(game,"warden",game.wide_runner.player_s+22.0,4)
+	assert(str(warden["type"])=="warden" and int(warden["hp"])==5)
+	wi.active["attack_timer"]=0.0
+	for _f in range(8):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+	var gate_count:=0
+	for item in game.wide_runner.items:
+		if bool(item["alive"]) and str(item.get("kind",""))=="warden_gate":
+			gate_count+=1
+	assert(gate_count>=1)
+	wi.next_spawn_s=game.wide_runner.player_s+100000.0
+	# Phantom telegraphs a three-lane spread; staying in a locked lane costs one shield.
+	var phantom=wi.spawn_type(game,"phantom",game.wide_runner.player_s+20.0,3)
+	assert(str(phantom["type"])=="phantom" and int(phantom["hp"])==2)
+	wi.active["attack_timer"]=0.0
+	game.wide_runner.row_cursor_s=game.wide_runner.player_s+10000.0
+	for _f in range(6):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		for item in game.wide_runner.items:
+			if str(item["group"])=="ramp":
+				item["used"]=true
+		game._physics_process(1.0/60.0)
+	assert(str(wi.active["attack_telegraph"])=="spread" and wi.warnings.size()==3)
+	var shield_before_hit:int=game.wide_runner.shield
+	wi.active["telegraph_left"]=0.01
+	game.wide_runner.invuln=0.0
+	game.wide_runner.car_u=0.0
+	game._physics_process(1.0/60.0)
+	assert(wi.warnings.is_empty() and wi.shots.size()==3)
+	for _f in range(24):
+		game.wide_runner.car_u=0.0
+		for item in game.wide_runner.items:
+			if str(item["group"])=="ramp":
+				item["used"]=true
+		game._physics_process(1.0/60.0)
+	assert(game.wide_runner.shield==shield_before_hit-1 and wi.shots.is_empty())
+	# Incoming interceptors are announced with an on-road warning marker before spawning.
+	wi.clear_nodes()
+	wi.next_spawn_s=game.wide_runner.player_s-1.0
+	game.wide_runner.invuln=1.0
+	game._physics_process(1.0/60.0)
+	assert(not wi.has_active() and wi.has_pending())
+	assert(game.hud.interceptor_alert.visible and game.hud.interceptor_alert.text.contains("INBOUND"))
+	var pending_frames:=0
+	while wi.has_pending() and pending_frames<140:
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+		pending_frames+=1
+	assert(wi.has_active() and not wi.has_pending() and pending_frames>=60)
+	assert(game.hud.interceptor_alert.visible and game.hud.interceptor_alert.text.contains(str(wi.active["name"])))
+	wi.next_spawn_s=game.wide_runner.player_s+100000.0
+	# Toggling Interceptors off clears an active interceptor without touching the classic boss setting.
+	game.settings.boss_enabled=false
+	game.wide_runner.invuln=1.0
+	game._physics_process(1.0/60.0)
+	assert(not wi.has_active())
+	assert(not game.hud.interceptor_alert.visible)
+	game.settings.boss_enabled=true
 	# Style selection is part of the real home menu and persists before Play.
 	game.return_to_title()
 	game.settings.set_race_style("cruise")
@@ -838,7 +1007,7 @@ static func wide_integration_check(game: Node) -> void:
 	assert(game.wide_mode and game.wide_runner.world_root.visible and not game.road.root.visible and not game.roadside.root.visible)
 	game.settings.set_race_style(original_style)
 	game.settings.save_settings()
-	print("WIDE INTEGRATION PASSED: default Play launches linear wide run (%.1f m in 16 s), menu style selector, ghost recording, tyre fix, pause and title restore" % loop_distance)
+	print("WIDE INTEGRATION PASSED: default Play launches linear wide run (%.1f m in 16 s), interceptors (inbound HUD alert, hunter/warden/phantom, projectile shots, smooth lanes), menu style selector, ghost recording, tyre fix, pause and title restore" % loop_distance)
 	game.get_tree().quit(0)
 
 static func wide_shot(game: Node) -> void:
@@ -870,6 +1039,9 @@ static func wide_shot(game: Node) -> void:
 		game.wide_runner.ballistic=3
 	if combat_mode=="ammo":
 		game.wide_runner.combo=5
+	var interceptor_mode: bool=combat_mode in ["hunter","warden","phantom"]
+	if interceptor_mode or combat_mode=="incoming":
+		game.wide_runner.wide_interceptors.next_spawn_s=game.wide_runner.player_s+100000.0
 	var steps:=int(round(seconds*60.0))
 	for i in range(steps):
 		game.wide_runner.invuln=1.0
@@ -889,6 +1061,18 @@ static func wide_shot(game: Node) -> void:
 			game.wide_runner._add_ramp(game.wide_runner.player_s+15.0,0.0)
 		if combat_mode=="jump" and i==steps-30:
 			game.wide_runner._add_ramp(game.wide_runner.player_s+4.5,0.0)
+		if interceptor_mode and i==steps-70:
+			game.wide_runner.wide_interceptors.spawn_type(game,combat_mode,game.wide_runner.player_s+24.0,4)
+			var capture_attack_delay:=0.50 if combat_mode=="hunter" else (0.38 if combat_mode=="phantom" else 0.9)
+			game.wide_runner.wide_interceptors.active["attack_timer"]=capture_attack_delay
+		if interceptor_mode and i==steps-48:
+			game.wide_runner.boost=1.2
+		if combat_mode=="incoming" and i==steps-45:
+			game.wide_runner.wide_interceptors.next_spawn_s=game.wide_runner.player_s-0.1
+		if interceptor_mode:
+			for item in game.wide_runner.items:
+				if str(item["group"])=="ramp":
+					item["used"]=true
 		game._physics_process(1.0/60.0)
 	for _f in range(5):
 		await game.get_tree().process_frame

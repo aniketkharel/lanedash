@@ -189,10 +189,13 @@ export class Backdrop {
       const x = cloud.x * w;
       const y = cloud.y * horizon;
       ctx.beginPath();
-      ctx.rect(x - 9 * s, y - 1.5 * s, 18 * s, 3.1 * s);
-      ctx.arc(x - 4.2 * s, y - 1.5 * s, 2.7 * s, Math.PI, 0);
-      ctx.arc(x + 0.8 * s, y - 2.6 * s, 3.6 * s, Math.PI, 0);
-      ctx.arc(x + 5.2 * s, y - 1.6 * s, 2.2 * s, Math.PI, 0);
+      ctx.moveTo(x - 9 * s, y);
+      ctx.lineTo(x - 5.2 * s, y - 0.45 * s);
+      ctx.lineTo(x - 2.8 * s, y - 1.0 * s);
+      ctx.lineTo(x + 2.6 * s, y - 1.25 * s);
+      ctx.lineTo(x + 7.8 * s, y - 0.25 * s);
+      ctx.lineTo(x + 10 * s, y);
+      ctx.closePath();
       ctx.fill();
     }
   }

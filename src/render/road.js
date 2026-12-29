@@ -3,8 +3,30 @@ import { COLORS, WORLD } from '../core/config.js';
 import { mulberry32 } from '../core/utils.js';
 import { INK_COLOR } from './ink.js';
 import { applyPartColors, mergeColoredParts } from './models/shared.js';
+import { Roadside } from './roadside.js';
 
 const ROAD_LENGTH = 400;
+
+function makeGroundTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#d5d5d5';
+  ctx.fillRect(0, 0, 256, 256);
+  const rng = mulberry32(0x4703);
+  for (let i = 0; i < 100; i += 1) {
+    const x = rng() * 256;
+    const y = rng() * 256;
+    ctx.fillStyle = rng() < 0.5 ? '#c8c8c8' : '#e0e0e0';
+    ctx.fillRect(x, y, 3 + rng() * 16, 1 + rng() * 2);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+  texture.repeat.set(8, 36);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  return texture;
+}
 
 function makeAsphaltTexture() {
   const canvas = document.createElement('canvas');
@@ -102,19 +124,21 @@ export class Road {
     this.buildSurface(scene);
     this.buildDashes(scene);
     this.buildPosts(scene);
+    this.roadside = new Roadside(scene);
   }
 
   buildSurface(scene) {
     const length = ROAD_LENGTH;
     const centerZ = -182;
 
-    const groundMaterial = new THREE.MeshBasicMaterial({ color: 0x05070f, fog: false });
+    this.groundTexture = makeGroundTexture();
+    const groundMaterial = new THREE.MeshBasicMaterial({ color: 0x292432, map: this.groundTexture });
     this.asphaltTexture = makeAsphaltTexture();
     const roadMaterial = new THREE.MeshBasicMaterial({ map: this.asphaltTexture });
     this.groundMaterial = groundMaterial;
     this.roadMaterial = roadMaterial;
 
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(90, length), groundMaterial);
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(150, length), groundMaterial);
     ground.rotation.x = -Math.PI / 2;
     ground.position.set(0, -0.03, centerZ);
     scene.add(ground);
@@ -131,6 +155,8 @@ export class Road {
     for (const side of [-1, 1]) {
       const edgeX = side * WORLD.edgeLineX;
       const guardX = side * WORLD.guardX;
+      strip(1.12, 0.022, side * 4.57, -0.012, 0x42404b, 'shoulder');
+      strip(0.07, 0.028, side * 5.10, -0.002, INK_COLOR);
       strip(0.30, 0.008, edgeX, 0.006, 0x164441, 'glow');
       strip(0.18, 0.032, edgeX, 0.023, INK_COLOR);
       strip(0.095, 0.035, edgeX, 0.042, COLORS.teal, 'edge');
@@ -190,13 +216,17 @@ export class Road {
     const glow = new THREE.Color(theme.edgeColor).lerp(new THREE.Color(theme.guardColor), 0.78);
     applyPartColors(this.railGeometry, this.railPaintRanges, {
       glow, edge: theme.edgeColor, guard: theme.guardColor, cap: theme.capColor,
+      shoulder: new THREE.Color(theme.groundColor).lerp(new THREE.Color(0x7c7775), 0.22),
     });
     this.dashMaterial.color.setHex(theme.dashColor);
+    this.roadside.applyTheme(theme);
   }
 
   update(travel) {
     const matrix = this.matrix;
     this.asphaltTexture.offset.y = (travel * this.asphaltTexture.repeat.y / ROAD_LENGTH) % 1;
+    this.groundTexture.offset.y = (travel * this.groundTexture.repeat.y / ROAD_LENGTH) % 1;
+    this.roadside.update(travel);
 
     for (let line = 0; line < 2; line += 1) {
       const x = WORLD.laneDividers[line];

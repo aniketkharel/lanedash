@@ -1,5 +1,6 @@
-import { loadTouchSensitivity, saveTouchSensitivity, TOUCH_SENSITIVITY_MAX, TOUCH_SENSITIVITY_MIN } from '../core/storage.js';
-const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+import { TOUCH_STEERING, WORLD } from '../core/config.js';
+import { loadTouchSteering, saveTouchSteering } from '../core/storage.js';
+import { clamp } from '../core/utils.js';
 
 export function bindActionButton(element, action, immediateTouch = false) {
   if (!element) return;
@@ -32,7 +33,7 @@ export class Input {
     this.heldLeft = false;
     this.heldRight = false;
     this.lastSteer = 0;
-    this.sensitivity = loadTouchSensitivity();
+    this.touchSteering = loadTouchSteering();
 
     this.onKeyDown = this.onKeyDown.bind(this);
     this.onKeyUp = this.onKeyUp.bind(this);
@@ -56,9 +57,10 @@ export class Input {
     }).observe(stage, { attributes: true, attributeFilter: ['data-state', 'data-overlay'] });
   }
 
-  setSensitivity(value) {
-    this.sensitivity = clamp(Number(value) || 1, TOUCH_SENSITIVITY_MIN, TOUCH_SENSITIVITY_MAX);
-    saveTouchSensitivity(this.sensitivity);
+  setTouchSteering(preset) {
+    if (!Object.hasOwn(TOUCH_STEERING, preset)) return;
+    this.touchSteering = preset;
+    saveTouchSteering(preset);
   }
 
   static isInteractive(target) {
@@ -143,6 +145,7 @@ export class Input {
     this.heldLeft = false;
     this.heldRight = false;
     this.pointer = null;
+    this.handlers.cancelTouch?.();
     if (id !== undefined && this.stage.hasPointerCapture?.(id)) this.stage.releasePointerCapture(id);
     this.updateSteer();
   }
@@ -156,6 +159,8 @@ export class Input {
       type: event.pointerType,
       x: event.clientX,
       y: event.clientY,
+      lastX: event.clientX,
+      gesture: null,
       startTime: performance.now(),
       steer: 0,
       swipedUp: false,
@@ -180,10 +185,12 @@ export class Input {
     pointer.maxDist = Math.max(pointer.maxDist, Math.hypot(dx, dy));
 
     const width = this.stage.clientWidth;
+    if (pointer.type === 'touch' || pointer.type === 'pen') {
+      this.moveTouchPointer(pointer, event, dx, dy, width);
+      return;
+    }
     const deadzone = Math.max(8, width * 0.018);
-    const touchPointer = pointer.type === 'touch' || pointer.type === 'pen';
-    const sensitivity = touchPointer ? this.sensitivity : Math.min(this.sensitivity, 1.5);
-    const range = deadzone + Math.max(24, width * 0.085) / sensitivity;
+    const range = deadzone + Math.max(24, width * 0.085);
 
     let steer = 0;
     if (absX > deadzone && absX > absY * 0.75) {
@@ -203,6 +210,28 @@ export class Input {
     }
   }
 
+  moveTouchPointer(pointer, event, dx, dy, width) {
+    let delta = event.clientX - pointer.lastX;
+    pointer.lastX = event.clientX;
+    if (!pointer.gesture) {
+      const absX = Math.abs(dx);
+      const absY = Math.abs(dy);
+      if (!pointer.swipedUp && dy < -Math.max(26, width * 0.055) && absY > absX * 1.4) {
+        pointer.swipedUp = true;
+        pointer.x = event.clientX;
+        pointer.y = event.clientY;
+        this.handlers.boost?.();
+        return;
+      }
+      if (absX < 4 || absX < absY * 0.75) return;
+      pointer.gesture = 'drag';
+      delta = dx;
+    }
+    if (this.heldLeft || this.heldRight || delta === 0) return;
+    const pixelsPerLane = Math.max(22, width * TOUCH_STEERING[this.touchSteering].laneDrag);
+    this.handlers.moveTouch?.(delta * WORLD.laneStep / pixelsPerLane);
+  }
+
   onPointerUp(event) {
     const pointer = this.pointer;
     if (!pointer || pointer.id !== event.pointerId) return;
@@ -220,6 +249,7 @@ export class Input {
 
   onPointerCancel(event) {
     if (!this.pointer || this.pointer.id !== event.pointerId) return;
+    if (this.pointer.gesture === 'drag') this.handlers.cancelTouch?.();
     this.pointer = null;
     this.updateSteer();
   }

@@ -5,7 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { AdaptiveQuality } from '../src/render/quality.js';
 import { Input, bindActionButton } from '../src/ui/input.js';
-import { loadTouchSensitivity, TOUCH_KEY } from '../src/core/storage.js';
+import { loadTouchSteering, TOUCH_KEY } from '../src/core/storage.js';
+import { TOUCH_STEERING, WORLD } from '../src/core/config.js';
+import { DriftSteering } from '../src/game/steering.js';
 import { registerOffline, setupInstall } from '../src/ui/install.js';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -30,52 +32,89 @@ const stage = { clientWidth: 360, addEventListener() {}, setPointerCapture() {},
 let playing = true;
 let steer = 0;
 let boost = 0;
-const input = new Input(stage, { canPlay: () => playing, steer: (value) => { steer = value; }, boost: () => { boost += 1; } });
+const motion = new DriftSteering();
+const input = new Input(stage, {
+  canPlay: () => playing,
+  steer: (value) => { steer = value; motion.setInput(value); },
+  moveTouch: (delta) => motion.moveTouch(delta),
+  cancelTouch: () => motion.cancelTouch(),
+  boost: () => { boost += 1; },
+});
 const pointer = (id, x, y) => ({ pointerId: id, clientX: x, clientY: y, pointerType: 'touch', target: {} });
+const advance = (frames = 36) => { for (let i = 0; i < frames; i += 1) motion.update(1 / 60); };
+const drag = (preset, pixels) => {
+  motion.reset();
+  input.setTouchSteering(preset);
+  input.onPointerDown(pointer(1, 100, 200));
+  input.onPointerMove(pointer(1, 100 + pixels, 200));
+  input.onPointerUp(pointer(1, 100 + pixels, 200));
+  advance();
+  return motion.x;
+};
+assert.equal(input.touchSteering, 'balanced');
+const gentle = drag('gentle', 25);
+const balanced = drag('balanced', 25);
+const quick = drag('quick', 25);
+assert(gentle < balanced && balanced < quick);
+assert.equal(storage.get(TOUCH_KEY), 'quick');
+input.setTouchSteering('invalid');
+assert.equal(input.touchSteering, 'quick');
+for (const [old, expected] of [['0.5', 'gentle'], ['1', 'balanced'], ['1.5', 'balanced'], ['2.5', 'quick'], ['oops', 'balanced']]) {
+  storage.set(TOUCH_KEY, old);
+  assert.equal(loadTouchSteering(), expected);
+}
+for (const width of [320, 390, 430, 650]) {
+  stage.clientWidth = width;
+  const position = drag('balanced', width * TOUCH_STEERING.balanced.laneDrag);
+  assert(Math.abs(position - WORLD.laneStep) < 0.02, 'One lane uses the same portion of every screen');
+}
+stage.clientWidth = 360;
+motion.reset();
+input.setTouchSteering('balanced');
 input.onPointerDown(pointer(1, 100, 200));
-input.onPointerMove(pointer(1, 120, 200));
-const normal = steer;
-assert(normal > 0 && normal < 1);
-input.setSensitivity(1.5);
-input.onPointerMove(pointer(1, 120, 200));
-const at150 = steer;
-assert(at150 > normal);
-assert.equal(storage.get('laneDash.touchSensitivity'), '1.5');
-input.setSensitivity(2.5);
-assert.equal(input.sensitivity, 2.5);
-input.onPointerMove(pointer(1, 120, 200));
-const at250 = steer;
-assert(at250 > at150, '250% touch sensitivity should steer faster than 150%');
-assert.equal(storage.get('laneDash.touchSensitivity'), '2.5');
-input.setSensitivity(9);
-assert.equal(input.sensitivity, 2.5, 'touch sensitivity is clamped to 250%');
-input.onPointerCancel(pointer(1, 120, 200));
-input.onPointerDown({ ...pointer(9, 100, 200), pointerType: 'mouse', button: 0 });
-input.onPointerMove({ ...pointer(9, 120, 200), pointerType: 'mouse' });
-assert(Math.abs(steer - at150) < 0.01, 'mouse drag keeps the 150% ceiling; higher values are phone/pen only');
-input.onPointerCancel({ ...pointer(9, 120, 200), pointerType: 'mouse' });
-storage.set(TOUCH_KEY, '9');
-assert.equal(loadTouchSensitivity(), 2.5);
-storage.set(TOUCH_KEY, 'oops');
-assert.equal(loadTouchSensitivity(), 1);
-storage.set(TOUCH_KEY, '2.5');
-input.onPointerDown(pointer(1, 100, 200));
-input.onPointerDown(pointer(2, 300, 400));
-input.onPointerMove(pointer(2, 320, 400));
-assert.equal(input.pointer.id, 1);
-input.onPointerCancel(pointer(1, 120, 200));
-assert.equal(steer, 0);
-input.onPointerDown(pointer(3, 120, 200));
-input.onPointerMove(pointer(3, 120, 130));
+input.onPointerMove(pointer(1, 145, 200));
+advance();
+const stationary = motion.x;
+advance(60);
+assert.equal(motion.x, stationary, 'Holding the thumb still never drifts across the road');
+input.onPointerMove(pointer(1, 125, 200));
+advance();
+assert(motion.x < stationary, 'A reversal reacts immediately without crossing the original press');
+input.onPointerMove(pointer(1, 260, 200));
+advance();
+assert.equal(motion.x, WORLD.carMaxX);
+input.onPointerMove(pointer(1, 250, 200));
+advance();
+assert(motion.x < WORLD.carMaxX, 'Reversing from the shoulder reacts immediately');
+input.onPointerCancel(pointer(1, 250, 200));
+motion.reset();
+input.onPointerDown(pointer(2, 100, 200));
+input.onPointerDown(pointer(3, 300, 400));
+input.onPointerMove(pointer(3, 320, 400));
+assert.equal(input.pointer.id, 2);
+assert.equal(motion.touchTarget, null);
+input.onPointerCancel(pointer(2, 100, 200));
+input.onPointerDown(pointer(4, 120, 200));
+input.onPointerMove(pointer(4, 120, 130));
 assert.equal(boost, 1);
-assert.equal(steer, 0);
+assert.equal(motion.touchTarget, null);
+input.onPointerMove(pointer(4, 155, 130));
+assert(motion.touchTarget > 0, 'Steering is available after a boost swipe');
 input.onBlur();
-input.onPointerDown(pointer(4, 100, 200));
-input.onPointerMove(pointer(4, 160, 200));
+assert.equal(motion.touchTarget, null);
+input.onPointerDown(pointer(5, 100, 200));
+input.onPointerMove(pointer(5, 160, 200));
 playing = false;
 listeners.mutation();
-assert.equal(steer, 0);
 assert.equal(input.pointer, null);
+assert.equal(motion.touchTarget, null);
+playing = true;
+input.onPointerDown({ ...pointer(9, 100, 200), pointerType: 'mouse', button: 0 });
+input.onPointerMove({ ...pointer(9, 120, 200), pointerType: 'mouse' });
+assert(steer > 0 && steer < 1);
+assert.equal(motion.touchTarget, null);
+input.onPointerCancel({ ...pointer(9, 120, 200), pointerType: 'mouse' });
+assert.equal(steer, 0);
 
 const handlers = {};
 const button = { addEventListener: (name, handler) => { handlers[name] = handler; }, blur() {} };
@@ -173,7 +212,7 @@ async function offline(url, mode = 'cors') {
   return (await response).text();
 }
 assert.equal(await offline(`${scope}?autostart=1`, 'navigate'), 'index.html');
-assert.equal(await offline(`${scope}src/game/race/session.js`), 'src/game/race/session.js');
+assert.equal(await offline(`${scope}src/game/chainReaction.js`), 'src/game/chainReaction.js');
 let intercepted = false;
 workerHandlers.fetch({ request: { url: 'https://elsewhere.test/file', method: 'GET' }, respondWith: () => { intercepted = true; } });
 assert(!intercepted);

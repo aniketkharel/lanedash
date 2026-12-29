@@ -1,12 +1,11 @@
 import { Sfx } from './audio/sfx.js';
-import { VIEW, horizonForAspect } from './core/config.js';
+import { TOUCH_STEERING, VIEW, horizonForAspect } from './core/config.js';
 import { Game } from './game/game.js';
 import { Backdrop } from './render/backdrop.js';
 import { GameScene } from './render/scene.js';
 import { Hud } from './ui/hud.js';
 import { bindActionButton, Input } from './ui/input.js';
 import { Menus } from './ui/menus.js';
-import { OnlineUI } from './net/online-ui.js';
 import { registerOffline, setupInstall } from './ui/install.js';
 
 function showFatal(message) {
@@ -31,18 +30,15 @@ function init() {
   } catch (error) {
     console.error(error);
     showFatal(
-      'WebGL could not start in this browser. Try enabling hardware acceleration or opening Lane Dash in Chrome, Edge, Firefox or Safari.',
+      'WebGL could not start in this browser. Try enabling hardware acceleration or opening Scattershift in Chrome, Edge, Firefox or Safari.',
     );
     return;
   }
 
   const game = new Game({ scene, hud, sfx, backdrop });
   const menus = new Menus(stage, game);
-  const onlineUi = new OnlineUI({ game, menus, stage });
-  game.onlineUi = onlineUi;
   setupInstall();
   window.__laneDash = game;
-  window.__laneDashOnline = onlineUi;
 
   let resizePending = false;
   let lastSize = '';
@@ -78,6 +74,8 @@ function init() {
     menuKey: (event) => menus.handleKeyDown(event),
     canPlay: () => game.state === 'playing',
     steer: (value) => game.setSteer(value),
+    moveTouch: (delta) => game.moveTouch(delta),
+    cancelTouch: () => game.cancelTouch(),
     boost: () => game.handleBoost(),
     fire: () => game.fireRound(),
     enter: () => game.handleEnter(),
@@ -93,21 +91,21 @@ function init() {
   if (window.screen?.orientation?.addEventListener) window.screen.orientation.addEventListener('change', onOrientationChange);
   else window.addEventListener('orientationchange', onOrientationChange);
 
-  const sensitivity = document.getElementById('touchSensitivity');
-  const sensitivityValue = document.getElementById('touchSensitivityValue');
-  const syncSensitivity = () => {
-    const percent = Math.round(input.sensitivity * 100);
-    const min = Number(sensitivity.min) || 50;
-    const max = Number(sensitivity.max) || 250;
-    sensitivity.value = String(percent);
-    sensitivityValue.textContent = `${percent}%`;
-    sensitivity.style.setProperty('--range-fill', `${((percent - min) / (max - min)) * 100}%`);
+  const steeringButtons = Array.from(stage.querySelectorAll('[data-touch-steering]'));
+  const steeringHint = document.getElementById('touchSteeringHint');
+  const syncSteering = () => {
+    for (const button of steeringButtons) {
+      button.setAttribute('aria-pressed', String(button.dataset.touchSteering === input.touchSteering));
+    }
+    steeringHint.textContent = TOUCH_STEERING[input.touchSteering].description;
   };
-  sensitivity.addEventListener('input', () => {
-    input.setSensitivity(Number(sensitivity.value) / 100);
-    syncSensitivity();
-  });
-  syncSensitivity();
+  for (const button of steeringButtons) {
+    button.addEventListener('click', () => {
+      input.setTouchSteering(button.dataset.touchSteering);
+      syncSteering();
+    });
+  }
+  syncSteering();
 
   const bindClick = (id, action, immediateTouch = false) => {
     bindActionButton(document.getElementById(id), action, immediateTouch);
@@ -115,7 +113,6 @@ function init() {
 
   bindClick('startBtn', () => game.startRun());
   bindClick('restartBtn', () => game.restartCurrent());
-  bindClick('raceRestartBtn', () => game.restartCurrent());
   bindClick('resumeBtn', () => game.resume());
   bindClick('boostBtn', () => {
     if (game.state === 'playing') {
@@ -130,7 +127,6 @@ function init() {
     }
   }, true);
   bindClick('pauseBtn', () => game.pause());
-  bindClick('onlineForfeitBtn', () => game.forfeitOnline());
   bindClick('muteBtn', () => menus.toggleMute());
 
   stage.addEventListener('contextmenu', (event) => {
@@ -138,9 +134,7 @@ function init() {
   });
 
   const params = new URLSearchParams(window.location.search);
-  const hasRoomInvite = Boolean(params.get('room'));
-  if (hasRoomInvite) onlineUi.initFromUrl();
-  else if (params.get('autostart') === '1') game.startRun();
+  if (params.get('autostart') === '1') game.startRun();
 
   game.start();
 }

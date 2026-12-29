@@ -25,7 +25,7 @@ const Daily = preload("res://src/game/daily_challenge.gd")
 const MiniContracts = preload("res://src/game/mini_contracts.gd")
 const HeatGate = preload("res://src/game/heat_gate.gd")
 const CarCosmetics = preload("res://src/render/models/car_cosmetics.gd")
-@export var highway_billboards: Array[String] = ["COIN CRUISE", "X5 MULTIPLIER", "LANE DASH"]
+@export var highway_billboards: Array[String] = ["COIN CRUISE", "X5 MULTIPLIER", "SCATTERSHIFT"]
 @export var gantry_guides: Array[String] = ["MILESTONE"]
 const ModelLibrary = preload("res://src/render/models/model_library.gd")
 const PickupFinish = preload("res://src/render/models/pickup_finish.gd")
@@ -266,7 +266,7 @@ func _ready() -> void:
 	juice.reset_fx()
 	camera_rig.reset_state()
 	music.stop_race()
-	show_menu("LANE DASH", "%d POINTS" % best, "PLAY")
+	show_menu("SCATTERSHIFT", "%d POINTS" % best, "PLAY")
 	if "--smoke" in OS.get_cmdline_user_args():
 		Checks.smoke_test.call_deferred(self)
 	if "--wide-check" in OS.get_cmdline_user_args():
@@ -488,6 +488,7 @@ func _on_wide_wipeout() -> void:
 		return
 	playing=false
 	_sync_player_marker(0.0)
+	hud.set_wide_interceptor("",Color.WHITE)
 	audio.set_engine(0,false)
 	audio.play_fx("crash")
 	music.stop_race()
@@ -1058,7 +1059,7 @@ func _fire_rail_beam() -> void:
 
 func show_menu(heading: String, detail: String, action: String) -> void:
 	menus.show_menu(heading,detail,action)
-	if lan_button: lan_button.visible=heading=="LAN DASH" or heading=="LANE DASH"
+	if lan_button: lan_button.visible=heading=="SCATTERSHIFT"
 	if not playing: speed_lines.hide()
 
 func _start_or_resume() -> void:
@@ -1216,7 +1217,7 @@ func return_to_title() -> void:
 	CarCosmetics.apply(car,geometry,int(settings.paint),int(settings.exhaust_color),int(settings.turret_style),boss_wins,true,Storage.load_gold_medals())
 	hud.hide()
 	menus.refresh_settings()
-	show_menu("LANE DASH","%d POINTS" % best,"PLAY")
+	show_menu("SCATTERSHIFT","%d POINTS" % best,"PLAY")
 func toggle_pause() -> void:
 	if not playing: return
 	if lan.running:

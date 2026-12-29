@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from "node:fs/promises";
 
-// Original arcade SFX, based on Lane Dash's existing synth and noise approach.
+// Original arcade SFX, based on Scattershift's existing synth and noise approach.
 const rate = 44100;
 const folder = new URL("../assets/audio/", import.meta.url);
 await mkdir(folder, { recursive: true });

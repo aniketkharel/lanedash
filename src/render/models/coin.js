@@ -15,6 +15,9 @@ export function createCoinAssets() {
   centerGeometry.rotateX(Math.PI / 2);
   centerGeometry.rotateZ(Math.PI / 8);
   centerGeometry.translate(0, 0, 0.012);
+  for (const geometry of [rimGeometry, faceGeometry, centerGeometry]) {
+    geometry.scale(0.92, 0.92, 0.92);
+  }
 
   const { geometry, edgeGeometry } = mergeColoredParts(
     [

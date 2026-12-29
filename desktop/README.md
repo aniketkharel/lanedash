@@ -1,6 +1,6 @@
-# Lane Dash for Desktop
+# Scattershift for Desktop
 
-Lane Dash is a Godot 4.8 arcade racer with a comic-inked, cel-shaded look. The main solo mode is a **seven-lane wide highway** with seeded obstacle rows, combat pickups, boost ramps, a live Terrain3D valley and a day/night cycle. Local LAN races and the older three-lane Daily mode still run on the classic flow.
+Scattershift is a Godot 4.8 arcade highway game with a comic-inked, cel-shaded look. Its direction is creative obstacle destruction, chain reactions and high-energy solo play. The main solo mode is a **seven-lane wide highway** with seeded obstacle rows, combat pickups, boost ramps, a live Terrain3D valley and a day/night cycle. Local LAN races and the older three-lane Daily mode still run on the classic flow.
 
 Open [project.godot](project.godot) in Godot 4.8 (standard build) and press **F5**. The first launch imports fonts, meshes, icons and audio, then shows a loading screen while the Terrain3D valley and title backdrop build. Fresh profiles start in fullscreen; fullscreen can be toggled in Settings or with **F11**.
 
@@ -60,13 +60,31 @@ The airborne height is recorded in Personal Best ghosts, so a saved run replays 
 
 A tiny cyan-white glowing dot floats above the player's car whenever you are racing. It follows the car through jumps and stays upright, and is hidden on the title and wipeout screens. It is mostly there so you can pick yourself out in LAN packs, but it also gives solo runs a clear anchor above the roof.
 
+### Wide interceptors (optional)
+
+Wide solo runs can now spawn one **Interceptor** at a time, controlled by **Settings → Interceptors (wide)** (on by default; it shares the saved `boss_enabled` switch with the classic Interceptor Rival Boss, and the Settings label changes to match the mode). The first interceptor is announced around 150 m, and another arrives about 190 m after you destroy the current one. Each run cycles through three archetypes, offset by your chosen style:
+
+| Interceptor | Armor | What it does | How to beat it |
+| --- | --- | --- | --- |
+| **HUNTER** (red/pink) | 3 | Chases just ahead, cycles between tailing close and pulling a lead, charges a glowing muzzle and fires a fast **rail slug** down a single-lane lock (red ring, 0.62 s warning). | Change lane or jump the red ring, shoot it down, missile it, or boost-ram it for 2 armor. |
+| **WARDEN** (amber) | 5 | Heavy blocker that drives 16–28 m ahead, biases into your lane, and drops a destructible striped **barricade** behind itself. | Barricades can be shot, missile'd, slammed or Overcharge-smashed; the Warden itself is slow to boost and the easiest to catch with nitro. |
+| **PHANTOM** (cyan/violet) | 2 | Fast lightweight that nitro-sprints ahead and fires a three-lane **spread** of glowing cyan plasma orbs (cyan ring warnings, 0.72 s telegraph). | Move two lanes or jump; it is fragile and dies fast to bullets, missiles or a single ramp slam. |
+
+**Spawning is always announced.** Before a car appears, a persistent HUD line appears under the score (`! INTERCEPTOR INBOUND // HUNTER 0.8s`), a two-tone alert plays, and an on-road ring, tall beacon pillar and `! HUNTER INBOUND` label mark the exact lane ~26 m ahead. When the timer ends, the car arrives at that marker with a colour ring and particle burst, and the HUD line switches to its live name and armor (`INTERCEPTOR // HUNTER 3/3`). Interceptors no longer jump off golden ramps: they stay grounded and steer around them, so ramps remain a player-only mechanic and nobody flies out of nowhere.
+
+The lane AI reads the road 58 m ahead roughly three times a second, but it now uses a damped spring steering model with lateral acceleration limits, car roll and a target-lane commitment window, so it eases across lanes like a car instead of snapping left and right. It avoids sitting in your lane when the gap is under ~5.5 m and aims to either hold a lead, pull ahead, or repass instead of camping beside you. Its speed is tied to your **base** pace (not your nitro speed), and your nitro triggers a visible counter-boost after a short reaction delay, so a well-timed boost can still get you past before it fires its own nitro to chase you back down. All three types boost with twin exhaust glows and trail particles and carry a colour-coded name/armor tag above the car.
+
+**Shots are real projectiles now.** The pulsing lane rings are only the lock-on telegraph; while charging, the interceptor's front muzzle glows in its type colour. When it fires, HUNTER launches a layered magenta/white rail slug with a glow halo and trail; PHANTOM launches three cyan plasma orbs that arc toward the marked lanes with particle trails. Each projectile lands with its own impact ring and particle burst, and the hit is resolved on arrival, so lane-changing or jumping after the shot is fired is a genuine dodge (shown as `DODGED` or `AIR DODGE`). WARDEN still deploys destructible amber barricades between itself and you.
+
+Hits from bullets (1), missiles (2), Shockwave Slam (2) and boost-rams (2) damage armor; each hit pays a small combo-scaled score and updates the tag. Destroying one triggers a large explosion, payouts and a two-step combo bump. Normal car contact is forgiving (a short stumble and push apart, no shield lost); shots that connect cost one shield and use the same hit-stun/invulnerability window as hazards. Turning the setting off removes any active interceptor, warning marker and pending spawn immediately.
+
 ### Title and first launch
 
 The title screen is the same wide highway scrolling at 14 m/s with the car parked on it, the seven-lane tile and the live Terrain3D valley behind it. On a cold start, `src/ui/startup_loading.gd` covers the window with a progress loader while `wide_terrain.gd` imports the twelve terrain regions one per frame with the default checkered material disabled and the Terrain3D node hidden. Only once every region is uploaded does it reveal the terrain and fade the loader into the title. If the Terrain3D add-on is missing, the loader still finishes and the run falls back to the road tile without the valley.
 
 ## Classic three-lane mode and LAN
 
-Daily runs, LAN multiplayer and the dev flags `--classic`, `--smoke`, `--preview`, `--benchmark` and `--boost-demo` use the older three-lane gameplay in `src/game/game.gd`. It is also where the remaining classic systems live: the Interceptor boss, contracts, active reload and rail-beam, heat gates, daily mini-contracts and medals, weather, AI rivals and the classic ramp/slam/trick kit. Those systems have not been ported to the wide highway yet, and solo wide runs deliberately ship without AI rivals while the wide loop is tuned.
+Daily runs, LAN multiplayer and the dev flags `--classic`, `--smoke`, `--preview`, `--benchmark` and `--boost-demo` use the older three-lane gameplay in `src/game/game.gd`. It is also where the remaining classic systems live: the classic Interceptor boss, contracts, active reload and rail-beam, heat gates, daily mini-contracts and medals, weather, three-lane AI rivals and the classic ramp/slam/trick kit. Those systems are separate from the wide highway's new interceptor squad, which lives in `src/render/routes/wide_interceptors.gd`.
 
 LAN rooms support up to six human racers over UDP port 7777. Open **LAN Multiplayer**, enter a callsign and host or join by private IPv4 address. The host picks the format and difficulty; everyone sees the same three-second countdown and shared day/night clock. Each racer has five lives, and wipeouts cost one life and briefly slow you down.
 
@@ -84,7 +102,7 @@ Daily mode uses a date-seeded three-lane run with its own daily best/streak and 
 
 ## Settings and audio
 
-**Settings** has independent **MUSIC** and **EFFECTS** volume sliders (defaults 62% and 86%), plus mute, camera shake, fullscreen, 4× MSAA, Personal Best Ghost and the Interceptor Rival Boss toggle. Music runs through a `Music` bus and gameplay/UI effects through an `SFX` bus; the sliders are saved in `user://settings.cfg`. Older configs that only have a master `volume` value are migrated proportionally. Dragging the Effects slider previews a click on release.
+**Settings** has independent **MUSIC** and **EFFECTS** volume sliders (defaults 62% and 86%), plus mute, camera shake, fullscreen, 4× MSAA, Personal Best Ghost and the AI toggle. The AI toggle reads **Interceptors (wide)** in wide mode and **Interceptor Rival Boss** in classic mode; both use the saved `boss_enabled` value. Music runs through a `Music` bus and gameplay/UI effects through an `SFX` bus; the sliders are saved in `user://settings.cfg`. Older configs that only have a master `volume` value are migrated proportionally. Dragging the Effects slider previews a click on release.
 
 The four-stem music manager fades bass/drums in from the start, arp from x3 and lead from x5 or Fever. `sound_bank.tres` holds the effect streams and boost/wind/rush gains; `arcade_audio.gd` manages the voice pool and bus volumes, and `dynamic_audio_manager.gd` keeps the stems in sync. `wide_sfx.gd` synthesises the missile launch/boom sounds at runtime so no extra WAV files are needed.
 
@@ -153,7 +171,7 @@ The LAN transport is a small UDP protocol; there is no dedicated server or inter
 
 ## Checks and benchmarks
 
-Run from the repo root, replacing `godot` with your Godot 4.8 executable if it is not on PATH. On Windows I keep test captures and a throwaway profile under `%TEMP%/lane-dash-desktop`; the commands below are safe to run with `--headless` unless they capture frames.
+Run from the repo root, replacing `godot` with your Godot 4.8 executable if it is not on PATH. On Windows, test captures and throwaway profiles belong in the system's temporary directory. The commands below support `--headless` unless they capture frames.
 
 ```powershell
 # Reimport assets after adding or replacing files
@@ -175,6 +193,10 @@ godot --path desktop -- --wide-shot=ammo --wide-seconds=3.5 --wide-combat=ammo
 godot --path desktop -- --wide-shot=missile --wide-seconds=3.5 --wide-combat=ballistic
 godot --path desktop -- --wide-shot=ramp --wide-seconds=3.5 --wide-combat=ramp
 godot --path desktop -- --wide-shot=jump --wide-seconds=3.5 --wide-combat=jump
+godot --path desktop -- --wide-shot=incoming --wide-seconds=3.5 --wide-combat=incoming
+godot --path desktop -- --wide-shot=hunter --wide-seconds=3.5 --wide-combat=hunter
+godot --path desktop -- --wide-shot=warden --wide-seconds=3.5 --wide-combat=warden
+godot --path desktop -- --wide-shot=phantom --wide-seconds=3.5 --wide-combat=phantom
 godot --path desktop -- --preview --settings      # classic UI captures: --title/--settings/--controls/--garage
 
 # Performance
@@ -182,9 +204,9 @@ godot --path desktop -- --wide-bench --benchmark-seconds=5
 godot --path desktop -- --benchmark --benchmark-seconds=20 --fullscreen
 ```
 
-`--wide-check` boots the real main scene and covers the cold-start loader, hidden/revealed Terrain3D, overhead player dot, forward-flying bullets plus combo side tracers, far-targeted missile multi-kill, ramp launch, hazard fly-over, slam shockwave, trick landing, loop seam, scheduled ramps, style selector, ghost recording, tyre hazard, pause and title restore. `--smoke` covers the classic/LAN setup: settings persistence, separate Music/Effects bus levels, difficulty migration, day/night, menus, progression, projectile impact, pause, wipeout and retry. `--wide-shot` waits for the loader/terrain before capturing, and `--title-shot` waits for the title backdrop to finish loading.
+`--wide-check` boots the real main scene and covers the cold-start loader, hidden/revealed Terrain3D, overhead player dot, forward-flying bullets plus combo side tracers, far-targeted missile multi-kill, ramp launch, hazard fly-over, slam shockwave, trick landing, loop seam, scheduled ramps, all three wide interceptors (inbound warning marker + persistent HUD alert, nitro counter-boost, committed/eased lane changes, grounded ramp avoidance, bullet/missile armor damage, Warden barricade drop, Phantom plasma spread projectile and shield hit, off-toggle cleanup), style selector, ghost recording, tyre hazard, pause and title restore. `--smoke` covers the classic/LAN setup: settings persistence, separate Music/Effects bus levels, difficulty migration, day/night, menus, progression, projectile impact, pause, wipeout and retry. `--wide-shot` waits for the loader/terrain before capturing, and `--title-shot` waits for the title backdrop to finish loading.
 
-On the local RTX 4060 at 2440×1373, the current wide benchmark is around **231 FPS with 6.1 ms p95** frame time (`--wide-bench --benchmark-seconds=5`), including terrain, shadows, foliage, combat and ramps. If numbers look off, check that you are not running a debug build or a fullscreen capture on a busy desktop.
+On the local RTX 4060 at 2440×1373, the wide benchmark sits in the **220–230 FPS range with ~6–6.5 ms p95** frame time (`--wide-bench --benchmark-seconds=5`), including terrain, shadows, foliage, combat, ramps and interceptors. If numbers look off, check that you are not running a debug build or a fullscreen capture on a busy desktop.
 
 Settings, best scores, profiles and ghosts live in Godot's user-data directory (`user://settings.cfg`, `profile.cfg`, `best_ghost.dat`). Screenshots and checks belong in the temp folder; don't commit them. Godot's `.godot/` cache is ignored — keep `.gd.uid` files and `.import` metadata with the project.
 
@@ -195,13 +217,13 @@ This repo shares its root with the web edition. Always import `desktop/project.g
 - **Terrain3D 1.1.0 is a real runtime dependency for wide mode.** It is installed under Git-ignored `desktop/addons/terrain_3d`; `wide_terrain.gd` loads it dynamically and degrades to just the road tile if the class is missing. Install Terrain3D on another machine (or vendor/export it deliberately) if you want the 3D valley and mountains.
 - **RoadGenerator 0.9.5** is only needed for the local authoring pipeline under `desktop/demo/road_generator/`. The baked road resources in `assets/models/roads/` are committed and have no add-on references.
 - **@icons 1.5.0** is an editor icon add-on; the wide HUD's bullet silhouette was taken from its `bullet.svg` and copied into `assets/ui/bullet.svg`, so the game does not load the add-on at runtime.
-- **LimboAI 1.8.1** is installed locally and intentionally unused for now. It is reserved for a later wide-mode AI rival/Interceptor pass once the solo balance and layout feel right.
+- **LimboAI 1.8.1** is installed locally but not required at runtime. The wide interceptors are native GDScript (`wide_interceptors.gd`) so they ship in the normal export without the add-on; LimboAI is still available if a future traffic/rival system wants hand-built behaviour trees.
 - `.gitignore` excludes `/desktop/addons/`, `/desktop/demo/`, `/desktop/road_demos/`, the @icons picker, `.godot/`, exports and local logs. I removed the unused wide preview sandbox, old local demo clutter, orphaned icons and dead combat helpers in the final cleanup pass.
 - Git attributes enforce LF line endings and mark binary assets; `.editorconfig` uses tabs for GDScript and shaders.
 
 ### Windows beta build
 
-`desktop/export_presets.cfg` is committed and defines the **Windows Desktop** release preset. Project metadata is set in `project.godot` (`config/version = 0.1.0-beta.1`, app icon and dark boot splash); the app icon comes from the web edition's `app-512.png` and a matching multi-size `.ico` lives in `assets/ui/`.
+`desktop/export_presets.cfg` is committed and defines the **Windows Desktop** release preset. Project metadata is set in `project.godot` (`config/version = 0.1.0-beta.1`, app icon and dark boot splash). The green Scattershift icon is shared with the web edition. In `assets/ui/`, `app_icon.png` is the 512 px project icon, and `app_icon.ico` contains 16, 32, 48, 64, 128 and 256 px icons for the Windows executable and taskbar.
 
 Build the beta from the repo root with:
 
@@ -209,10 +231,10 @@ Build the beta from the repo root with:
 powershell -NoProfile -ExecutionPolicy Bypass -File desktop/tools/build_windows_beta.ps1 -Godot "C:\path\to\Godot_v4.8-stable_win64_console.exe"
 ```
 
-The script runs `--wide-check` and `--smoke` first (pass `-SkipTests` to skip them), imports assets, exports the release build with an embedded PCK, and moves Terrain3D's Windows release DLL from beside the exe into `addons/terrain_3d/bin/` — the exported `.gdextension` resolves its library at that relative addon path, so keep that folder next to `LaneDash.exe`. It then adds `README.txt`, third-party license texts, a zip archive and a `.sha256` file under the ignored `desktop/exports/` folder.
+The script runs `--wide-check` and `--smoke` first (pass `-SkipTests` to skip them), imports assets, exports the release build with an embedded PCK, and moves Terrain3D's Windows release DLL from beside the exe into `addons/terrain_3d/bin/` so its library can load. Keep that folder next to `Scattershift.exe`. The script then adds `README.txt`, third-party license texts, a zip archive and a `.sha256` file under the ignored `desktop/exports/` folder.
 
-The current artifact is `desktop/exports/LaneDash-0.1.0-beta.1-win64.zip` (~40 MB compressed; the single-file `LaneDash.exe` is ~103 MB with the PCK embedded) and `desktop/exports/LaneDash-beta-win64/` is the unzipped stage. The exported build was verified from a fresh extraction of the zip: `--wide-check`, `--smoke` and a windowed `--title-shot` all pass with the Terrain3D valley loading and no missing-extension warnings. The exe is unsigned, so Windows SmartScreen may warn on first launch; testers can use **More info → Run anyway**. Testers' saves and logs live in `%APPDATA%\Godot\app_userdata\Lane Dash`. Export output and credentials are ignored by Git; only the preset, icons and build script are committed.
+New Windows builds produce `desktop/exports/Scattershift-0.1.0-beta.1-win64.zip` and the unpacked `desktop/exports/Scattershift-beta-win64/` folder. The executable is `Scattershift.exe`. Player saves and logs continue to use the existing Godot user-data directory so earlier progress remains available. Export output and credentials are ignored by Git. The renamed beta still needs a fresh export and release check.
 
 ## Known gaps / next pass
 
-The wide highway is the default solo experience. Contracts, heat gates, Daily mini-contracts, the boss, weather and AI rivals are still waiting to be ported from the classic mode. Ghost playback, styles, combat, ramps, cosmetics and settings are available, and the classic LAN mode is ready for further playtesting. The next useful pass is a real LAN playtest with the new overhead marker and a focused balance pass on ammo/ramp rewards before bringing LimboAI in for wide rivals.
+The wide highway is the default solo experience with optional Hunter/Warden/Phantom interceptors, ghost playback, styles, combat, ramps, cosmetics and settings. Contracts, heat gates, Daily mini-contracts, the classic Interceptor boss and weather are still waiting to be ported from the classic mode, and the wide AI currently runs one active interceptor at a time. The next useful passes are a real LAN playtest with the overhead marker, a feel pass on interceptor attack cadence and armor once more people have played it, and then porting the remaining classic systems (or experimenting with multiple simultaneous interceptors in Gauntlet).

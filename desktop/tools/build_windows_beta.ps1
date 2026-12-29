@@ -12,9 +12,9 @@ if (-not $versionMatch.Success) {
     throw "Could not read config/version from project.godot"
 }
 $version = $versionMatch.Groups[1].Value
-$stageName = "LaneDash-beta-win64"
+$stageName = "Scattershift-beta-win64"
 $stage = Join-Path $desktop "exports\$stageName"
-$zipPath = Join-Path $desktop "exports\LaneDash-$version-win64.zip"
+$zipPath = Join-Path $desktop "exports\Scattershift-$version-win64.zip"
 $hashPath = "$zipPath.sha256"
 
 if (-not (Get-Command $Godot -ErrorAction SilentlyContinue) -and -not (Test-Path -LiteralPath $Godot)) {
@@ -37,9 +37,9 @@ if (-not $SkipTests) {
 Write-Host "Exporting Windows release preset ($version)..."
 & $Godot --headless --editor --path $desktop --import --quit
 if ($LASTEXITCODE -ne 0) { throw "import failed ($LASTEXITCODE)" }
-& $Godot --headless --path $desktop --export-release "Windows Desktop" "exports/$stageName/LaneDash.exe"
+& $Godot --headless --path $desktop --export-release "Windows Desktop" "exports/$stageName/Scattershift.exe"
 if ($LASTEXITCODE -ne 0) { throw "export failed ($LASTEXITCODE)" }
-$exe = Join-Path $stage "LaneDash.exe"
+$exe = Join-Path $stage "Scattershift.exe"
 if (-not (Test-Path -LiteralPath $exe)) {
     throw "Export did not produce $exe"
 }
@@ -96,10 +96,10 @@ SOFTWARE.
 Set-Content -LiteralPath (Join-Path $notices "Godot-LICENSE.txt") -Value $godotLicense -Encoding ascii
 
 $readme = @'
-LANE DASH - WINDOWS BETA
+SCATTERSHIFT - WINDOWS BETA
 Version: {{VERSION}}
 
-Thanks for testing the beta. Double-click LaneDash.exe to play. Keep this folder
+Thanks for testing the beta. Double-click Scattershift.exe to play. Keep this folder
 intact: the addons\terrain_3d\bin DLL must stay beside the executable for the 3D
 valley and mountains to load (without it the game falls back to the road only).
 
@@ -130,7 +130,7 @@ BETA NOTES / KNOWN GAPS
   - LAN is for trusted local networks (UDP port 7777); there is no online matchmaking.
   - The executable is unsigned, so Windows SmartScreen may warn on first launch.
     Choose "More info" then "Run anyway" if you trust the build.
-  - Saves/settings/ghosts live in %APPDATA%\Godot\app_userdata\Lane Dash.
+  - Existing saves/settings/ghosts stay in the Godot user-data directory.
   - Logs live in that folder under logs\godot.log if you need to report a crash.
   - Please report what you were doing, what happened, and if possible a screenshot.
 
@@ -150,6 +150,6 @@ Set-Content -LiteralPath $hashPath -Value "$hash  $(Split-Path $zipPath -Leaf)" 
 $exeSize = [math]::Round((Get-Item -LiteralPath $exe).Length / 1MB, 1)
 $zipSize = [math]::Round((Get-Item -LiteralPath $zipPath).Length / 1MB, 1)
 Write-Host "Beta build ready: $stage"
-Write-Host "  LaneDash.exe: $exeSize MB"
+Write-Host "  Scattershift.exe: $exeSize MB"
 Write-Host "  Zip:          $zipPath ($zipSize MB)"
 Write-Host "  SHA256:       $hash"

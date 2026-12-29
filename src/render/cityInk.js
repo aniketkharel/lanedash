@@ -77,11 +77,72 @@ function buildLayer(buildings, w, height, horizon, dpr, u, near) {
   return { mask: mask.canvas, ink: ink.canvas, windows: windows?.canvas ?? null };
 }
 
+function buildRidges(width, height, horizon, dpr) {
+  const mask = backdropCanvas(width, height, dpr);
+  const ink = backdropCanvas(width, height, dpr);
+  const profiles = [
+    [[-0.06, 0.24], [0.015, 0.27], [0.05, 0.36], [0.09, 0.40],
+      [0.125, 0.34], [0.16, 0.32], [0.20, 0.37], [0.235, 0.30],
+      [0.28, 0.22], [0.32, 0.24], [0.36, 0.17], [0.405, 0.08], [0.48, 0]],
+    [[0.53, 0], [0.59, 0.08], [0.63, 0.17], [0.675, 0.25],
+      [0.71, 0.20], [0.75, 0.19], [0.79, 0.32], [0.82, 0.39],
+      [0.855, 0.34], [0.89, 0.31], [0.92, 0.42], [0.95, 0.44],
+      [0.98, 0.35], [1.05, 0.26]],
+  ];
+  const relief = Math.min(horizon, width * 0.70);
+  for (const profile of profiles) {
+    const points = profile.map(([x, h]) => [x * width, horizon - relief * h]);
+    mask.ctx.fillStyle = '#fff';
+    mask.ctx.beginPath();
+    mask.ctx.moveTo(points[0][0], horizon);
+    for (const [x, y] of points) mask.ctx.lineTo(x, y);
+    mask.ctx.lineTo(points.at(-1)[0], horizon);
+    mask.ctx.closePath();
+    mask.ctx.fill();
+
+    ink.ctx.strokeStyle = 'rgba(12, 11, 20, 0.7)';
+    ink.ctx.lineWidth = Math.max(0.8, width * 0.0017);
+    ink.ctx.lineJoin = 'round';
+    ink.ctx.beginPath();
+    for (let i = 0; i < points.length; i += 1) {
+      const [x, y] = points[i];
+      if (i === 0) ink.ctx.moveTo(x, y);
+      else ink.ctx.lineTo(x, y);
+    }
+    ink.ctx.stroke();
+
+    for (let i = 1; i < points.length - 1; i += 1) {
+      const [x, y] = points[i];
+      const [nextX, nextY] = points[i + 1];
+      if (y >= points[i - 1][1] || y >= nextY) continue;
+      const [previousX, previousY] = points[i - 1];
+      ink.ctx.fillStyle = 'rgba(244, 222, 207, 0.13)';
+      ink.ctx.beginPath();
+      ink.ctx.moveTo(previousX, previousY);
+      ink.ctx.lineTo(x, y);
+      ink.ctx.lineTo(x - (x - previousX) * 0.26, horizon);
+      ink.ctx.closePath();
+      ink.ctx.fill();
+      ink.ctx.fillStyle = 'rgba(12, 11, 20, 0.2)';
+      ink.ctx.beginPath();
+      ink.ctx.moveTo(x, y);
+      ink.ctx.lineTo(nextX, nextY);
+      ink.ctx.lineTo(nextX - (nextX - x) * 0.2, horizon);
+      ink.ctx.closePath();
+      ink.ctx.fill();
+      ink.ctx.strokeStyle = 'rgba(12, 11, 20, 0.28)';
+      ink.ctx.stroke();
+    }
+  }
+  return { mask: mask.canvas, ink: ink.canvas, windows: null };
+}
+
 export class CityInk {
   constructor(layout, width, horizon, dpr) {
     this.width = width;
     this.height = horizon + 3;
     const u = width / 100;
+    this.ridges = buildRidges(width, this.height, horizon, dpr);
     this.far = buildLayer(layout.far, width, this.height, horizon, dpr, u, false);
     this.near = buildLayer(layout.near, width, this.height, horizon, dpr, u, true);
     this.scratch = backdropCanvas(width, this.height, dpr);
@@ -89,6 +150,7 @@ export class CityInk {
   }
 
   draw(ctx, theme) {
+    this.drawLayer(ctx, this.ridges, theme.ridgeColor, 0);
     this.drawLayer(ctx, this.far, theme.cityFar, 0);
     this.drawLayer(ctx, this.near, theme.cityNear, theme.windowAlpha);
   }

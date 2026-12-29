@@ -178,6 +178,7 @@ func refresh_settings() -> void:
 	options.get_node("Antialias").set_pressed_no_signal(settings.antialias)
 	options.get_node("Fullscreen").set_pressed_no_signal(settings.fullscreen)
 	options.get_node("Ghost").set_pressed_no_signal(settings.ghost_enabled)
+	options.get_node("Boss").text="Interceptors (wide)" if wide_mode else "Interceptor Rival Boss"
 	options.get_node("Boss").set_pressed_no_signal(settings.boss_enabled)
 	for action in settings.keys:
 		controls.get_node(action.capitalize()).text="%s    /    %s" % [action.to_upper(),OS.get_keycode_string(settings.keys[action])]
@@ -437,7 +438,7 @@ func _exit_home() -> void:
 	else: title_requested.emit()
 
 func show_menu(heading: String, detail: String, action: String) -> void:
-	home_mode="title" if heading=="LANE DASH" else "pause" if heading=="PAUSED" else "wipeout"
+	home_mode="title" if heading=="SCATTERSHIFT" else "pause" if heading=="PAUSED" else "wipeout"
 	var heading_label: Label=home.get_node("RunBadge/Row/Texts/Heading")
 	var detail_label: Label=home.get_node("RunBadge/Row/Texts/Detail")
 	var badge_icon: TextureRect=home.get_node("RunBadge/Row/Icon")

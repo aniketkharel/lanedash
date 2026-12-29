@@ -1,5 +1,6 @@
-import { CAR_PAINTS, CONTRACTS, CONTRACT_ORDER, RACE, RACE_DIFFICULTIES, WORLD } from '../core/config.js';
-import { sampleDayCycle } from '../core/dayCycle.js';
+import { CAR_PAINTS, CONTRACTS, CONTRACT_ORDER, WORLD } from '../core/config.js';
+import { DAY_CYCLE_SECONDS, sampleDayCycle } from '../core/dayCycle.js';
+import { ChainBlast } from '../render/chainBlast.js';
 import { clamp, damp, easeOutCubic, mulberry32 } from '../core/utils.js';
 import {
   loadBest,
@@ -43,7 +44,8 @@ import {
   roundHitsBarrier,
 } from './collision.js';
 import { DailyChallenges } from './daily.js';
-import { MEDAL_ORDER, betterMedal, medalForRivals, medalForScore } from './medals.js';
+import { CHAIN_RULES, ChainReaction } from './chainReaction.js';
+import { MEDAL_ORDER, medalForScore } from './medals.js';
 import { NitroSystem } from './nitro.js';
 import { masteryRank, RunObjective } from './objectives.js';
 import { PERK_RULES, RunPerks } from './perks.js';
@@ -51,10 +53,6 @@ import { RunScore } from './score.js';
 import { DriftSteering } from './steering.js';
 import { StyleSystem } from './style.js';
 import { WaveDirector } from './waveDirector.js';
-import { DuelSeries } from './race/duel.js';
-import { RaceSession } from './race/session.js';
-import { RaceScene } from '../render/raceScene.js';
-import { playRaceEvents } from '../ui/raceFeedback.js';
 import { Haptics } from '../ui/haptics.js';
 
 export class Game {
@@ -85,6 +83,7 @@ export class Game {
     this.bestProfile = loadBestRun();
     const savedContract = loadContract();
     this.contractId = Object.hasOwn(CONTRACTS, savedContract) ? savedContract : 'standard';
+    if (savedContract !== this.contractId) saveContract(this.contractId);
     this.activeContract = 'standard';
     this.dailyRun = false;
     this.dailyRunDate = null;
@@ -100,15 +99,6 @@ export class Game {
     this.bestDelta = null;
 
     this.state = 'title';
-    this.mode = 'endless';
-    this.race = null;
-    this.duel = null;
-    this.raceOptions = null;
-    this.online = null;
-    this.onlineUi = null;
-    this.onlineRoundHandled = false;
-    this.onlineResultHandled = false;
-    this.raceScene = null;
     this.overlayShown = true;
     this.time = 0;
     this.crashT = 0;
@@ -116,7 +106,7 @@ export class Game {
     this.speed = 0;
     this.ammo = 0;
     this.nextWaveTravel = 0;
-    this.cycleTime = 0;
+    this.cycleTime = DAY_CYCLE_SECONDS * 0.75;
     this.cycleBucket = -1;
     this.cycleTheme = null;
     this.coachShown = false;
@@ -138,6 +128,7 @@ export class Game {
       return {
         root,
         active: false,
+        generation: 0,
         x: 0,
         y: 0,
         z: 0,
@@ -206,8 +197,20 @@ export class Game {
       const root = createRampInstance(this.rampAssets);
       root.visible = false;
       this.scene.scene.add(root);
-      return { root, active: false, z: 0, prevZ: 0, triggered: false };
+      return { root, active: false, z: 0, prevZ: 0, x: 0, temporary: false, triggered: false };
     });
+    this.chainBlast = new ChainBlast(this.scene.scene);
+    this.chains = new ChainReaction(
+      this.barriers,
+      (barrier, hits, moving) => {
+        if (barrier.type === 'fuel') this.chainBlast.trigger(barrier.x, barrier.z);
+        this.smashBarrier(barrier, hits, moving);
+      },
+      (barrier) => this.deactivateBarrier(barrier),
+      (barrier) => {
+        if (barrier.z < -8) this.spawnRamp(barrier.z, barrier.x);
+      },
+    );
 
     this.bindLifecycle();
     this.enterTitle();
@@ -244,11 +247,7 @@ export class Game {
   }
 
   contractMedalTier(contractId) {
-    const contract = CONTRACTS[contractId] || CONTRACTS.standard;
-    if (!contract.modes.includes('rivals')) return this.profile.medals.endless[contractId] || 'none';
-    let best = 'none';
-    for (const tier of Object.values(this.profile.medals.rivals)) best = betterMedal(best, tier);
-    return best;
+    return this.profile.medals.endless[contractId] || 'none';
   }
 
   isPaintUnlocked(id) {
@@ -305,57 +304,28 @@ export class Game {
     this.saveRunReward();
   }
 
-  recordRivalsWin(result) {
-    if (result.reason === 'eliminated' || result.position !== 1) return [];
-    this.profile.rivalsWins += 1;
-    const unlocked = this.unlockEligiblePaints();
-    saveProfile(this.profile);
-    return unlocked;
-  }
-
   bindLifecycle() {
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) return;
-      if (this.online && this.state === 'playing') this.online.handleBackground?.();
-      else this.pause('interruption');
+      this.pause('interruption');
     });
     window.addEventListener('blur', () => {
-      if (this.online && this.state === 'playing') return;
       this.pause('interruption');
     });
     window.addEventListener('pagehide', () => {
-      if (this.online && this.state === 'playing') this.online.handleBackground?.();
-      else this.pause('interruption');
+      this.pause('interruption');
     });
   }
 
-  leaveOnline() {
-    const controller = this.online;
-    this.online = null;
-    this.onlineRoundHandled = false;
-    this.onlineResultHandled = false;
-    if (controller && !controller.closed) Promise.resolve(controller.leave('left')).catch(() => {});
-    this.hud.setOnlineActive(false);
-    this.hud.setOnlineStatus('');
-    this.onlineUi?.handleOnlineClosed?.();
-  }
-
-  forfeitOnline() {
-    if (!this.online) return;
-    this.leaveOnline();
-    this.enterTitle();
-  }
-
   enterTitle() {
-    if (this.state === 'paused' && this.mode === 'endless') {
+    if (this.state === 'paused') {
       const score = Math.floor(this.scoring.score);
       this.recordRunGoals(score);
       this.recordBest(score);
       this.recordLifetimeRun();
     }
-    this.leaveOnline();
     this.sfx.stopMusic();
-    this.clearRace();
+    this.resetRunSystems();
     this.state = 'title';
     this.overlayShown = true;
     this.hud.setState('title');
@@ -368,7 +338,7 @@ export class Game {
     this.speed = 0;
     this.steering.reset(0);
     this.nitro.reset(0);
-    this.car.position.set(0, 0, WORLD.titleCarZ);
+    this.car.position.set(0, 0, this.scene.titleCarZ ?? WORLD.titleCarZ);
     this.car.rotation.set(0, 0, 0);
     this.car.userData.underglow.material.opacity = 0.2;
     this.scene.focus = 0;
@@ -398,17 +368,14 @@ export class Game {
   }
 
   startRun(options = {}) {
-    const replay = this.state === 'over';
     this.sfx.unlock();
-    this.leaveOnline();
-    this.clearRace();
+    this.resetRunSystems();
     this.resetWorld();
     this.clearSceneState();
 
     const daily = options.daily === true;
     const dailyState = daily ? this.daily.refresh() : null;
-    const chosen = CONTRACTS[this.contractId] || CONTRACTS.standard;
-    this.activeContract = daily || !chosen.modes.includes('endless') ? 'standard' : this.contractId;
+    this.activeContract = daily ? 'standard' : this.contractId;
     const contract = CONTRACTS[this.activeContract];
 
     this.state = 'playing';
@@ -419,7 +386,10 @@ export class Game {
     this.travel = 0;
     this.speed = WORLD.baseSpeed;
     this.steering.reset(WORLD.lanes[WORLD.startLane]);
-    this.waves = new WaveDirector(daily ? mulberry32(options.seed ?? dailyState.seed) : Math.random, { fixedPickups: daily });
+    this.waves = new WaveDirector(daily ? mulberry32(options.seed ?? dailyState.seed) : Math.random, {
+      fixedPickups: daily,
+      chainReactions: !daily,
+    });
     this.scoring.reset(daily ? 0 : this.best, {
       coinValueMult: contract.coinValueMult ?? 1,
       scoreMult: contract.scoreMult ?? 1,
@@ -477,134 +447,18 @@ export class Game {
     if (this.objective.goal) this.hud.toast(`RUN GOAL · ${this.objective.goal.label.toUpperCase()}`, 'teal');
   }
 
-  clearRace() {
+  resetRunSystems() {
     this.haptics.cancel();
-    this.raceScene?.clear();
-    this.race = null;
     this.perks.reset();
     this.objective.reset();
     this.runRewardUnlocks = [];
-    this.mode = 'endless';
     this.dailyRun = false;
     this.dailyRunDate = null;
-    this.hud.setMode('endless');
-  }
-
-  startRace(options = {}) {
-    const replay = this.state === 'over';
-    const online = options.online || null;
-    this.sfx.unlock();
-    if (!online) this.leaveOnline();
-    this.clearRace();
-    this.resetWorld();
-    this.clearSceneState();
-    this.online = online;
-    this.onlineRoundHandled = false;
-    this.onlineResultHandled = false;
-    const chosen = CONTRACTS[this.contractId] || CONTRACTS.standard;
-    const format = online ? 'duel' : ['duel', 'sprint', 'knockout'].includes(options.format) ? options.format : 'gp';
-    const timed = format === 'sprint' || format === 'knockout';
-    const raceContract = online || timed ? 'standard' : chosen.modes.includes('rivals') ? this.contractId : 'standard';
-    const difficulty = Object.hasOwn(RACE_DIFFICULTIES, options.difficulty) ? options.difficulty : RACE.defaultDifficulty;
-    const seed = Number.isFinite(Number(options.seed)) ? Number(options.seed) >>> 0 : Math.floor(Math.random() * 0x100000000);
-
-    this.duel = null;
-    this.raceCommandSeq = 0;
-    if (online) {
-      this.race = online.getGameRace();
-      this.activeContract = 'standard';
-      this.raceOptions = null;
-    } else if (format === 'duel') {
-      this.duel = new DuelSeries({ difficulty, seed, contract: raceContract });
-      this.race = this.duel.createRound();
-    } else {
-      this.race = new RaceSession({
-        bots: timed ? RACE.maxBots : options.bots,
-        difficulty, seed, contract: raceContract, mode: format,
-      });
-    }
-    if (!online) {
-      this.activeContract = this.race.contractId;
-      this.raceOptions = {
-        format,
-        bots: this.race.options.bots,
-        difficulty: this.race.options.difficulty,
-        seed,
-      };
-    }
-
-    if (!this.raceScene) {
-      this.raceScene = new RaceScene(this.scene.scene, {
-        barrierAssets: this.barrierAssets, roundAssets: this.roundAssets,
-        ammoAssets: this.ammoAssets, nitroAssets: this.nitroAssets,
-        barriers: this.barriers, coins: this.coins, nitros: this.nitros, ammos: this.ammos,
-      });
-    }
-    this.mode = 'rivals';
-    this.state = 'playing';
-    this.dailyRun = false;
-    this.overlayShown = false;
-    this.travel = 0;
-    this.speed = 0;
-    this.hud.resetRun();
-    this.hud.setMode('rivals');
-    this.hud.setState('playing');
-    this.hud.setOverlay('none');
-    this.raceScene.sync(this.race, this.car);
-    this.scene.update(0, { speed: 0, travel: 0, boost: 0, focus: 0 });
-    this.updateHud();
-    if (!online) this.maybeShowCoach();
-    this.sfx.setEngine(0, false);
-    this.sfx.startMusic();
-    this.sfx.updateMusic(0, 0);
-    if (online) {
-      const roundIndex = online.role === 'host' ? online.roundMeta?.roundIndex ?? 0 : online.roundIndex ?? 0;
-      this.hud.setOnlineActive(true);
-      this.hud.setOnlineStatus('');
-      this.hud.toast(`ONLINE DUEL · ROUND ${roundIndex + 1}`, 'gold');
-      this.hud.flashEdge('gold');
-    } else if (format === 'duel') {
-      this.hud.toast('DUEL · BEST OF 3', 'gold');
-      this.hud.flashEdge('gold');
-    } else if (format === 'sprint') {
-      this.hud.toast('SPRINT · 60 SECONDS', 'gold');
-      this.hud.flashEdge('gold');
-    } else if (format === 'knockout') {
-      this.hud.toast('KNOCKOUT · 15 SEC CUTS', 'pink');
-      this.hud.flashEdge('pink');
-    }
-    if (!online && !timed && this.race.contractId === 'fragile') {
-      this.hud.toast('FRAGILE CONTRACT', 'pink');
-      this.hud.flashEdge('pink');
-    }
-  }
-
-  startOnlineRound(online, info = {}) {
-    this.startRace({ format: 'duel', online, meta: info.meta });
   }
 
   restartCurrent() {
-    if (this.online) {
-      if (!this.online.requestRematch()) this.hud.toast('OPPONENT DISCONNECTED · RETURN HOME', 'pink');
-      return;
-    }
-    if (this.mode === 'rivals' && this.raceOptions) {
-      this.startRace({ ...this.raceOptions, seed: this.raceOptions.seed });
-    } else if (this.dailyRun) {
-      this.startDailyRun();
-    } else {
-      this.startRun();
-    }
-  }
-
-  newTrackRace() {
-    if (this.online) {
-      if (!this.online.requestRematch()) this.hud.toast('OPPONENT DISCONNECTED · RETURN HOME', 'pink');
-      return;
-    }
-    if (this.mode === 'rivals' && this.raceOptions) {
-      this.startRace({ ...this.raceOptions, seed: undefined });
-    }
+    if (this.dailyRun) this.startDailyRun();
+    else this.startRun();
   }
 
   clearSceneState() {
@@ -614,6 +468,8 @@ export class Game {
   }
 
   resetWorld() {
+    this.chains.reset();
+    this.chainBlast.reset();
     for (const barrier of this.barriers) this.deactivateBarrier(barrier);
     for (const coin of this.coins) this.deactivateCoin(coin);
     for (const nitro of this.nitros) this.deactivateNitro(nitro);
@@ -670,6 +526,7 @@ export class Game {
     const barrier = this.barriers.find((item) => !item.active);
     if (!barrier) return;
     barrier.active = true;
+    barrier.generation += 1;
     barrier.hit = false;
     barrier.hitKind = '';
     barrier.ghost = ghost;
@@ -735,15 +592,21 @@ export class Game {
     ammo.root.position.set(ammo.x, 0, z);
   }
 
-  spawnRamp(z) {
-    const ramp = this.ramps.find((item) => !item.active) || this.ramps[0];
+  spawnRamp(z, laneX = null) {
+    const temporary = laneX !== null;
+    const ramp = temporary
+      ? this.ramps.find((item, index) => index > 0 && !item.active)
+      : this.ramps[0];
     if (!ramp) return;
     ramp.active = true;
     ramp.triggered = false;
+    ramp.temporary = temporary;
+    ramp.x = laneX ?? 0;
     ramp.z = z;
     ramp.prevZ = z;
     ramp.root.visible = true;
-    ramp.root.position.set(0, 0, z);
+    ramp.root.position.set(ramp.x, 0, z);
+    ramp.root.scale.set(temporary ? 0.3 : 1, 1, 1);
   }
 
   spawnCoinGroup(coins, offset = 0) {
@@ -797,8 +660,17 @@ export class Game {
 
   setSteer(value) {
     if (Math.abs(value) > 0.05) this.hud.hideCoach();
-    if (this.mode === 'rivals') this.race.setSteer(value);
-    else this.steering.setInput(value);
+    this.steering.setInput(value);
+  }
+
+  moveTouch(delta) {
+    if (this.state !== 'playing') return;
+    this.hud.hideCoach();
+    this.steering.moveTouch(delta);
+  }
+
+  cancelTouch() {
+    this.steering.cancelTouch();
   }
 
   handleBoost() {
@@ -852,13 +724,6 @@ export class Game {
 
   activateBoost() {
     if (this.state !== 'playing') return;
-    if (this.mode === 'rivals') {
-      this.raceCommandSeq += 1;
-      this.race.submitCommand({ racerId: this.race.localRacerId, seq: this.raceCommandSeq, boost: true });
-      this.handleRaceEvents();
-      this.updateHud();
-      return;
-    }
     if (!this.nitro.tryActivate()) return;
     this.boostsUsed += 1;
     this.updateObjective('boosts', this.boostsUsed);
@@ -874,13 +739,6 @@ export class Game {
   fireRound() {
     if (this.state !== 'playing') return;
     this.sfx.unlock();
-    if (this.mode === 'rivals') {
-      this.raceCommandSeq += 1;
-      this.race.submitCommand({ racerId: this.race.localRacerId, seq: this.raceCommandSeq, fire: true });
-      this.handleRaceEvents();
-      this.updateHud();
-      return;
-    }
     const freeAmmo = this.perks.feverActive;
     if (freeAmmo && this.perks.shotCooldown > 0) return;
     if (!freeAmmo && this.ammo <= 0) {
@@ -923,6 +781,7 @@ export class Game {
     round.z = WORLD.roundStartZ;
     round.prevZ = round.z;
     round.age = 0;
+    round.direction = this.steering.input || Math.sign(this.steering.velocity);
     round.root.visible = true;
     round.root.position.set(laneX, WORLD.roundHeight, round.z);
     round.root.rotation.set(0, 0, 0);
@@ -1053,9 +912,9 @@ export class Game {
     barrier.root.userData.shadow.visible = false;
   }
 
-  smashBarrier(barrier) {
+  smashBarrier(barrier, chainHits = 1, moving = false) {
     barrier.hit = true;
-    barrier.hitKind = 'smash';
+    barrier.hitKind = moving ? 'chain' : 'smash';
     barrier.passed = true;
     barrier.tumbleAge = 0;
     barrier.y = 0.06;
@@ -1066,14 +925,18 @@ export class Game {
     barrier.rollSpin = (Math.random() * 2 - 1) * 4.2;
     barrier.root.userData.shadow.visible = false;
 
-    const points = this.scoring.addSmash(barrier.type, this.nitro.active);
+    let points = this.scoring.addSmash(barrier.type, this.nitro.active);
+    if (chainHits > 1) points += this.scoring.addBonus(CHAIN_RULES.bonusPerLink * (chainHits - 1));
     this.updateObjective('smashes', this.scoring.smashed);
     this.hud.bumpScore();
-    this.hud.scorePop(`+${points}`, 'gold');
-    this.hud.burst('smash');
-    this.hud.flashEdge('gold');
-    this.sfx.smash();
-    this.hud.toast(`SMASH +${points}`, 'gold');
+    const label = chainHits > 1 ? `CHAIN ×${chainHits}` : moving && barrier.type === 'fuel' ? 'FUEL BLAST' : 'SMASH';
+    this.hud.scorePop(chainHits > 1 ? `${label} +${points}` : `+${points}`, 'gold');
+    if (chainHits === 1) {
+      this.hud.burst('smash');
+      this.hud.flashEdge('gold');
+      this.hud.toast(`${label} +${points}`, 'gold');
+    }
+    this.sfx.smash(chainHits);
     this.scene.addShake(0.28);
     this.addStyle('smash');
   }
@@ -1098,18 +961,11 @@ export class Game {
 
   pause(reason = 'manual') {
     if (this.state !== 'playing') return;
-    if (this.online) {
-      if (reason === 'interruption') this.online.handleBackground?.();
-      else this.hud.toast('ONLINE DUEL · KEEP TAB FOREGROUNDED', 'gold');
-      return;
-    }
     this.state = 'paused';
+    this.cancelTouch();
     this.setSteer(0);
     this.haptics.cancel();
-    if (reason === 'interruption') {
-      const steering = this.mode === 'rivals' ? this.race.player.steering : this.steering;
-      steering.velocity = 0;
-    }
+    if (reason === 'interruption') this.steering.velocity = 0;
     this.hud.showPausedObjective(this.objective);
     this.hud.setState('paused');
     this.hud.setOverlay('pause');
@@ -1123,13 +979,10 @@ export class Game {
     this.state = 'playing';
     this.hud.setState('playing');
     this.hud.setOverlay('none');
-    this.sfx.setEngine(this.speed / WORLD.maxSpeed, this.mode !== 'rivals' || this.race.countdown === 0);
+    this.sfx.setEngine(this.speed / WORLD.maxSpeed, true);
     this.sfx.startMusic();
-    const intensity =
-      this.mode === 'endless'
-        ? Math.min(1, (this.style.rankIndex / 3) * 0.8 + this.style.progress * 0.2)
-        : 0.25;
-    this.sfx.updateMusic(intensity, this.mode === 'rivals' && Boolean(this.race?.player?.nitro.active));
+    const intensity = Math.min(1, (this.style.rankIndex / 3) * 0.8 + this.style.progress * 0.2);
+    this.sfx.updateMusic(intensity, this.nitro.active);
   }
 
   crash(barrier) {
@@ -1223,7 +1076,7 @@ export class Game {
     const goalsCompleted = this.recordRunGoals(finalScore);
     const unlocks = [...this.runRewardUnlocks, ...this.recordLifetimeRun()];
 
-    const medalContract = this.dailyRun ? 'standard' : (this.activeContract === 'fragile' ? 'standard' : this.activeContract);
+    const medalContract = this.dailyRun ? 'standard' : this.activeContract;
     const medal = medalForScore(finalScore, medalContract);
     let newMedal = false;
     if (!this.dailyRun) {
@@ -1276,37 +1129,6 @@ export class Game {
     this.hud.setBest(this.best);
   }
 
-  finishRace(result) {
-    if (this.state === 'over') return;
-    this.state = 'over';
-    this.overlayShown = true;
-    this.hud.setState('over');
-    this.sfx.stopMusic();
-    const difficulty = this.raceOptions?.difficulty ?? 'normal';
-    const online = Boolean(result.online);
-    const classic = !result.timed && !online;
-    const goalsCompleted = classic ? this.daily.recordRivals(result) : [];
-    const unlocks = classic ? this.recordRivalsWin(result) : [];
-    const medal = classic ? medalForRivals(result, difficulty) : null;
-    const previousMedal = this.profile.medals.rivals[difficulty] || 'none';
-    let newMedal = false;
-    if (classic && medal.index > MEDAL_ORDER.indexOf(previousMedal)) {
-      this.profile.medals.rivals[difficulty] = medal.tier;
-      saveProfile(this.profile);
-      newMedal = true;
-    }
-    this.hud.showRaceOver(result, {
-      goalsCompleted,
-      unlocks: unlocks.map((unlock) => unlock.name),
-      contract: classic ? this.activeContract : 'standard',
-      medal,
-      newMedal,
-      difficulty,
-      seed: this.raceOptions?.seed ?? result.seed,
-    });
-    if (!online && result.position === 1 && result.reason !== 'eliminated') this.sfx.bestFell();
-  }
-
   updateCar(dt) {
     const steering = this.steering;
     steering.update(dt);
@@ -1330,11 +1152,13 @@ export class Game {
     updateBoostExhaust(this.car, exhaustIntensity, this.time);
   }
 
-  triggerJump() {
+  triggerJump(temporary = false) {
     this.jumpTime = WORLD.jumpDuration;
-    this.scoring.smashed += 3;
-    this.updateObjective('smashes', this.scoring.smashed);
-    const bonus = this.scoring.addBonus(WORLD.rampBonus);
+    if (!temporary) {
+      this.scoring.smashed += 3;
+      this.updateObjective('smashes', this.scoring.smashed);
+    }
+    const bonus = this.scoring.addBonus(temporary ? 55 : WORLD.rampBonus);
     this.hud.bumpScore();
     this.hud.scorePop(`+${bonus}`, 'gold');
     this.hud.toast(`RAMP JUMP · +${bonus}`, 'gold');
@@ -1350,10 +1174,12 @@ export class Game {
       if (!ramp.active) continue;
       ramp.prevZ = ramp.z;
       ramp.z += dx;
-      ramp.root.position.set(0, 0, ramp.z);
+      ramp.root.position.set(ramp.x, 0, ramp.z);
       if (hazards && !ramp.triggered && ramp.prevZ < 0 && ramp.z >= 0) {
         ramp.triggered = true;
-        this.triggerJump();
+        if (!ramp.temporary || (Math.abs(this.steering.x - ramp.x) < 0.85 && this.jumpTime <= 0)) {
+          this.triggerJump(ramp.temporary);
+        }
       }
       if (ramp.z > WORLD.despawnZ) this.deactivateRamp(ramp);
     }
@@ -1368,6 +1194,7 @@ export class Game {
       barrier.prevZ = barrier.z;
 
       if (barrier.hit) {
+        if (barrier.hitKind === 'chain') continue;
         barrier.tumbleAge += dt;
         barrier.root.rotation.x += barrier.spin * dt;
         barrier.root.rotation.z += barrier.rollSpin * dt;
@@ -1535,7 +1362,8 @@ export class Game {
           if (roundHitsBarrier(round, barrier) && (!hit || barrier.z > hit.z)) hit = barrier;
         }
         if (hit) {
-          this.smashBarrier(hit);
+          if (this.dailyRun || hit.ghost || hit.passed) this.smashBarrier(hit);
+          else this.chains.strike(hit, round.direction);
           this.deactivateRound(round);
           continue;
         }
@@ -1561,225 +1389,28 @@ export class Game {
   }
 
   updateHud() {
-    const racer = this.mode === 'rivals' ? this.race.player : null;
-    const nitro = racer?.nitro ?? this.nitro;
     const contract = CONTRACTS[this.activeContract];
     this.hud.update({
-      score: racer ? 0 : Math.floor(this.scoring.score),
-      multiplier: racer ? 1 : this.scoring.multiplier,
+      score: Math.floor(this.scoring.score),
+      multiplier: this.scoring.multiplier,
       maxMultiplier: WORLD.maxMultiplier,
-      streakProgress: racer ? 0 : this.scoring.streakProgress,
-      streak: racer ? 0 : this.scoring.coinStreak,
-      shield: racer ? 0 : this.scoring.shieldCharges,
-      styleRank: racer ? 'C' : this.style.rankId,
-      styleProgress: racer ? 0 : this.style.progress,
-      contractName: !racer && contract && contract.id !== 'standard' ? contract.name : null,
-      contractTone: contract?.tone ?? 'teal',
-      bestDelta: racer ? null : this.bestDelta,
-      nitroCharges: nitro.charges,
-      boosting: nitro.active,
-      boostCooldown: nitro.cooldown,
-      ammo: racer?.ammo ?? this.ammo,
+      streakProgress: this.scoring.streakProgress,
+      streak: this.scoring.coinStreak,
+      shield: this.scoring.shieldCharges,
+      styleRank: this.style.rankId,
+      styleProgress: this.style.progress,
+      contractName: contract.id !== 'standard' ? contract.name : null,
+      contractTone: contract.tone,
+      bestDelta: this.bestDelta,
+      nitroCharges: this.nitro.charges,
+      boosting: this.nitro.active,
+      boostCooldown: this.nitro.cooldown,
+      ammo: this.ammo,
       ammoMax: WORLD.ammoMagazine,
-      freeAmmo: racer ? racer.feverActive : this.perks.feverActive,
+      freeAmmo: this.perks.feverActive,
       speedKmh: this.speed * WORLD.kmhPerUnit,
     });
     this.hud.updatePerks(this.perks);
-    if (racer) {
-      const frame = this.race.presentation();
-      const duelChip = this.online
-        ? this.online.getDuelChip()
-        : this.duel
-          ? { round: this.duel.rounds.length + 1, winsPlayer: this.duel.wins.player, winsBot: this.duel.wins.bot, winsNeeded: this.duel.winsNeeded }
-          : null;
-      const countdown = this.online && this.online.role === 'host' && this.online.resumeAt !== null
-        ? clamp((this.online.resumeAt - this.online.clock.now()) / 1000, 0, RACE.countdown)
-        : this.race.countdown;
-      this.hud.updateRace({
-        position: frame.position,
-        total: frame.total,
-        health: racer.health,
-        healthMax: racer.maxHealth ?? RACE.health,
-        distance: racer.distance,
-        length: this.race.distance ?? RACE.distance,
-        target: racer.active ? this.race.targetAhead(racer) : null,
-        countdown,
-        drafting: this.race.playerDrafting,
-        duel: duelChip,
-        format: frame.format,
-        timed: frame.timed,
-        score: frame.score,
-        clock: frame.clock,
-        knockouts: frame.knockoutRound,
-        knockoutTotal: frame.knockoutTotal,
-        momentum: frame.momentum,
-        maxMomentum: frame.maxMomentum,
-        referenceName: frame.referenceName,
-        referenceMomentum: frame.referenceMomentum,
-        feverActive: frame.feverActive,
-        feverTime: frame.feverTime,
-        feverCooldown: frame.feverCooldown,
-        draftProgress: frame.draftProgress,
-        draftTime: frame.draftTime,
-        slingshotTimer: frame.slingshotTimer,
-        pack: frame.pack,
-        spectating: frame.spectating,
-        spectatorRank: frame.spectatorRank,
-      });
-    }
-  }
-
-  handleRaceEvents() {
-    if (this.online) {
-      if (this.online.role === 'guest') {
-        const events = this.online.drainEvents();
-        if (events.length) playRaceEvents(events, this.race.player, { hud: this.hud, sfx: this.sfx, scene: this.scene, haptics: this.haptics, race: this.race });
-      }
-      return;
-    }
-    playRaceEvents(this.race.drainEvents(), this.race.player, { hud: this.hud, sfx: this.sfx, scene: this.scene, haptics: this.haptics, race: this.race });
-  }
-
-  updateRace(dt) {
-    if (this.online) {
-      if (this.online.role === 'host') this.updateOnlineHostRace(dt);
-      else this.updateOnlineGuestRace(dt);
-      return;
-    }
-    this.race.update(dt);
-    const racer = this.race.player;
-    this.travel = Math.max(0, racer.distance);
-    this.speed = racer.speed;
-    this.handleRaceEvents();
-    this.raceScene.sync(this.race, this.car);
-    this.scene.update(dt, { speed: this.speed, travel: this.travel, boost: racer.nitro.fx, focus: racer.steering.x });
-    const warningPoints = [];
-    for (const lane of this.race.playerWarningLanes()) {
-      const point = this.scene.projectPoint?.(WORLD.lanes[lane], 0.55, -24);
-      warningPoints.push(point ?? { left: 50, top: 37, visible: true });
-    }
-    this.hud.updateRaceWarnings(warningPoints);
-    this.updateHud();
-    this.sfx.setEngine(this.speed / WORLD.maxSpeed, this.race.countdown === 0 && !this.race.result);
-    const racingIntensity = Math.min(1, 0.22 + (this.race.playerDrafting ? 0.16 : 0) + (racer.health <= 2 ? 0.22 : 0) + (racer.nitro.active ? 0.25 : 0));
-    this.sfx.updateMusic(racingIntensity, racer.nitro.active ? 1 : 0);
-
-    if (this.race.result) {
-      if (this.duel) {
-        const info = this.duel.recordRound(this.race.result);
-        if (!info.complete) {
-          this.race = this.duel.createRound();
-          this.raceCommandSeq = 0;
-          this.travel = 0;
-          this.speed = 0;
-          this.scene.shakeAmp = 0;
-          this.overlayShown = false;
-          this.hud.resetRun();
-          this.hud.setMode('rivals');
-          this.hud.setState('playing');
-          this.hud.setOverlay('none');
-          this.raceScene.sync(this.race, this.car);
-          this.scene.update(0, { speed: 0, travel: 0, boost: 0, focus: 0 });
-          this.updateHud();
-          this.hud.toast(`ROUND ${info.round + 1} · ${info.winsPlayer}–${info.winsBot}`, info.roundWinner === 'player' ? 'teal' : 'pink');
-          this.hud.flashEdge(info.roundWinner === 'player' ? 'teal' : 'pink');
-          this.sfx.stopMusic();
-          this.sfx.start();
-          this.sfx.setEngine(0, false);
-          this.sfx.startMusic();
-          this.sfx.updateMusic(0, 0);
-          return;
-        }
-        this.finishRace(this.duel.buildResult());
-        return;
-      }
-      this.finishRace(this.race.result);
-    }
-  }
-
-  updateOnlineHostRace(dt) {
-    const online = this.online;
-    const race = this.race;
-    if (!online || !race || this.state !== 'playing') return;
-    if (online.matchFinished) return;
-    if (online.awaitingNextRound) {
-      online.hostTick(race, dt, []);
-      this.travel = Math.max(0, race.player.distance);
-      this.speed = race.player.speed;
-      this.raceScene.sync(race, this.car);
-      this.scene.update(dt, { speed: this.speed, travel: this.travel, boost: race.player.nitro.fx, focus: race.player.steering.x });
-      this.hud.updateRaceWarnings([]);
-      this.updateHud();
-      this.sfx.setEngine(0, false);
-      if (online.readyForNextRound()) {
-        this.onlineRoundHandled = false;
-        const setup = online.startNextRound();
-        if (setup) this.startOnlineRound(online, { meta: setup.meta, nextRound: true });
-      }
-      return;
-    }
-    if (this.onlineRoundHandled) return;
-    const canStep = online.hostCanStep();
-    if (this.state !== 'playing') return;
-    let events = [];
-    if (canStep) {
-      race.update(dt);
-      events = race.drainEvents();
-    }
-    online.hostTick(race, dt, events);
-    const racer = race.player;
-    this.travel = Math.max(0, racer.distance);
-    this.speed = racer.speed;
-    if (this.state !== 'playing') return;
-    if (events.length) {
-      playRaceEvents(events, racer, { hud: this.hud, sfx: this.sfx, scene: this.scene, haptics: this.haptics, race });
-    }
-    this.raceScene.sync(race, this.car);
-    this.scene.update(dt, { speed: this.speed, travel: this.travel, boost: racer.nitro.fx, focus: racer.steering.x });
-    this.hud.updateRaceWarnings([]);
-    this.updateHud();
-    this.sfx.setEngine(this.speed / WORLD.maxSpeed, race.countdown === 0 && !race.result);
-    const intensity = Math.min(1, 0.22 + (racer.health <= 2 ? 0.22 : 0) + (racer.nitro.active ? 0.25 : 0));
-    this.sfx.updateMusic(intensity, racer.nitro.active ? 1 : 0);
-    if (race.result && !this.onlineRoundHandled) {
-      this.onlineRoundHandled = true;
-      const outcome = online.recordHostRound(race.result);
-      const localWon = outcome.roundWinner === 'player';
-      if (outcome.complete) {
-        this.finishRace(online.buildHostResult());
-        return;
-      }
-      this.hud.toast(`ROUND ${outcome.round} · ${outcome.winsPlayer}–${outcome.winsBot}`, localWon ? 'teal' : 'pink');
-      this.hud.flashEdge(localWon ? 'teal' : 'pink');
-      this.scene.shakeAmp = 0;
-    }
-  }
-
-  updateOnlineGuestRace(dt) {
-    const online = this.online;
-    if (!online || this.state !== 'playing') return;
-    online.update(dt);
-    if (this.state !== 'playing') return;
-    const view = online.view;
-    if (!view) return;
-    const racer = view.player;
-    this.travel = Math.max(0, racer.distance);
-    this.speed = racer.speed;
-    const events = online.drainEvents();
-    if (events.length) {
-      playRaceEvents(events, racer, { hud: this.hud, sfx: this.sfx, scene: this.scene, haptics: this.haptics, race: view });
-    }
-    this.raceScene.sync(view, this.car);
-    this.scene.update(dt, { speed: this.speed, travel: this.travel, boost: racer.nitro.fx, focus: racer.steering.x });
-    this.hud.updateRaceWarnings([]);
-    this.updateHud();
-    this.sfx.setEngine(this.speed / WORLD.maxSpeed, !online.roundEnded && view.countdown === 0 && !view.result);
-    const intensity = Math.min(1, 0.22 + (racer.health <= 2 ? 0.22 : 0) + (racer.nitro.active ? 0.25 : 0));
-    this.sfx.updateMusic(intensity, racer.nitro.active ? 1 : 0);
-    if (view.result && !this.onlineResultHandled) {
-      this.onlineResultHandled = true;
-      this.finishRace(view.result);
-    }
   }
 
   updateTitle(dt) {
@@ -1796,7 +1427,7 @@ export class Game {
     steering.roll = damp(steering.roll, clamp(-vx * 0.04, -0.12, 0.12), 8, dt);
     steering.yaw = damp(steering.yaw, clamp(-vx * 0.025, -0.07, 0.07), 8, dt);
 
-    this.car.position.set(steering.x, Math.sin(this.time * 3) * 0.012, WORLD.titleCarZ);
+    this.car.position.set(steering.x, Math.sin(this.time * 3) * 0.012, this.scene.titleCarZ ?? WORLD.titleCarZ);
     this.car.rotation.set(0, steering.yaw, steering.roll);
     this.car.userData.underglow.material.opacity = 0.2 + Math.sin(this.time * 2.2) * 0.03;
 
@@ -1856,6 +1487,8 @@ export class Game {
     this.updateCar(dt);
     this.updateRamps(dt, dx, true);
     const crashed = this.updateBarriers(dt, dx, true);
+    this.chains.advance(dt, dx, !crashed);
+    this.chainBlast.update(dt, dx);
     this.updateRounds(dt, !crashed);
     this.updatePickups(dt, dx, !crashed);
     this.updateCoins(dt, dx, !crashed);
@@ -1892,6 +1525,8 @@ export class Game {
 
     this.updateRamps(dt, dx, false);
     this.updateBarriers(dt, dx, false);
+    this.chains.advance(dt, dx, false);
+    this.chainBlast.update(dt, dx);
     this.updateRounds(dt, false);
     this.updatePickups(dt, dx, false);
     this.updateCoins(dt, dx, false);
@@ -1913,7 +1548,7 @@ export class Game {
     if (this.state === 'exited') return;
     this.advanceCycle(dt);
     const titleMenu = this.state === 'title' && typeof this.hud.overlay === 'string' && !['title', 'garage'].includes(this.hud.overlay);
-    if (this.state === 'paused' || titleMenu || (this.state === 'over' && this.mode === 'rivals')) {
+    if (this.state === 'paused' || titleMenu) {
       this.idleRenderTime += dt;
       if (this.idleRenderTime >= 1 / 15) {
         this.idleRenderTime = 0;
@@ -1925,10 +1560,8 @@ export class Game {
     this.idleRenderTime = 0;
     this.time += dt;
     if (this.state === 'title') this.updateTitle(dt);
-    else if (this.state === 'playing') {
-      if (this.mode === 'rivals') this.updateRace(dt);
-      else this.updatePlaying(dt);
-    } else if (this.state === 'over' && this.mode === 'endless') this.updateOver(dt);
+    else if (this.state === 'playing') this.updatePlaying(dt);
+    else if (this.state === 'over') this.updateOver(dt);
 
     this.scene.render(dt);
   }

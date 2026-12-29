@@ -15,23 +15,32 @@ export function horizonForAspect(aspect) {
   if (aspect >= VIEW.aspect) {
     return VIEW.horizon - Math.min(0.04, ((aspect - VIEW.aspect) / 0.25) * 0.04);
   }
-  return Math.min(0.45, VIEW.horizon + (VIEW.aspect - aspect) * 0.46);
+  return Math.min(0.38, VIEW.horizon + (VIEW.aspect - aspect) * 0.22);
 }
 
 const CAR_SCALE = 0.88;
+const LANE_WIDTH = 2.6;
+
+export const TOUCH_STEERING = {
+  gentle: { laneDrag: 0.19, description: 'More thumb movement for finer control.' },
+  balanced: { laneDrag: 0.125, description: 'Comfortable, responsive steering.' },
+  quick: { laneDrag: 0.085, description: 'Short thumb movements for rapid dodges.' },
+};
 
 export const WORLD = {
-  lanes: [-2.35, 0, 2.35],
-  laneStep: 2.35,
+  lanes: [-LANE_WIDTH, 0, LANE_WIDTH],
+  laneStep: LANE_WIDTH,
   startLane: 1,
-  laneDividers: [-1.175, 1.175],
+  laneDividers: [-LANE_WIDTH / 2, LANE_WIDTH / 2],
   roadHalf: 4.05,
-  edgeLineX: 3.92,
+  edgeLineX: LANE_WIDTH * 1.5,
   guardX: 4.42,
-  carMaxX: 2.85,
+  carMaxX: LANE_WIDTH + 0.26,
   lateralSpeed: 8.2,
   lateralAccel: 13,
   lateralBrake: 16,
+  touchLateralSpeed: 12,
+  touchFollowRate: 22,
   steerRoll: 0.032,
   steerYaw: 0.02,
   maxRoll: 0.26,
@@ -50,7 +59,7 @@ export const WORLD = {
   coinMissZ: 2.3,
   pickupHalfWidth: 1.32,
   pickupMagnetRange: 2.65,
-  coinHeight: 0.98,
+  coinHeight: 0.78,
   closeCallWindowSeconds: 0.3,
   closeCallThreatPad: 0.12,
   boostScoreBonus: 1.25,
@@ -124,7 +133,7 @@ export const WORLD = {
   nitroPool: 5,
   ammoPool: 4,
   roundPool: 3,
-  rampPool: 1,
+  rampPool: 3,
   styleMaxHistory: 720,
   crashOverlayDelay: 0.9,
   fogColor: 0x2b1638,
@@ -135,146 +144,15 @@ export const WORLD = {
 
 // Widths are world units; weights increase or decrease as the run progresses.
 export const OBSTACLES = {
-  cone: { width: 1.05, depth: 1.05, unlock: 0, weightStart: 65, weightEnd: 12, pass: 3, closeCall: 10, smash: 15 },
-  chevron: { width: 1.7, depth: 0.547, unlock: 0, weightStart: 25, weightEnd: 20, pass: 5, closeCall: 15, smash: 25 },
-  barricade: { width: 1.9, depth: 0.948, unlock: 0, weightStart: 10, weightEnd: 30, pass: 7, closeCall: 20, smash: 35 },
-  conePair: { width: 1.75, depth: 0.973, unlock: 0.22, weightStart: 0, weightEnd: 22, pass: 6, closeCall: 18, smash: 30 },
-  roadblock: { width: 2.08, depth: 0.796, unlock: 0.52, weightStart: 0, weightEnd: 25, pass: 10, closeCall: 30, smash: 50 },
+  cone: { width: 0.9, height: 0.72, depth: 0.9, unlock: 0, weightStart: 65, weightEnd: 12, pass: 3, closeCall: 10, smash: 15 },
+  chevron: { width: 1.7, height: 0.72, depth: 0.55, unlock: 0, weightStart: 25, weightEnd: 20, pass: 5, closeCall: 15, smash: 25 },
+  barricade: { width: 1.9, height: 1.08, depth: 0.95, unlock: 0, weightStart: 10, weightEnd: 30, pass: 7, closeCall: 20, smash: 35 },
+  conePair: { width: 1.75, height: 0.72, depth: 0.9, unlock: 0.22, weightStart: 0, weightEnd: 22, pass: 6, closeCall: 18, smash: 30 },
+  roadblock: { width: 2.08, height: 0.84, depth: 0.8, unlock: 0.52, weightStart: 0, weightEnd: 25, pass: 10, closeCall: 30, smash: 50 },
+  cargo: { width: 1.5, height: 0.98, depth: 1.18, unlock: 0.08, weightStart: 7, weightEnd: 10, pass: 6, closeCall: 18, smash: 30 },
+  tyre: { width: 0.95, height: 0.95, depth: 0.48, unlock: 0.16, weightStart: 5, weightEnd: 9, pass: 4, closeCall: 14, smash: 20 },
+  fuel: { width: 0.88, height: 1.04, depth: 0.88, unlock: 0.24, weightStart: 4, weightEnd: 9, pass: 6, closeCall: 20, smash: 35 },
 };
-
-export const RACE = {
-  distance: 2000,
-  duelDistance: 600,
-  duelWinsNeeded: 2,
-  defaultBots: 3,
-  minBots: 1,
-  maxBots: 5,
-  defaultDifficulty: 'normal',
-  health: 5,
-  countdown: 3,
-  tick: 1 / 60,
-  firstRow: 56,
-  finishClearance: 24,
-  startingAmmo: 0,
-  startingNitro: 0,
-  ammoIntervalSmall: 6,
-  ammoIntervalLarge: 4,
-  nitroInterval: 7,
-  coinInterval: 2,
-  shotCooldown: 0.7,
-  shotRange: 78,
-  shotMaxAge: 1.0,
-  shotHalfWidth: 0.12,
-  invulnerability: 1.05,
-  hitSlowDuration: 0.7,
-  hitSpeedFactor: 0.78,
-  bumpSpeedFactor: 0.88,
-  carGap: 3.8,
-  targetRange: 34,
-  visualFar: 130,
-  visualNear: 16,
-  rivalRearVisible: 1.8,
-  botVisualScale: 0.84,
-  slipstreamRange: 12,
-  slipstreamBonus: 0.09,
-  draftNitroRecovery: 1.8,
-  rubberBandMin: 50,
-  rubberBandRange: 50,
-  rubberBandMax: 0.08,
-  perkAfterRow: 12,
-  comebackNitroSeconds: 8,
-  comebackAmmo: 2,
-  koBountyAmmo: 1,
-  fragileKoBountyAmmo: 2,
-  fragileKoBountyNitro: 1,
-  ammoPool: 7,
-  nitroPool: 6,
-  roundPool: 18,
-  formats: ['gp', 'duel', 'sprint', 'knockout'],
-  sprintDuration: 60,
-  knockoutInterval: 15,
-  timedTrackDistance: 6000,
-  timedRespawnSeconds: 2,
-  timedRespawnTicks: 120,
-  respawnProtection: 1.2,
-  respawnSpeedFactor: 0.35,
-  botDecisionHz: 4,
-  botDecisionTicks: 15,
-  draftMinGap: 5,
-  draftMaxGap: 22,
-  draftLaneTolerance: 0.85,
-  draftHoldSeconds: 1.2,
-  draftNitroSeconds: 5,
-  slingshotBonus: 0.25,
-  slingshotDuration: 1.4,
-  slingshotCooldown: 2,
-  sabotagePool: 12,
-  sabotageWarningTicks: 51,
-  sabotageCooldown: 1.2,
-  sabotageMinLead: 22,
-  sabotageLeadFactor: 0.95,
-  sabotageLeadStep: 2.5,
-  sabotageLeadSearch: 22,
-  sabotageClearance: 3.2,
-  sabotageExpireTicks: 480,
-  comboDrain: 150,
-  comboCooldown: 3,
-  raceCloseCallPad: 1.1,
-  momentumMax: 100,
-  momentumCoin: 5,
-  momentumCloseCall: 15,
-  momentumRivalPenalty: 0.25,
-  feverSeconds: 5,
-  feverCooldown: 10,
-  feverCoinMult: 2,
-  ghostRange: 25,
-  ghostMax: 2,
-};
-
-export const ONLINE = {
-  wireVersion: 1,
-  networkHz: 15,
-  networkIntervalMs: 1000 / 15,
-  networkTimerEpsilonMs: 3,
-  inputSendLeadMs: 8,
-  keyframeIntervalMs: 2000,
-  interpolationDelayMs: 110,
-  maxExtrapolationMs: 250,
-  inputKeepaliveMs: 500,
-  inputEpsilon: 0.08,
-  staleInputMs: 2500,
-  reconnectGraceMs: 10000,
-  hostStaleMs: 7000,
-  readyPollMs: 1200,
-  hostLeaseRenewMs: 15000,
-  startLeadMs: 1800,
-  resumeLeadMs: 1200,
-  roundIntermissionMs: 1400,
-  maxSnapshotBuffer: 20,
-  maxEventsPerPacket: 32,
-  maxSteer: 1,
-  roomCodeLength: 4,
-  maxActiveRooms: 1,
-  maxNameLength: 24,
-  duelDistances: [600, 900, 1200, 1500],
-  defaultDuelDistance: 1200,
-  minDuelDistance: 300,
-  maxDuelDistance: 2000,
-};
-
-export const RACE_DIFFICULTIES = {
-  easy: { reaction: 0.5, lookahead: 1.05, paceMin: 0.9, paceMax: 0.95, aggression: 0.28, boostChance: 0.2, aimRange: 22, error: 0.8, startingNitro: 1 },
-  normal: { reaction: 0.28, lookahead: 1.25, paceMin: 0.96, paceMax: 1, aggression: 0.65, boostChance: 0.42, aimRange: 32, error: 0.35, startingNitro: 0 },
-  hard: { reaction: 0.16, lookahead: 1.45, paceMin: 0.985, paceMax: 1, aggression: 0.9, boostChance: 0.65, aimRange: 40, error: 0.16, startingNitro: 0 },
-};
-
-export const RACE_BOTS = [
-  { name: 'Vex', lane: 0, distance: 5.6, archetype: 'Shooter', aggression: 1.25, pickup: 0.75, coin: 0.6, boost: 0.9, aim: 1.2, paint: { body: 0xe55b68, roof: 0xff8490 } },
-  { name: 'Volt', lane: 2, distance: 6.2, archetype: 'Collector', aggression: 0.65, pickup: 1.6, coin: 1.9, boost: 1.0, aim: 0.8, paint: { body: 0xe4a849, roof: 0xffcf76 } },
-  { name: 'Nyx', lane: 0, distance: -5.6, archetype: 'Chaser', aggression: 0.85, pickup: 1.0, coin: 0.9, boost: 1.45, aim: 0.95, paint: { body: 0x9165d9, roof: 0xb994f2 } },
-  { name: 'Axel', lane: 2, distance: -5, archetype: 'Bruiser', aggression: 1.1, pickup: 0.95, coin: 0.8, boost: 0.85, aim: 1.05, paint: { body: 0x51b780, roof: 0x85d6a4 } },
-  { name: 'Ghost', lane: 1, distance: 11.2, archetype: 'Wildcard', aggression: 0.9, pickup: 1.1, coin: 1.1, boost: 1.15, aim: 0.9, paint: { body: 0x9caac2, roof: 0xc3cede } },
-];
 
 export const STYLE = {
   decayDelay: 3.2,
@@ -302,27 +180,22 @@ export const STYLE = {
 
 export const CONTRACTS = {
   standard: {
-    id: 'standard', name: 'STANDARD', tone: 'teal', modes: ['endless', 'rivals'],
+    id: 'standard', name: 'STANDARD', tone: 'teal',
     desc: 'No modifier. Pure run.',
   },
   highStakes: {
-    id: 'highStakes', name: 'HIGH STAKES', tone: 'gold', modes: ['endless'],
+    id: 'highStakes', name: 'HIGH STAKES', tone: 'gold',
     desc: 'Endless: 12% faster pace, coins worth +50%.',
     speedMult: 1.12, coinValueMult: 1.5,
   },
   noRest: {
-    id: 'noRest', name: 'NO REST', tone: 'teal', modes: ['endless'],
+    id: 'noRest', name: 'NO REST', tone: 'teal',
     desc: 'Endless: no nitro cooldown, 28% shorter boost, +10% score.',
     cooldownMult: 0, durationMult: 0.72, scoreMult: 1.1,
   },
-  fragile: {
-    id: 'fragile', name: 'FRAGILE', tone: 'pink', modes: ['rivals'],
-    desc: 'Rivals: only 4 armor, double knockout bounty.',
-    armor: 4, koBountyAmmo: 2, koBountyNitro: 1,
-  },
 };
 
-export const CONTRACT_ORDER = ['standard', 'highStakes', 'noRest', 'fragile'];
+export const CONTRACT_ORDER = ['standard', 'highStakes', 'noRest'];
 
 export const COLORS = {
   body: 0x55d7ee,
@@ -368,7 +241,7 @@ export const CAR_PAINTS = {
   violet: { name: 'Ultraviolet', body: 0x9d83f5, roof: 0xc0a6ff },
   gold: { name: 'Golden Hour', body: 0xe8ad47, roof: 0xffce75 },
   mint: { name: 'Mint', body: 0x4fd6a4, roof: 0x8bf0c6, unlock: { stat: 'closeCalls', target: 10, label: 'Land 10 close calls' } },
-  ember: { name: 'Ember', body: 0xf0653f, roof: 0xff9a6b, unlock: { stat: 'rivalsWins', target: 2, label: 'Win 2 Rivals races' } },
+  ember: { name: 'Ember', body: 0xf0653f, roof: 0xff9a6b, unlock: { stat: 'boostsUsed', target: 10, label: 'Use 10 nitro boosts' } },
   midnight: { name: 'Midnight', body: 0x3c4f86, roof: 0x7a9bea, unlock: { stat: 'bestStyleRank', target: 2, label: 'Reach Style rank A' } },
   chrome: { name: 'Chrome', body: 0xb9c7d9, roof: 0xeaf1fa, unlock: { stat: 'smashed', target: 25, label: 'Smash 25 barriers' } },
   aurora: { name: 'Aurora', body: 0x20b8bd, roof: 0xf2a1e8, unlock: { stat: 'objectivesCompleted', target: 5, label: 'Complete 5 run goals' } },

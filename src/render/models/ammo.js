@@ -37,8 +37,10 @@ function makeBulletParts(x, z) {
 }
 
 export function createAmmoAssets() {
+  const parts = [...makeBulletParts(-0.17, 0), ...makeBulletParts(0, 0.04), ...makeBulletParts(0.17, 0)];
+  for (const part of parts) part.geometry.scale(1.18, 1.18, 1.18);
   const { geometry, edgeGeometry } = mergeColoredParts(
-    [...makeBulletParts(-0.17, 0), ...makeBulletParts(0, 0.04), ...makeBulletParts(0.17, 0)],
+    parts,
     { edgeThreshold: 28, inkWeight: 0.72 },
   );
 

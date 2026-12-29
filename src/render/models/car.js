@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { COLORS, WORLD } from '../../core/config.js';
-import { createGhostInkMaterial, createInkMesh, INK_COLOR } from '../ink.js';
+import { createInkMesh, INK_COLOR } from '../ink.js';
 import { createBoostExhaust } from './exhaust.js';
 import {
   createGlowMaterial,
-  getGradientMap,
   getShadowGeometry,
   getShadowMaterial,
   getVertexToonMaterial,
@@ -162,32 +161,25 @@ function getCarAssets() {
   return carAssets;
 }
 
-function createCarRoot(paint, detailed, { ghost = false, accent = null } = {}) {
+export function createCar() {
   const assets = getCarAssets();
   const root = new THREE.Group();
   root.scale.setScalar(WORLD.carScale);
   const body = new THREE.Group();
   root.add(body);
 
-  // All car instances share the baked geometry and ink. Only the color buffer varies by paint.
+  // Keep the baked model and ink geometry cached, with a separate editable paint buffer.
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', assets.geometry.attributes.position);
   geometry.setAttribute('normal', assets.geometry.attributes.normal);
   geometry.setAttribute('color', assets.geometry.attributes.color.clone());
-  const fillMaterial = ghost
-    ? new THREE.MeshToonMaterial({
-      color: 0xffffff, vertexColors: true, gradientMap: getGradientMap(), transparent: true, opacity: 0.55, depthWrite: false,
-    })
-    : getVertexToonMaterial();
+  const fillMaterial = getVertexToonMaterial();
   const fill = new THREE.Mesh(geometry, fillMaterial);
   const edges = createInkMesh(assets.edgeGeometry);
-  if (ghost) edges.material = createGhostInkMaterial(0.5);
   body.add(fill, edges);
-  if (detailed) {
-    const plate = new THREE.Mesh(assets.plateGeometry, assets.plateMaterial);
-    plate.position.set(0, 0.455, 2.22);
-    body.add(plate);
-  }
+  const plate = new THREE.Mesh(assets.plateGeometry, assets.plateMaterial);
+  plate.position.set(0, 0.455, 2.22);
+  body.add(plate);
 
   const fakeShadow = new THREE.Mesh(getShadowGeometry(), getShadowMaterial());
   fakeShadow.scale.set(3.5, 1, 5.9);
@@ -195,7 +187,7 @@ function createCarRoot(paint, detailed, { ghost = false, accent = null } = {}) {
   fakeShadow.renderOrder = 1;
   root.add(fakeShadow);
 
-  const underglow = new THREE.Mesh(getShadowGeometry(), createGlowMaterial(accent ?? 0x2fe6d4, ghost ? 0.26 : 0.22));
+  const underglow = new THREE.Mesh(getShadowGeometry(), createGlowMaterial(0x2fe6d4, 0.22));
   underglow.scale.set(3.5, 1, 5.4);
   underglow.position.y = 0.028;
   underglow.renderOrder = 2;
@@ -205,14 +197,10 @@ function createCarRoot(paint, detailed, { ghost = false, accent = null } = {}) {
 
   root.userData = {
     body, underglow, fakeShadow, exhaust, paintGeometry: geometry, paintRanges: assets.paintRanges,
-    fillMaterial, edges, ghost,
+    fillMaterial, edges,
   };
-  setCarPaint(root, paint);
+  setCarPaint(root, { body: COLORS.body, roof: COLORS.bodyTop });
   return root;
-}
-
-export function createCar() {
-  return createCarRoot({ body: COLORS.body, roof: COLORS.bodyTop }, true);
 }
 
 export function setCarPaint(car, paint) {
@@ -231,12 +219,4 @@ export function setCarPaint(car, paint) {
     }
   }
   color.needsUpdate = true;
-}
-
-export function createMergedCar(paint) {
-  return createCarRoot(paint, false);
-}
-
-export function createGhostCar(paint, accent = null) {
-  return createCarRoot(paint, false, { ghost: true, accent });
 }

@@ -12,6 +12,8 @@
   }
 
   .title-record #installTitle { min-height: 44px; }
+  .title-footer .contract-button,
+  .title-footer .menu-text-button { min-height: 44px; }
 
   .icon-btn {
     width: 44px;
@@ -50,13 +52,6 @@
     column-gap: 5px;
   }
 
-  .stage .fx-scan {
-    display: none;
-  }
-  .fire-btn, .icon-btn, .title-dock, .overlay-menu, .overlay-dark {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-  }
 }
 
 @media (max-aspect-ratio: 2/3) {
@@ -85,11 +80,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fx-scan {
-    display: none;
-  }
-
-  .boost-btn.ready,
   .newbest.show {
     animation: none;
   }

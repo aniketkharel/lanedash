@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 const repo = fileURLToPath(new URL("../../", import.meta.url)).replaceAll("\\", "/");
 const output = new URL("../assets/models/", import.meta.url);
 plugin({
-  name: "lane-dash-three",
+  name: "scattershift-three",
   setup(build) {
     build.onResolve({ filter: /^three$/ }, () => ({ path: repo + "vendor/three/three.module.min.js" }));
   },
@@ -112,7 +112,7 @@ async function saveModel(name, parts) {
     }, material: 0 }] });
   }
   const gltf = {
-    asset: { version: "2.0", generator: "Lane Dash web model export" },
+    asset: { version: "2.0", generator: "Scattershift web model export" },
     extensionsUsed: ["KHR_materials_unlit"],
     scene: 0, scenes: [{ nodes: nodes.map((_, index) => index) }],
     nodes, meshes, accessors, bufferViews, buffers: [{ byteLength }],
