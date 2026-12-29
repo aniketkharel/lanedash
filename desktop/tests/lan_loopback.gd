@@ -51,7 +51,7 @@ func sample() -> void:
 			assert(session.difficulty==before)
 		var distance:=float(i+1)*rate*step
 		session.update_local({"distance":distance,"score":i*10,"x":0.0,"boost":hard},step)
-		if i==4: session.shoot(1)
+		if i==4: session.shoot(6)
 		if i==8: session.wipeout()
 		await create_timer(0.10).timeout
 	assert(session.racers.size()==2)

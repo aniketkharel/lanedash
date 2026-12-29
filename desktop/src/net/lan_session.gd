@@ -13,6 +13,7 @@ const PORT=7777
 const MAX_RACERS=6
 var racers: Dictionary={}
 var mode: String="Sprint"
+var style: String="cruise"
 var difficulty: String="Normal"
 var running: bool=false
 var elapsed: float=0.0
@@ -63,7 +64,7 @@ static func is_lan_address(address: String) -> bool:
 	return a==10 or a==127 or a==192 and b==168 or a==172 and b>=16 and b<=31 or a==169 and b==254
 
 func new_racer(player_name: String) -> Dictionary:
-	return {"name":player_name.substr(0,18),"distance":0.0,"score":0,"x":0.0,"boost":false,"lives":5,"eliminated":false,"shield":0,"momentum":0.0}
+	return {"name":player_name.substr(0,18),"distance":0.0,"score":0,"x":0.0,"boost":false,"lives":5,"eliminated":false,"shield":0,"momentum":0.0,"air":0.0,"paint":0}
 
 func _joined(id: int) -> void:
 	if multiplayer.is_server():
@@ -85,6 +86,7 @@ func register(player_name: String) -> void:
 	racers[id]=new_racer(player_name)
 	sync_roster.rpc(racers)
 	sync_difficulty.rpc_id(id,difficulty)
+	sync_style.rpc_id(id,style)
 
 @rpc("authority","call_local","reliable")
 func sync_roster(data: Dictionary) -> void:
@@ -101,9 +103,24 @@ func sync_difficulty(value: String) -> void:
 	difficulty=Difficulty.resolve(value)
 	room_changed.emit()
 
+static func resolve_style(value: String) -> String:
+	var wanted:=value.to_lower()
+	return wanted if wanted in ["cruise","bounty","gauntlet"] else "cruise"
+
+func set_style(value: String) -> void:
+	if not multiplayer.is_server() or running or countdown>0: return
+	style=resolve_style(value)
+	sync_style.rpc(style)
+
+@rpc("authority","call_local","reliable")
+func sync_style(value: String) -> void:
+	style=resolve_style(value)
+	room_changed.emit()
+
 func start(format: String, difficulty_id: String = "Normal") -> void:
 	if not multiplayer.is_server() or racers.size()<2 or running or countdown>0: return
 	difficulty=Difficulty.resolve(difficulty_id)
+	style=resolve_style(style)
 	round_id+=1
 	countdown=3.0
 	last_attack.clear()
@@ -175,10 +192,12 @@ func accept_state(id: int,state: Dictionary) -> void:
 	if not is_finite(distance): return
 	racer.distance=maxf(racer.distance,minf(distance,elapsed*Difficulty.max_rate(difficulty)+20.0))
 	racer.score=maxi(racer.score,clampi(int(state.get("score",0)),0,10000000))
-	racer.x=clampf(float(state.get("x",0)),-2.85,2.85)
+	racer.x=clampf(float(state.get("x",0)),-7.7,7.7)
 	racer.boost=bool(state.get("boost",false))
-	racer.shield=clampi(int(state.get("shield",0)),0,2)
+	racer.shield=clampi(int(state.get("shield",0)),0,5)
 	racer.momentum=clampf(float(state.get("momentum",0)),0,1)
+	racer.air=clampf(float(state.get("air",0)),0,4.5)
+	racer.paint=clampi(int(state.get("paint",racer.get("paint",0))),0,4)
 	if mode=="Distance" and racer.distance>=1200: finish_match()
 
 @rpc("authority","call_remote","unreliable_ordered")
@@ -208,7 +227,7 @@ func request_attack(id: int,lane: int) -> void:
 
 var last_attack: Dictionary={}
 func attack(id: int,lane: int) -> void:
-	if not running or not racers.has(id) or racers[id].eliminated or lane<0 or lane>2: return
+	if not running or not racers.has(id) or racers[id].eliminated or lane<0 or lane>6: return
 	if elapsed-float(last_attack.get(id,-10))<1.5: return
 	last_attack[id]=elapsed
 	var ids:=ranked().filter(func(peer_id): return not racers[peer_id].eliminated)

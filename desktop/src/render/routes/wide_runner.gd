@@ -7,6 +7,7 @@ const WideTileBuilder = preload("res://src/render/routes/wide_tile_builder.gd")
 const Kit = preload("res://src/render/routes/route_kit.gd")
 const WideTerrain = preload("res://src/render/routes/wide_terrain.gd")
 const WideInterceptors = preload("res://src/render/routes/wide_interceptors.gd")
+const WideScatter = preload("res://src/render/routes/wide_scatter.gd")
 const Settings = preload("res://src/core/settings.gd")
 const Controls = preload("res://src/ui/input.gd")
 const WideSfx = preload("res://src/audio/wide_sfx.gd")
@@ -26,7 +27,7 @@ const CAR_LIMIT := 7.70
 const STEER_SPEED := 11.0
 const BOOST_MULTIPLIER := 1.38
 const ROW_START := 42.5
-const ROW_SPACING := 17.0
+const ROW_SPACING := 19.0
 const SPAWN_AHEAD := 132.0
 const DESPAWN_BEHIND := 22.0
 const LAYOUT_SEED := 20261230
@@ -47,8 +48,7 @@ const BULLET_MAX_AGE := 1.65
 const BULLET_HEIGHT := 0.74
 const MISSILE_COOLDOWN := 0.62
 const MISSILE_SPEED := 92.0
-const MISSILE_MIN_S := 35.0
-const MISSILE_MAX_S := 108.0
+const MISSILE_RANGE := 150.0
 const BLAST_HALF_S := 11.0
 const BLAST_HALF_U := 15.0
 const AIR_DURATION := 1.2
@@ -59,6 +59,12 @@ const RAMP_ROW_OFFSET := 3
 const RAMP_LEAD := 4.8
 const SLAM_HALF_S := 9.0
 const SLAM_HALF_U := 7.5
+const CHAIN_ROW_EVERY := 5
+const CHAIN_FORMATIONS := [
+	["cargo","cone","fuel"],
+	["tire","cargo","cone"],
+	["fuel","barrier","cone"],
+]
 const HAZARDS := {
 	"cone":{"scene":ConeScene,"width":0.66,"base":25},
 	"cone_pair":{"scene":ConePairScene,"width":1.34,"base":40},
@@ -66,6 +72,7 @@ const HAZARDS := {
 	"roadblock":{"scene":RoadblockScene,"width":1.02,"base":60},
 	"cargo":{"scene":CargoScene,"width":1.26,"base":120},
 	"tire":{"scene":TireScene,"width":0.84,"base":80},
+	"fuel":{"scene":null,"width":0.74,"base":90},
 }
 const CYAN := Color("#00f5d4")
 const MAGENTA := Color("#ff2a85")
@@ -79,6 +86,7 @@ var path
 var world_root: Node3D
 var wide_terrain: Node3D
 var wide_interceptors
+var wide_scatter
 var track_root: Node3D
 var tile_a: Node3D
 var tile_b: Node3D
@@ -106,6 +114,7 @@ var stumble: float=0.0
 var invuln: float=0.0
 var shot_cooldown: float=0.0
 var ballistic_cooldown: float=0.0
+var lan_shoot_cd: float=0.0
 var airborne: float=0.0
 var air_elapsed: float=0.0
 var air_height: float=0.0
@@ -114,10 +123,6 @@ var air_roll: float=0.0
 var air_roll_time: float=0.0
 var air_trick: bool=false
 var air_slam_latch: bool=false
-var target_marker: Node3D
-var target_marker_mat: StandardMaterial3D
-var missile_marker: Node3D
-var missile_marker_mat: StandardMaterial3D
 var bullets: Array[Dictionary]=[]
 var grenades: Array[Dictionary]=[]
 var explosions: Array[Dictionary]=[]
@@ -174,9 +179,10 @@ func setup(game_node, shared_geometry) -> void:
 	items_root.name="WideItems"
 	track_root.add_child(items_root)
 	WideSfx.ensure(game_node.audio.bank)
-	_build_target_marker()
 	wide_interceptors=WideInterceptors.new()
 	wide_interceptors.build(self,game_node,geometry)
+	wide_scatter=WideScatter.new()
+	wide_scatter.build(self,game_node,geometry)
 	set_world_visible(false)
 	reset_state()
 
@@ -202,6 +208,7 @@ func reset_state() -> void:
 	invuln=0.0
 	shot_cooldown=0.0
 	ballistic_cooldown=0.0
+	lan_shoot_cd=0.0
 	airborne=0.0
 	air_elapsed=0.0
 	air_height=0.0
@@ -222,21 +229,25 @@ func reset_state() -> void:
 	look_pitch=0.0
 	if wide_interceptors!=null:
 		wide_interceptors.reset()
+	if wide_scatter!=null:
+		wide_scatter.reset()
 
 func clear_items() -> void:
 	for item in items:
-		var node=item["node"] as Node3D
-		if node!=null and is_instance_valid(node):
-			node.queue_free()
+		var node_ref=item["node"]
+		if node_ref!=null and is_instance_valid(node_ref):
+			var node=node_ref as Node3D
+			if node!=null:
+				node.queue_free()
 	items.clear()
 	pickup_anims.clear()
 
-func prepare_run(game_node) -> void:
+func prepare_run(game_node, run_seed: int=0) -> void:
 	if not _built:
 		return
 	reset_state()
 	_cleanup_cursor=0
-	layout_rng.seed=LAYOUT_SEED
+	layout_rng.seed=run_seed if run_seed!=0 else LAYOUT_SEED
 	clear_items()
 	clear_fx()
 	row_cursor_s=ROW_START
@@ -313,6 +324,7 @@ func physics_step(game, dt: float) -> String:
 	stumble=maxf(0.0,stumble-dt)
 	shot_cooldown=maxf(0.0,shot_cooldown-dt)
 	ballistic_cooldown=maxf(0.0,ballistic_cooldown-dt)
+	lan_shoot_cd=maxf(0.0,lan_shoot_cd-dt)
 	frenzy_timer=maxf(0.0,frenzy_timer-dt)
 	var steer: float=Controls.steering(game.settings)
 	velocity=lerpf(velocity,steer*STEER_SPEED,1.0-exp(-13.0*dt))
@@ -347,6 +359,9 @@ func physics_step(game, dt: float) -> String:
 	_cleanup_items()
 	_process_combat(game,dt)
 	_process_items(game)
+	_animate_custom_pickups()
+	if wide_scatter!=null:
+		wide_scatter.update(game,dt)
 	if wide_interceptors!=null:
 		wide_interceptors.update(game,dt)
 	_update_combat_fx(game,dt)
@@ -436,6 +451,8 @@ func _air_slam(game) -> void:
 	var killed:=0
 	for item in victims:
 		item["alive"]=false
+		if wide_scatter!=null:
+			wide_scatter.area_side_effects(game,item)
 		var node=item["node"] as Node3D
 		if node!=null:
 			node.visible=false
@@ -485,6 +502,29 @@ func _trigger_ramp(game, item: Dictionary) -> void:
 	game.camera_rig.add_trauma(0.22)
 	game.feedback.flash(0.09)
 	_show_message(game,"BOOST RAMP // Q TRICK // S SLAM")
+
+## LAN sabotage: drop a telegraphed cone into `lane` (0-6) at the next clear stretch.
+func add_lan_sabotage(game, lane: int) -> void:
+	if not _built or wiped_out:
+		return
+	var lane_idx:=clampi(lane,0,LANE_COUNT-1)
+	var lane_u:=float(LANES[lane_idx])
+	for offset in [46.0,56.0,38.0,64.0]:
+		var s: float=player_s+float(offset)
+		var blocked:=false
+		for item in items:
+			if not bool(item["alive"]) or str(item["group"])!="hazard":
+				continue
+			if absf(float(item["s"])-s)<5.5 and absf(float(item["u"])-lane_u)<1.35:
+				blocked=true
+				break
+		if not blocked:
+			_add_hazard("cone",s,lane_u)
+			_spawn_ring(s,lane_u,MAGENTA,3.2,0.36)
+			if game!=null:
+				var wp:=_scene_pos_at(s,lane_u,0.6)
+				game.particles.burst(wp,MAGENTA,14,0.9)
+			return
 
 func _spawn_ring(s: float, u: float, color: Color, radius: float, duration: float) -> void:
 	var node:=MeshInstance3D.new()
@@ -553,7 +593,7 @@ func _sync_progress(game) -> void:
 	game.hud.set_wide_ballistic(ballistic)
 	if wide_interceptors!=null:
 		var status: Dictionary=wide_interceptors.hud_status()
-		game.hud.set_wide_interceptor(str(status.get("text","")),status.get("color",Color.WHITE),bool(status.get("urgent",false)))
+		game.hud.set_wide_interceptor(str(status.get("text","")),status.get("color",Color.WHITE),bool(status.get("urgent",false)),int(status.get("hp",-1)),int(status.get("max_hp",-1)))
 
 func _show_message(game, text: String) -> void:
 	if game!=null and game.has_method("notify"):
@@ -600,31 +640,162 @@ func _spawn_rows_ahead() -> void:
 		safe_lane=clampi(safe_lane+step,0,LANE_COUNT-1)
 		if row_index==0:
 			safe_lane=3
-		var hazard_count:=_hazard_count_for_row(row_cursor_s,layout_rng.randf())
-		hazard_count=mini(hazard_count,LANE_COUNT-1)
-		var pool: Array=[0,1,2,3,4,5,6]
-		pool.erase(safe_lane)
-		for i in range(pool.size()-1,0,-1):
-			var j:=layout_rng.randi_range(0,i)
-			var tmp=pool[i]
-			pool[i]=pool[j]
-			pool[j]=tmp
+		var phase:=row_index%CHAIN_ROW_EVERY
+		var cycle:=int(row_index/CHAIN_ROW_EVERY)
 		var hazard_lanes: Array[int]=[]
-		for i in range(hazard_count):
-			var lane: int=int(pool[i])
-			hazard_lanes.append(lane)
-			_add_hazard(_pick_hazard_kind(row_cursor_s),row_cursor_s,float(LANES[lane]))
-		# Periodic golden boost ramp aimed at a hazard lane: launch just before the row,
-		# fly over ground hazards, then trick or slam onto the landing strip.
+		match phase:
+			0:
+				hazard_lanes=_spawn_gate_row(row_cursor_s,safe_lane,cycle)
+			1:
+				hazard_lanes=_spawn_convoy_row(row_cursor_s,safe_lane,cycle)
+			2:
+				hazard_lanes=_spawn_slalom_row(row_cursor_s,safe_lane,cycle)
+			3:
+				hazard_lanes=_spawn_prepare_row(row_cursor_s,safe_lane,cycle)
+			_:
+				hazard_lanes=_spawn_chain_formation(row_cursor_s,safe_lane,row_index)
 		if row_index>0 and row_index%RAMP_EVERY_ROWS==RAMP_ROW_OFFSET and not hazard_lanes.is_empty():
-			var ramp_lane: int=int(hazard_lanes[0])
-			_add_ramp(row_cursor_s-RAMP_LEAD,float(LANES[ramp_lane]))
-		_add_pickup(_safe_reward_kind(row_index),row_cursor_s,float(LANES[safe_lane]))
-		if row_index%2==0 and hazard_count<pool.size():
-			var extra_lane: int=int(pool[hazard_count])
-			_add_pickup(_side_reward_kind(row_index),row_cursor_s+3.2,float(LANES[extra_lane]))
+			_add_ramp(row_cursor_s-RAMP_LEAD,float(LANES[int(hazard_lanes[0])]))
+		_add_safe_reward(row_cursor_s,row_index,phase)
+		if row_index>0 and row_index%6==0:
+			var free:=_free_lanes_for(hazard_lanes,safe_lane)
+			var side_kind:=_side_reward_kind(row_index)
+			if not free.is_empty() and side_kind!="coin":
+				var side_lane:int=int(free[int(row_index/6)%free.size()])
+				_add_pickup(side_kind,row_cursor_s+3.0,float(LANES[side_lane]))
 		row_cursor_s+=ROW_SPACING
 		row_index+=1
+
+func _free_lanes_for(used_lanes: Array[int], safe_lane_now: int) -> Array[int]:
+	var free: Array[int]=[]
+	for lane in range(LANE_COUNT):
+		if lane==safe_lane_now or used_lanes.has(lane):
+			continue
+		free.append(lane)
+	return free
+
+func _add_safe_reward(row_s: float, index: int, phase: int) -> void:
+	var kind:=_safe_reward_kind(index)
+	var lane_u:=float(LANES[safe_lane])
+	if kind=="coin":
+		if phase==0 or phase==2:
+			_add_pickup("coin",row_s+2.2,lane_u)
+			_add_pickup("coin",row_s,lane_u)
+			_add_pickup("coin",row_s-2.2,lane_u)
+		else:
+			_add_pickup("coin",row_s,lane_u)
+	else:
+		_add_pickup(kind,row_s,lane_u)
+
+## Phase 0: a clean gate with two hazards flanking an open corridor and a coin trail.
+func _spawn_gate_row(row_s: float, safe_lane_now: int, cycle: int) -> Array[int]:
+	var lanes: Array[int]=[]
+	var left:=safe_lane_now-2
+	var right:=safe_lane_now+2
+	if left>=0 and right<LANE_COUNT:
+		lanes=[left,right]
+	elif safe_lane_now<=2:
+		lanes=[mini(safe_lane_now+2,LANE_COUNT-1),mini(safe_lane_now+3,LANE_COUNT-1)]
+	else:
+		lanes=[maxi(safe_lane_now-3,0),maxi(safe_lane_now-2,0)]
+	var cleaned: Array[int]=[]
+	for lane in lanes:
+		if lane!=safe_lane_now and not cleaned.has(lane):
+			cleaned.append(lane)
+	var themes: Array=[["barrier","roadblock"],["roadblock","fuel"],["barrier","cargo"]]
+	var kinds: Array=themes[cycle%themes.size()]
+	for i in range(cleaned.size()):
+		_add_hazard(str(kinds[i%kinds.size()]),row_s,float(LANES[cleaned[i]]))
+	return cleaned
+
+## Phase 1: a two-vehicle convoy on one side of the road (cargo/tyre/fuel combinations).
+func _spawn_convoy_row(row_s: float, safe_lane_now: int, cycle: int) -> Array[int]:
+	var side:=1 if cycle%2==0 else -1
+	var candidates: Array=[[5,6],[4,5],[3,4],[2,3],[1,2]] if side>0 else [[0,1],[1,2],[2,3],[3,4],[4,5]]
+	var picked: Array[int]=[]
+	for pair in candidates:
+		if int(pair[0])==safe_lane_now or int(pair[1])==safe_lane_now:
+			continue
+		picked=[int(pair[0]),int(pair[1])]
+		break
+	if picked.is_empty():
+		for lane in range(LANE_COUNT):
+			if lane!=safe_lane_now:
+				picked.append(lane)
+				if picked.size()==2:
+					break
+	var forms: Array=[["cargo","tire"],["cargo","fuel"],["tire","roadblock"]]
+	var kinds: Array=forms[cycle%forms.size()]
+	for i in range(picked.size()):
+		var kind:=str(kinds[i%kinds.size()])
+		if kind=="fuel" and row_s<80.0:
+			kind="tire"
+		_add_hazard(kind,row_s,float(LANES[picked[i]]))
+	return picked
+
+## Phase 2: one hazard on alternating sides with a short coin line weaving beside it.
+func _spawn_slalom_row(row_s: float, safe_lane_now: int, cycle: int) -> Array[int]:
+	var side:=1 if cycle%2==0 else -1
+	var hazard_lane:=safe_lane_now+side*2
+	if hazard_lane<0 or hazard_lane>=LANE_COUNT:
+		hazard_lane=safe_lane_now+side
+	if hazard_lane<0 or hazard_lane>=LANE_COUNT:
+		side=-side
+		hazard_lane=safe_lane_now+side*2
+		if hazard_lane<0 or hazard_lane>=LANE_COUNT:
+			hazard_lane=safe_lane_now+side
+	if hazard_lane<0 or hazard_lane>=LANE_COUNT or hazard_lane==safe_lane_now:
+		hazard_lane=clampi(safe_lane_now+(1 if safe_lane_now<LANE_COUNT/2 else -1),0,LANE_COUNT-1)
+	var kinds=["cone_pair","cargo","barrier","fuel"]
+	var kind: String=str(kinds[cycle%kinds.size()])
+	if kind=="fuel" and row_s<80.0:
+		kind="barrier"
+	_add_hazard(kind,row_s,float(LANES[hazard_lane]))
+	var trail_lane:=safe_lane_now+side
+	if trail_lane!=safe_lane_now and trail_lane!=hazard_lane and trail_lane>=0 and trail_lane<LANE_COUNT:
+		_add_pickup("coin",row_s+1.8,float(LANES[trail_lane]))
+		_add_pickup("coin",row_s-1.8,float(LANES[trail_lane]))
+	return [hazard_lane]
+
+## Phase 3: single-hazard breather before a chain row (often paired with the row ramp).
+func _spawn_prepare_row(row_s: float, safe_lane_now: int, cycle: int) -> Array[int]:
+	var side:=1 if cycle%2==0 else -1
+	var lane:=safe_lane_now+side*2
+	if lane<0 or lane>=LANE_COUNT:
+		lane=safe_lane_now+side
+	if lane<0 or lane>=LANE_COUNT:
+		lane=safe_lane_now-side
+	_add_hazard(_pick_hazard_kind(row_s),row_s,float(LANES[lane]))
+	return [lane]
+
+## Three adjacent hazards just off the safe lane, built as a deliberate Scattershift setup.
+func _spawn_chain_formation(row_s: float, safe_lane_now: int, index: int) -> Array[int]:
+	var starts: Array[int]=[]
+	var best_dist:=99
+	for start in range(0,LANE_COUNT-2):
+		if safe_lane_now>=start and safe_lane_now<=start+2:
+			continue
+		var dist:=start-safe_lane_now if safe_lane_now<start else safe_lane_now-(start+2)
+		if dist<best_dist:
+			best_dist=dist
+			starts=[start]
+		elif dist==best_dist:
+			starts.append(start)
+	if starts.is_empty():
+		return []
+	var start_lane:int=int(starts[layout_rng.randi_range(0,starts.size()-1)])
+	var forms: Array=CHAIN_FORMATIONS[int((index-4)/CHAIN_ROW_EVERY)%CHAIN_FORMATIONS.size()] if index>=4 else CHAIN_FORMATIONS[0]
+	var kinds: Array=forms.duplicate()
+	if start_lane>safe_lane_now:
+		kinds.reverse()
+	var lanes: Array[int]=[]
+	for i in range(kinds.size()):
+		var lane:=start_lane+i
+		if lane>=LANE_COUNT:
+			break
+		lanes.append(lane)
+		_add_hazard(str(kinds[i]),row_s,float(LANES[lane]))
+	return lanes
 
 func _cleanup_items() -> void:
 	_cleanup_cursor+=1
@@ -633,76 +804,50 @@ func _cleanup_items() -> void:
 	for i in range(items.size()-1,-1,-1):
 		var item=items[i]
 		if float(item["s"])<player_s-DESPAWN_BEHIND:
-			var node=item["node"] as Node3D
-			if node!=null and is_instance_valid(node):
-				node.queue_free()
+			var node_ref=item["node"]
+			if node_ref!=null and is_instance_valid(node_ref):
+				var node=node_ref as Node3D
+				if node!=null:
+					node.queue_free()
 			items.remove_at(i)
 	for i in range(pickup_anims.size()-1,-1,-1):
 		var anim=pickup_anims[i]
 		if anim==null or not is_instance_valid(anim):
 			pickup_anims.remove_at(i)
 
-func _hazard_count_for_row(row_s: float, roll: float) -> int:
-	match style_id:
-		"bounty":
-			if row_s<110.0:
-				return 2 if roll<0.55 else 1
-			if row_s<260.0:
-				return 3 if roll<0.55 else 2
-			return 4 if layout_rng.randf()<0.22 else 3
-		"gauntlet":
-			if row_s<120.0:
-				return 2 if roll<0.45 else 1
-			if row_s<260.0:
-				return 3 if roll<0.72 else 2
-			return 4 if layout_rng.randf()<0.35 else 3
-		_:
-			if row_s<130.0:
-				return 2 if roll<0.42 else 1
-			if row_s<300.0:
-				return 3 if roll<0.32 else 2
-			return 3 if layout_rng.randf()<0.45 else 2
-
 func _pick_hazard_kind(s: float) -> String:
 	var late:=clampf((s-70.0)/190.0,0.0,1.0)
-	var roll:=layout_rng.randf()
+	var entries: Array=[]
 	match style_id:
 		"gauntlet":
-			if roll<0.12-0.06*late:
-				return "cone"
-			if roll<0.30-0.08*late:
-				return "barrier"
-			if roll<0.36:
-				return "cone_pair"
-			if roll<0.64:
-				return "roadblock"
-			if roll<0.83:
-				return "cargo"
-			return "tire"
+			entries=[
+				["cone",maxf(0.08,0.18-0.08*late)],["barrier",maxf(0.10,0.22-0.06*late)],
+				["cone_pair",0.07],["roadblock",0.18],["cargo",0.13],
+				["tire",0.10+0.02*late],["fuel",(0.10+0.08*late) if s>=64.0 else 0.0],
+			]
 		"bounty":
-			if roll<0.14-0.06*late:
-				return "cone"
-			if roll<0.34-0.08*late:
-				return "barrier"
-			if roll<0.42:
-				return "cone_pair"
-			if roll<0.64:
-				return "roadblock"
-			if roll<0.82:
-				return "cargo"
-			return "tire"
+			entries=[
+				["cone",maxf(0.08,0.18-0.05*late)],["barrier",maxf(0.10,0.20-0.05*late)],
+				["cone_pair",0.09],["roadblock",0.16],["cargo",0.18],
+				["tire",0.09],["fuel",(0.10+0.07*late) if s>=64.0 else 0.0],
+			]
 		_:
-			if roll<0.20-0.07*late:
-				return "cone"
-			if roll<0.44-0.10*late:
-				return "barrier"
-			if roll<0.54:
-				return "cone_pair"
-			if roll<0.78:
-				return "roadblock"
-			if roll<0.92:
-				return "cargo"
-			return "tire"
+			entries=[
+				["cone",maxf(0.10,0.26-0.10*late)],["barrier",maxf(0.10,0.24-0.08*late)],
+				["cone_pair",0.10],["roadblock",0.18],["cargo",0.11+0.03*late],
+				["tire",0.07+0.03*late],["fuel",(0.08+0.07*late) if s>=70.0 else 0.0],
+			]
+	var total:=0.0
+	for e in entries:
+		total+=float(e[1])
+	if total<=0.0:
+		return "cone"
+	var roll:=layout_rng.randf()*total
+	for e in entries:
+		roll-=float(e[1])
+		if roll<=0.0:
+			return str(e[0])
+	return str(entries[0][0])
 
 func _safe_reward_kind(index: int) -> String:
 	if index<=0:
@@ -790,6 +935,12 @@ func _add_hazard(kind: String, s: float, u: float) -> void:
 	var node: Node3D
 	if kind=="tire":
 		node=WideTileBuilder.make_tire_stack(geometry)
+	elif kind=="fuel":
+		node=WideTileBuilder.make_fuel_barrel(geometry)
+	elif kind=="barrier":
+		node=WideTileBuilder.make_barricade(geometry)
+	elif kind=="roadblock":
+		node=WideTileBuilder.make_roadblock(geometry)
 	else:
 		var scene: PackedScene=info["scene"]
 		node=scene.instantiate() as Node3D
@@ -802,6 +953,18 @@ func _add_ramp(s: float, u: float) -> void:
 	items_root.add_child(node)
 	node.transform=path.ext_transform(s,u,0.0)
 	items.append({"node":node,"s":s,"u":u,"kind":"ramp","group":"ramp","alive":true,"width":1.32,"base":0,"visual":null,"used":false})
+
+func _animate_custom_pickups() -> void:
+	var t:=Time.get_ticks_msec()*0.001
+	for item in items:
+		if not bool(item["alive"]) or str(item["group"])!="pickup":
+			continue
+		var visual=item.get("visual") as Node3D
+		if visual==null or not is_instance_valid(visual):
+			continue
+		var phase:=float(item["s"])*0.65
+		visual.position.y=sin(t*2.2+phase)*0.055
+		visual.rotation.y=sin(t*1.15+phase)*0.45
 
 func _add_pickup(kind: String, s: float, u: float) -> void:
 	var node: Node3D
@@ -830,13 +993,29 @@ func _build_perk_visual(node: Node3D, visual: Node3D, kind: String) -> void:
 		core.rotation.z=PI*0.25
 		Kit.glow_quad(node,Vector3(0,0.92,0.16),1.7,Color(CYAN.r,CYAN.g,CYAN.b,0.5))
 	elif kind=="ballistic":
-		# Missile/grenade silhouette: olive body, orange warhead, tail fins and cyan band.
-		geometry.cylinder(visual,0.19,0.22,0.62,Vector3(0,0.80,0),Color("#7c8a54"),0.032)
-		geometry.cylinder(visual,0.11,0.20,0.34,Vector3(0,1.28,0),Color("#ff9d3d"),0.03)
-		geometry.box(visual,Vector3(0.60,0.12,0.20),Vector3(0,0.52,0),Color("#2f3640"),0.024)
-		geometry.box(visual,Vector3(0.20,0.12,0.46),Vector3(0,0.52,0),Color("#2f3640"),0.024)
-		geometry.box(visual,Vector3(0.055,0.42,0.055),Vector3(0,1.05,0),Color("#ffe066"))
-		Kit.glow_quad(node,Vector3(0,0.92,0.16),2.2,Color(1.0,0.62,0.25,0.55))
+		# Proper hovering collectible rocket: cream body, orange warhead, fins, bands, flame and glow.
+		Kit.glow_quad(node,Vector3(0,0.95,0.17),2.5,Color(1.0,0.60,0.24,0.55))
+		Kit.glow_quad(node,Vector3(0,0.30,0.16),1.35,Color(1.0,0.86,0.45,0.72))
+		geometry.cylinder(visual,0.14,0.02,0.30,Vector3(0,0.23,0),Color("#ffb347"),0.024)
+		geometry.cylinder(visual,0.075,0.012,0.18,Vector3(0,0.19,0),Color("#fff1a8"),0.016)
+		geometry.cylinder(visual,0.13,0.165,0.16,Vector3(0,0.44,0),Color("#2f3640"),0.026)
+		geometry.cylinder(visual,0.175,0.175,0.66,Vector3(0,0.86,0),Color("#f2ead8"),0.032)
+		geometry.cylinder(visual,0.025,0.175,0.40,Vector3(0,1.39,0),Color("#ff8a3d"),0.032)
+		geometry.cylinder(visual,0.012,0.05,0.10,Vector3(0,1.63,0),Color("#ffe066"),0.018)
+		geometry.cylinder(visual,0.182,0.182,0.09,Vector3(0,1.08,0),CYAN,0.024)
+		geometry.cylinder(visual,0.182,0.182,0.075,Vector3(0,0.66,0),YELLOW,0.024)
+		geometry.cylinder(visual,0.178,0.178,0.08,Vector3(0,0.55,0),Color("#3a4354"),0.024)
+		for side in [-1.0,1.0]:
+			var fin: MeshInstance3D=geometry.box(visual,Vector3(0.34,0.36,0.075),Vector3(side*0.27,0.61,0),Color("#2f3640"),0.026)
+			fin.rotation.z=side*0.32
+		var fin_front: MeshInstance3D=geometry.box(visual,Vector3(0.075,0.32,0.32),Vector3(0,0.61,-0.19),Color("#2f3640"),0.026)
+		fin_front.rotation.x=-0.2
+		var fin_back: MeshInstance3D=geometry.box(visual,Vector3(0.075,0.32,0.32),Vector3(0,0.61,0.19),Color("#2f3640"),0.026)
+		fin_back.rotation.x=0.2
+		var port: MeshInstance3D=geometry.cylinder(visual,0.075,0.075,0.05,Vector3(0,0.93,0.168),Color("#192233"),0.022)
+		port.rotation.x=PI*0.5
+		var port_lens: MeshInstance3D=geometry.cylinder(visual,0.042,0.042,0.055,Vector3(0,0.93,0.178),Color("#45f4e6"),0.014)
+		port_lens.rotation.x=PI*0.5
 	else:
 		var bolt_a: MeshInstance3D=geometry.box(visual,Vector3(0.68,0.19,0.13),Vector3(0,0.92,0),MAGENTA,0.03)
 		bolt_a.rotation.z=0.62
@@ -916,6 +1095,8 @@ func _hit_hazard(game, item: Dictionary) -> void:
 	if invuln>0.0 and boost<=0.0:
 		return
 	item["alive"]=false
+	if wide_scatter!=null:
+		wide_scatter.area_side_effects(game,item)
 	var node=item["node"] as Node3D
 	if node!=null:
 		node.visible=false
@@ -952,33 +1133,7 @@ func _fx_material(color: Color) -> StandardMaterial3D:
 	mat.albedo_color=color
 	return mat
 
-func _build_target_marker() -> void:
-	target_marker=MeshInstance3D.new()
-	target_marker.name="AimMarker"
-	var ring:=TorusMesh.new()
-	ring.inner_radius=0.62
-	ring.outer_radius=0.80
-	ring.rings=24
-	ring.ring_segments=6
-	target_marker.mesh=ring
-	target_marker_mat=_fx_material(Color(0.27,0.96,0.86,0.9))
-	target_marker.material_override=target_marker_mat
-	target_marker.visible=false
-	target_marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	items_root.add_child(target_marker)
-	missile_marker=MeshInstance3D.new()
-	missile_marker.name="MissileMarker"
-	var far_ring:=TorusMesh.new()
-	far_ring.inner_radius=0.86
-	far_ring.outer_radius=1.04
-	far_ring.rings=28
-	far_ring.ring_segments=6
-	missile_marker.mesh=far_ring
-	missile_marker_mat=_fx_material(Color(1.0,0.58,0.22,0.92))
-	missile_marker.material_override=missile_marker_mat
-	missile_marker.visible=false
-	missile_marker.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	items_root.add_child(missile_marker)
+
 
 func clear_fx() -> void:
 	for entry in bullets:
@@ -1001,12 +1156,10 @@ func clear_fx() -> void:
 		if node!=null and is_instance_valid(node):
 			node.queue_free()
 	rings.clear()
-	if target_marker!=null:
-		target_marker.visible=false
-	if missile_marker!=null:
-		missile_marker.visible=false
 	if wide_interceptors!=null:
 		wide_interceptors.clear_nodes()
+	if wide_scatter!=null:
+		wide_scatter.clear()
 
 func _scene_pos_at(s: float, u: float, h: float=0.0) -> Vector3:
 	var ext: Transform3D=path.ext_transform(s,u,h)
@@ -1014,22 +1167,6 @@ func _scene_pos_at(s: float, u: float, h: float=0.0) -> Vector3:
 
 func _lane_index_for_u(u: float) -> int:
 	return clampi(roundi((u-LANES[0])/2.35),0,LANE_COUNT-1)
-
-func _next_hazard_in_lane(lane_idx: int, max_range: float) -> Dictionary:
-	var target: Dictionary={}
-	var best:=max_range
-	var lane_u: float=float(LANES[lane_idx])
-	for item in items:
-		if not bool(item["alive"]) or str(item["group"])!="hazard":
-			continue
-		var rel: float=float(item["s"])-player_s
-		if rel<1.8 or rel>best:
-			continue
-		if absf(float(item["u"])-lane_u)>float(item["width"])+0.30:
-			continue
-		best=rel
-		target=item
-	return target
 
 func _lane_hazard_ahead_count(lane_idx: int, min_rel: float, max_rel: float) -> int:
 	if lane_idx<0 or lane_idx>=LANE_COUNT:
@@ -1046,49 +1183,6 @@ func _lane_hazard_ahead_count(lane_idx: int, min_rel: float, max_rel: float) -> 
 			count+=1
 	return count
 
-## Picks the best far obstacle cluster for a missile strike: densest row in the 35-108 m
-## window, tie-broken toward the farthest target so the blast always lands downrange.
-func _choose_ballistic_target() -> Dictionary:
-	var best: Dictionary={}
-	var best_count:=0
-	var best_s: float=-INF
-	for item in items:
-		if not bool(item["alive"]) or str(item["group"])!="hazard":
-			continue
-		var rel: float=float(item["s"])-player_s
-		if rel<MISSILE_MIN_S or rel>MISSILE_MAX_S:
-			continue
-		var center_s: float=float(item["s"])
-		var count:=0
-		var sum_u:=0.0
-		for other in items:
-			if not bool(other["alive"]) or str(other["group"])!="hazard":
-				continue
-			if absf(float(other["s"])-center_s)<=BLAST_HALF_S:
-				count+=1
-				sum_u+=float(other["u"])
-		if count>best_count or (count==best_count and center_s>best_s):
-			best_count=count
-			best_s=center_s
-			best={"s":center_s,"u":clampf(sum_u/maxf(float(count),1.0),LANES[0],LANES[LANE_COUNT-1]),"count":count}
-	if not best.is_empty():
-		return best
-	# No far cluster yet: aim at the farthest visible hazard, else fire down the center.
-	var farthest_s: float=-INF
-	var farthest_u: float=clampf(float(LANES[_lane_index_for_u(car_u)]),LANES[0],LANES[LANE_COUNT-1])
-	for item in items:
-		if not bool(item["alive"]) or str(item["group"])!="hazard":
-			continue
-		var rel: float=float(item["s"])-player_s
-		if rel<12.0 or rel>MISSILE_MAX_S:
-			continue
-		if float(item["s"])>farthest_s:
-			farthest_s=float(item["s"])
-			farthest_u=float(item["u"])
-	if farthest_s>-INF:
-		return {"s":farthest_s,"u":farthest_u,"count":1}
-	return {"s":player_s+86.0,"u":farthest_u,"count":0}
-
 func _process_combat(game, dt: float) -> void:
 	if wiped_out or dt<=0.0:
 		return
@@ -1097,31 +1191,10 @@ func _process_combat(game, dt: float) -> void:
 	var fire_down: bool=Controls.pressed(game.settings,"fire")
 	if fire_down and shot_cooldown<=0.0:
 		_fire_regular(game)
-	# Ballistic ammo: hold G to launch far-striking grenade missiles.
+	# Ballistic ammo: hold G to fire a straight lane missile with a big blast.
 	var heavy_down: bool=Input.is_physical_key_pressed(BALLISTIC_KEY) or Input.is_key_pressed(BALLISTIC_KEY)
 	if heavy_down and ballistic_cooldown<=0.0:
 		_fire_ballistic(game)
-	# Aim indicator: cyan ring on the next bullet target in the player's lane; orange ring
-	# far downrange showing the exact obstacle cluster the next missile will blast.
-	var lane_now:=_lane_index_for_u(car_u)
-	var mark: Dictionary={}
-	if ammo>0:
-		mark=_next_hazard_in_lane(lane_now,BULLET_RANGE)
-	if mark.is_empty():
-		target_marker.visible=false
-	else:
-		target_marker.visible=true
-		target_marker_mat.albedo_color=Color(0.27,0.96,0.86,0.9)
-		target_marker.transform=path.ext_transform(float(mark["s"]),float(mark["u"]),0.07)*Transform3D(Basis.IDENTITY.scaled(Vector3(1.35,1.0,1.35)),Vector3.ZERO)
-	if ballistic>0:
-		var far:=_choose_ballistic_target()
-		var target_s: float=clampf(float(far.get("s",player_s+86.0)),player_s+MISSILE_MIN_S,player_s+MISSILE_MAX_S)
-		var target_u: float=float(far.get("u",0.0))
-		missile_marker.visible=true
-		missile_marker_mat.albedo_color=Color(1.0,0.58,0.22,0.92)
-		missile_marker.transform=path.ext_transform(target_s,target_u,0.08)*Transform3D(Basis.IDENTITY.scaled(Vector3(2.6,1.0,2.6)),Vector3.ZERO)
-	else:
-		missile_marker.visible=false
 	_update_bullets(game,dt)
 
 func _side_bullet_lanes(primary: int, both_sides: bool) -> Array[int]:
@@ -1224,6 +1297,25 @@ func _update_bullets(game, dt: float) -> void:
 			node.queue_free()
 			bullets.remove_at(i)
 
+func _missile_hazard_hit(old_s: float, new_s: float, old_u: float, new_u: float) -> Dictionary:
+	var hit: Dictionary={}
+	var hit_s:=INF
+	var span:=maxf(new_s-old_s,0.001)
+	for item in items:
+		if not bool(item["alive"]) or str(item["group"])!="hazard":
+			continue
+		var s: float=float(item["s"])
+		if s<old_s-0.3 or s>new_s+0.3:
+			continue
+		var frac:=clampf((s-old_s)/span,0.0,1.0)
+		var u_at:=lerpf(old_u,new_u,frac)
+		if absf(float(item["u"])-u_at)>float(item["width"])+0.36:
+			continue
+		if s<hit_s:
+			hit_s=s
+			hit=item
+	return hit
+
 func _bullet_hazard_hit(old_s: float, new_s: float, old_u: float, new_u: float) -> Dictionary:
 	var hit: Dictionary={}
 	var hit_s:=INF
@@ -1243,7 +1335,17 @@ func _bullet_hazard_hit(old_s: float, new_s: float, old_u: float, new_u: float) 
 			hit=item
 	return hit
 
+func _lan_attempt_shot(game, lane_idx: int) -> void:
+	if lan_shoot_cd>0.0 or game==null or not game.lan.running:
+		return
+	lan_shoot_cd=1.6
+	game.lan.shoot(clampi(lane_idx,0,LANE_COUNT-1))
+
 func _bullet_impact(game, item: Dictionary) -> void:
+	_lan_attempt_shot(game,_lane_index_for_u(float(item["u"])))
+	if wide_scatter!=null:
+		wide_scatter.strike(game,item,0,1)
+		return
 	item["alive"]=false
 	var node=item["node"] as Node3D
 	if node!=null:
@@ -1294,10 +1396,9 @@ func _fire_ballistic(game) -> void:
 		return
 	ballistic-=1
 	ballistic_cooldown=MISSILE_COOLDOWN
-	var target:=_choose_ballistic_target()
-	var target_s:=clampf(float(target.get("s",player_s+86.0)),player_s+MISSILE_MIN_S,player_s+MISSILE_MAX_S)
-	var target_u:=clampf(float(target.get("u",car_u)),LANES[0],LANES[LANE_COUNT-1])
+	var lane_u:=float(LANES[_lane_index_for_u(car_u)])
 	var start_s:=player_s+2.8
+	var end_s:=player_s+MISSILE_RANGE
 	var node:=_build_missile_visual()
 	items_root.add_child(node)
 	node.transform=path.ext_transform(start_s,car_u,0.92)
@@ -1307,16 +1408,15 @@ func _fire_ballistic(game) -> void:
 		"start_s":start_s,
 		"start_u":car_u,
 		"u":car_u,
-		"target_s":target_s,
-		"target_u":target_u,
+		"target_u":lane_u,
+		"end_s":end_s,
 		"trail_timer":0.0,
 	})
 	game.audio.play_fx("ballistic_launch",randf_range(0.96,1.05))
 	game.camera_rig.add_trauma(0.16)
 	game.particles.burst(Vector3(car_u,0.9,-1.2),Color("#ffb347"),12,0.85)
 	game.particles.burst(Vector3(car_u,0.9,-1.2),Color("#ffe066"),6,0.65)
-	var distance:=maxf(target_s-player_s,1.0)
-	_show_message(game,"MISSILE AWAY // %.0f m" % distance)
+	_show_message(game,"MISSILE AWAY")
 
 func _spawn_explosion(game, s: float, u: float, scale: float, big: bool, delay: float=0.0) -> void:
 	var node:=Node3D.new()
@@ -1382,11 +1482,28 @@ func _update_combat_fx(game, dt: float) -> void:
 			var trail_pos:=_scene_pos_at(gs,u,0.94)
 			game.particles.burst(trail_pos,Color("#ff9d3d"),2,0.6)
 			game.particles.burst(trail_pos,Color("#ffe9a8"),1,0.4)
-		if gs>=float(g["target_s"]) or gs-player_s>MISSILE_MAX_S+6.0:
+		var hit:=_missile_hazard_hit(old_s,gs,old_u,u)
+		var interceptor_s:=INF
+		if wide_interceptors!=null:
+			interceptor_s=wide_interceptors.missile_hit_s(old_s,gs,old_u,u)
+		if interceptor_s<INF and (hit.is_empty() or interceptor_s<=float(hit["s"])):
 			if node!=null and is_instance_valid(node):
 				node.queue_free()
 			grenades.remove_at(i)
-			_detonate_ballistic(game,float(g["target_s"]),float(g["target_u"]))
+			var interceptor_u: float=float(wide_interceptors.active.get("u",u))
+			_detonate_ballistic(game,interceptor_s,interceptor_u)
+			continue
+		if not hit.is_empty():
+			if node!=null and is_instance_valid(node):
+				node.queue_free()
+			grenades.remove_at(i)
+			_detonate_ballistic(game,float(hit["s"]),float(hit["u"]))
+			continue
+		if gs>=float(g["end_s"]) or gs-player_s>MISSILE_RANGE+6.0:
+			if node!=null and is_instance_valid(node):
+				node.queue_free()
+			grenades.remove_at(i)
+			_detonate_ballistic(game,gs,u)
 	for i in range(explosions.size()-1,-1,-1):
 		var e=explosions[i]
 		e["age"]=float(e["age"])+dt
@@ -1446,8 +1563,12 @@ func _detonate_ballistic(game, blast_s: float, blast_u: float) -> void:
 			victims.append(item)
 	var total_pts:=0
 	var killed:=0
+	if not victims.is_empty():
+		_lan_attempt_shot(game,_lane_index_for_u(blast_u))
 	for item in victims:
 		item["alive"]=false
+		if wide_scatter!=null:
+			wide_scatter.area_side_effects(game,item)
 		var node=item["node"] as Node3D
 		if node!=null:
 			node.visible=false

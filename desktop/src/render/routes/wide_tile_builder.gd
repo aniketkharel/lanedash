@@ -121,6 +121,68 @@ static func make_tire_stack(shared_geometry) -> Node3D:
 		shared_geometry.cylinder(root,0.15,0.15,0.10,Vector3(tire.position.x,0.11+float(i)*0.25,tire.position.z),Color("#171b24"),0.018)
 	return root
 
+## Fresh A-frame roadwork barricade: cream board, amber stripes, cyan ramp badge and beacons.
+static func make_barricade(shared_geometry) -> Node3D:
+	var root:=Node3D.new()
+	root.name="Barricade"
+	geometry_box(shared_geometry,root,Vector3(1.90,0.08,0.72),Vector3(0,0.04,0),Color("#192233"),0.03)
+	for side in [-1.0,1.0]:
+		var leg: MeshInstance3D=geometry_box(shared_geometry,root,Vector3(0.14,0.92,0.16),Vector3(side*0.68,0.44,0.18),Color("#28334a"),0.035)
+		leg.rotation.x=deg_to_rad(-17.0)
+		var backleg: MeshInstance3D=geometry_box(shared_geometry,root,Vector3(0.12,0.84,0.14),Vector3(side*0.68,0.40,-0.16),Color("#212a3c"),0.03)
+		backleg.rotation.x=deg_to_rad(15.0)
+	geometry_box(shared_geometry,root,Vector3(1.76,0.56,0.16),Vector3(0,0.60,0.0),Color("#fff0d2"),0.04)
+	for i in range(4):
+		var stripe: MeshInstance3D=geometry_box(shared_geometry,root,Vector3(0.20,0.66,0.19),Vector3(-0.66+float(i)*0.44,0.60,0),Color("#ffb347"),0.028)
+		stripe.rotation.z=0.58
+	geometry_box(shared_geometry,root,Vector3(1.86,0.10,0.22),Vector3(0,0.905,0),Color("#202a3d"),0.035)
+	geometry_box(shared_geometry,root,Vector3(1.76,0.10,0.22),Vector3(0,0.295,0),Color("#202a3d"),0.035)
+	# Dark centre badge with cyan up-chevrons: a readable "shoot me to launch" cue.
+	geometry_box(shared_geometry,root,Vector3(0.62,0.46,0.08),Vector3(0,0.60,0.085),Color("#182135"),0.03)
+	for sy in [-0.09,0.09]:
+		for side in [-1.0,1.0]:
+			var arm: MeshInstance3D=geometry_box(shared_geometry,root,Vector3(0.30,0.06,0.045),Vector3(side*0.10,0.60+sy,0.135),Color("#45f4e6"),0.018)
+			arm.rotation.z=side*0.72
+	for side in [-1.0,1.0]:
+		geometry_box(shared_geometry,root,Vector3(0.15,0.17,0.17),Vector3(side*0.79,1.04,0),Color("#ffe066"),0.028)
+	return root
+
+## Fresh ink-styled concrete jersey barrier with hazard panel and cyan reflectors.
+static func make_roadblock(shared_geometry) -> Node3D:
+	var root:=Node3D.new()
+	root.name="JerseyBarrier"
+	geometry_box(shared_geometry,root,Vector3(1.78,0.25,0.52),Vector3(0,0.125,0),Color("#7d8a9d"),0.04)
+	geometry_box(shared_geometry,root,Vector3(1.54,0.44,0.36),Vector3(0,0.46,0),Color("#98a5b8"),0.04)
+	geometry_box(shared_geometry,root,Vector3(1.22,0.24,0.30),Vector3(0,0.79,0),Color("#b5c1d2"),0.038)
+	geometry_box(shared_geometry,root,Vector3(1.08,0.31,0.06),Vector3(0,0.48,0.195),Color("#222b3c"),0.026)
+	for i in range(3):
+		var stripe: MeshInstance3D=geometry_box(shared_geometry,root,Vector3(0.17,0.34,0.045),Vector3(-0.34+float(i)*0.34,0.48,0.23),Color("#ffb347"),0.02)
+		stripe.rotation.z=0.52
+	for side in [-1.0,1.0]:
+		geometry_box(shared_geometry,root,Vector3(0.19,0.11,0.06),Vector3(side*0.43,0.83,0.165),Color("#45f4e6"),0.022)
+	geometry_box(shared_geometry,root,Vector3(1.14,0.07,0.26),Vector3(0,0.945,0),Color("#8a98ab"),0.03)
+	return root
+
+## Reactive fuel barrel: red drum with dark hoops, top bung and a diamond hazard placard.
+static func make_fuel_barrel(shared_geometry) -> Node3D:
+	var root:=Node3D.new()
+	root.name="FuelBarrel"
+	var red:=Color("#a84542")
+	var dark:=Color("#65353b")
+	var rim:=Color("#7a3f47")
+	shared_geometry.cylinder(root,0.40,0.42,0.94,Vector3(0,0.48,0),red,0.038)
+	shared_geometry.cylinder(root,0.425,0.425,0.085,Vector3(0,0.12,0),dark,0.028)
+	shared_geometry.cylinder(root,0.425,0.425,0.085,Vector3(0,0.50,0),dark,0.028)
+	shared_geometry.cylinder(root,0.425,0.425,0.085,Vector3(0,0.88,0),dark,0.028)
+	shared_geometry.cylinder(root,0.41,0.42,0.07,Vector3(0,0.985,0),rim,0.034)
+	shared_geometry.cylinder(root,0.11,0.13,0.085,Vector3(0.17,1.055,0),Color("#62434a"),0.026)
+	shared_geometry.cylinder(root,0.075,0.075,0.05,Vector3(-0.16,1.035,-0.05),Color("#53707a"),0.022)
+	var placard: MeshInstance3D=geometry_box(shared_geometry,root,Vector3(0.34,0.34,0.055),Vector3(0,0.66,0.395),Color("#efc883"),0.028)
+	placard.rotation.z=PI*0.25
+	geometry_box(shared_geometry,root,Vector3(0.065,0.19,0.035),Vector3(0,0.70,0.432),Color("#5a2c31"),0.016)
+	geometry_box(shared_geometry,root,Vector3(0.065,0.065,0.035),Vector3(0,0.565,0.432),Color("#5a2c31"),0.016)
+	return root
+
 ## Golden boost ramp (inked wedge with forward chevrons and cyan edge light).
 static func make_ramp(shared_geometry) -> Node3D:
 	var root:=Node3D.new()

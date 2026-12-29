@@ -48,8 +48,7 @@ func build(parent: Node3D, geometry, model_library: Resource) -> void:
 		var mi:=mesh as MeshInstance3D
 		if mi.mesh==null:
 			continue
-		for surface in range(mi.mesh.get_surface_count()):
-			mi.set_surface_override_material(surface,ghost_material)
+		mi.material_override=ghost_material
 	ghost_tag=Sprite3D.new()
 	ghost_tag.name="GhostIcon"
 	ghost_tag.texture=PB_ICON

@@ -25,6 +25,7 @@ const Daily = preload("res://src/game/daily_challenge.gd")
 const MiniContracts = preload("res://src/game/mini_contracts.gd")
 const HeatGate = preload("res://src/game/heat_gate.gd")
 const CarCosmetics = preload("res://src/render/models/car_cosmetics.gd")
+const BotDuel = preload("res://src/game/bot_duel.gd")
 @export var highway_billboards: Array[String] = ["COIN CRUISE", "X5 MULTIPLIER", "SCATTERSHIFT"]
 @export var gantry_guides: Array[String] = ["MILESTONE"]
 const ModelLibrary = preload("res://src/render/models/model_library.gd")
@@ -136,7 +137,16 @@ var rng := RandomNumberGenerator.new()
 var lan_rng := RandomNumberGenerator.new()
 var lan = preload("res://src/net/lan_session.gd").new()
 var lan_ui = preload("res://src/ui/lan_lobby.gd").new()
+var mp_hub = preload("res://src/ui/multiplayer_hub.gd").new()
 var remote_cars: Dictionary={}
+var remote_motion: Dictionary={}
+var lan_seed: int=0
+var duel=null
+var duel_active: bool=false
+var duel_counting: bool=false
+var duel_seed: int=0
+var duel_config: Dictionary={}
+var duel_cars: Dictionary={}
 var respawn: float=0.0
 var draft_time: float=0.0
 var draft_lane: int=1
@@ -277,6 +287,8 @@ func _ready() -> void:
 			break
 	if "--title-shot" in args:
 		Checks.wide_title_shot.call_deferred(self)
+	if "--loading-shot" in args:
+		Checks.wide_loading_shot.call_deferred(self)
 	if "--wide-bench" in args:
 		Checks.wide_bench.call_deferred(self)
 	if "--preview" in OS.get_cmdline_user_args():
@@ -355,7 +367,7 @@ func reset(difficulty_id: String = "") -> void:
 		active_difficulty=Daily.difficulty_for_date(daily_date)
 	difficulty_preset=Difficulty.preset(active_difficulty)
 	wave_director.set_difficulty(active_difficulty)
-	contract=Contract.preset("standard" if lan.running or daily_active else settings.contract)
+	contract=Contract.preset("standard" if lan.running or duel_active or daily_active else settings.contract)
 	wave_director.set_contract_spacing(float(contract.spacing_scale),float(contract.speed_multiplier))
 	contract_medal_awarded=false
 	run_gold_payout=0
@@ -369,14 +381,14 @@ func reset(difficulty_id: String = "") -> void:
 	else:
 		rng.randomize()
 	objectives.flush()
-	if lan.running:
+	if lan.running or duel_active:
 		objectives.active=false
 	else:
 		objectives.begin(Daily.today(),objectives.profile_path)
 	boss.reset()
 	run_time=0.0
-	ghost.begin_run(not lan.running)
-	if not settings.ghost_enabled:
+	ghost.begin_run(not lan.running and not duel_active)
+	if lan.running or duel_active or not settings.ghost_enabled:
 		ghost.hide_ghost()
 	speed=float(difficulty_preset.start_speed)
 	respawn=0
@@ -445,10 +457,25 @@ func reset(difficulty_id: String = "") -> void:
 	GameEvents.multiplier_changed.emit(1,previous_multiplier)
 	menus.hide_menu()
 	for f in flames: f.hide()
-	wide_active=wide_mode and wide_runner!=null and not lan.running and not daily_active
+	wide_active=wide_mode and wide_runner!=null and not daily_active
+	if lan.running:
+		wide_style_id=lan.style
+	elif duel_active or duel_counting:
+		wide_style_id=str(duel.style) if duel!=null else "cruise"
+	else:
+		wide_style_id=settings.race_style
+	if wide_runner!=null:
+		wide_runner.select_style(wide_style_id)
 	_set_wide_visibility(wide_active)
 	if wide_active:
-		wide_runner.prepare_run(self)
+		var run_seed:=0
+		if lan.running:
+			run_seed=lan_seed
+		elif duel_active:
+			run_seed=duel_seed
+		wide_runner.prepare_run(self,run_seed)
+		if lan.running or duel_active:
+			ghost.hide_ghost()
 
 func _set_wide_visibility(active: bool) -> void:
 	if road!=null and road.root!=null:
@@ -466,22 +493,210 @@ func _wide_physics(dt: float) -> void:
 	feedback.advance(dt,boost>0 and playing and not paused,false)
 	if not paused:
 		particles.advance(dt,speed if playing else 0.0)
+	if lan.running:
+		update_lan(dt)
+		day_cycle.drive_lan(lan.elapsed,dt)
+		ghost.hide_ghost()
+	elif duel_active:
+		_update_duel_frame(dt)
+		ghost.hide_ghost()
 	if paused or not playing:
 		audio.set_engine(0,false)
 		juice.advance_visual(dt,0.0,false,false)
 		return
-	day_cycle.advance_solo(dt)
+	if not lan.running:
+		day_cycle.advance_solo(dt)
 	run_time+=dt
 	effect_time+=dt
 	hud.advance(dt,wide_runner.player_s)
 	var event:String=wide_runner.physics_step(self,dt)
-	ghost.record_frame(dt,run_time,wide_runner.car_u/2.35,wide_runner.air_height,wide_runner.boost>0.0)
-	if settings.ghost_enabled:
-		ghost.update_ghost(run_time)
-	else:
-		ghost.hide_ghost()
+	if not lan.running and not duel_active:
+		ghost.record_frame(dt,run_time,wide_runner.car_u/2.35,wide_runner.air_height,wide_runner.boost>0.0)
+		if settings.ghost_enabled:
+			ghost.update_ghost(run_time)
+		else:
+			ghost.hide_ghost()
 	if event=="wipeout":
-		_on_wide_wipeout()
+		if lan.running:
+			_on_wide_lan_wipeout()
+		elif duel_active:
+			_on_wide_duel_wipeout()
+		else:
+			_on_wide_wipeout()
+
+func _on_wide_lan_wipeout() -> void:
+	if not lan.running or not playing:
+		return
+	lan.wipeout()
+	audio.play_fx("crash")
+	camera_rig.add_trauma(0.65)
+	feedback.flash(0.28)
+	# Spend a life, respawn with one shield and a short mercy window, and keep racing.
+	wide_runner.wiped_out=false
+	wide_runner.shield=1
+	wide_runner.invuln=2.2
+	wide_runner.boost=0.0
+	wide_runner.stumble=0.0
+	particles.burst(car.position+Vector3(0,0.8,-0.4),Color("#ff7447"),36,1.25)
+	notify("RECOVERING // LAN")
+
+func _on_wide_duel_wipeout() -> void:
+	if not duel_active or not playing or duel==null:
+		return
+	duel.report_player_wipeout()
+	if not duel_active:
+		return
+	audio.play_fx("crash")
+	camera_rig.add_trauma(0.65)
+	feedback.flash(0.28)
+	wide_runner.wiped_out=false
+	wide_runner.shield=1
+	wide_runner.invuln=2.2
+	wide_runner.boost=0.0
+	wide_runner.stumble=0.0
+	particles.burst(car.position+Vector3(0,0.8,-0.4),Color("#ff7447"),36,1.25)
+	notify("RECOVERING // DUEL")
+
+func _tick_duel_countdown(dt: float) -> void:
+	if not duel_counting or duel==null:
+		return
+	duel.countdown=maxf(0.0,duel.countdown-dt)
+	mp_hub.update_countdown(duel.countdown)
+	if duel.countdown<=0.0:
+		duel_counting=false
+		_begin_duel_race()
+
+func _begin_duel_race() -> void:
+	if duel==null:
+		return
+	duel_seed=duel.seed_value
+	duel_active=true
+	duel.begin_race()
+	reset(duel.difficulty)
+	mp_hub.race_view()
+
+func _start_duel(config: Dictionary) -> void:
+	if lan.running:
+		return
+	_clear_duel_cars()
+	duel=BotDuel.new()
+	duel.configure(config,int(settings.paint))
+	duel_config=config.duplicate()
+	duel.finished.connect(_on_duel_finished)
+	duel_counting=true
+	duel_active=false
+	playing=false
+	paused=false
+	menus.hide_menu()
+	mp_hub.show_countdown()
+	mp_hub.update_countdown(duel.countdown)
+
+func _update_duel_frame(dt: float) -> void:
+	if not duel_active or duel==null:
+		return
+	if not duel.running:
+		return
+	var wr=wide_runner
+	duel.update_local({"distance":wr.player_s,"score":int(wr.score),"x":wr.car_u,"boost":wr.boost>0.0,"shield":wr.shield,"momentum":clampf(wr.frenzy_timer/6.0,0.0,1.0),"air":wr.air_height,"paint":int(settings.paint)},dt,self)
+	if not duel_active or duel==null:
+		return
+	_update_duel_cars()
+	mp_hub.update_race(duel,wr.shield)
+	var own:Dictionary=duel.racers.get(1,{})
+	if bool(own.get("eliminated",false)) and playing:
+		playing=false
+		audio.set_engine(0,false)
+		_hide_player_marker_now()
+		hud.set_wide_interceptor("",Color.WHITE)
+
+func _on_duel_finished(results: Array) -> void:
+	if not duel_active and not duel_counting:
+		return
+	duel_active=false
+	duel_counting=false
+	playing=false
+	audio.stop_all()
+	music.stop_race()
+	juice.reset_fx()
+	_hide_player_marker_now()
+	hud.set_wide_interceptor("",Color.WHITE)
+	_hide_duel_cars()
+	mp_hub.results_view(results,duel_config)
+
+func _update_duel_cars() -> void:
+	if duel==null:
+		return
+	var now:=float(Time.get_ticks_msec())*0.001
+	for id in duel.racers:
+		if int(id)==1:
+			continue
+		var racer:Dictionary=duel.racers[id]
+		if not duel_cars.has(id):
+			var node:=model_library.instantiate("car") as Node3D
+			node.name="DuelRacer%d"%int(id)
+			add_child(node)
+			Appearance.apply(node,clampi(int(racer.get("paint",0)),0,4))
+			var badge:=Label3D.new()
+			badge.name="DistanceLabel"
+			badge.position=Vector3(0,2.02,0)
+			badge.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			badge.font_size=36
+			badge.outline_size=10
+			badge.pixel_size=0.012
+			node.add_child(badge)
+			duel_cars[id]=node
+		var node:=duel_cars[id] as Node3D
+		var st:Dictionary=duel.bots.get(id,{})
+		if st.is_empty() or bool(racer.get("eliminated",false)):
+			node.visible=false
+			continue
+		var difference: float=float(racer["distance"])-float(wide_runner.player_s)
+		var boost:=float(st["boost_timer"])>0.0
+		var height:=float(st["air_height"])
+		var lane_vel:=float(st["lane_vel"])
+		node.position=Vector3(float(st["u"]),height,-difference)
+		node.rotation=Vector3(0.0,clampf(-lane_vel*0.045,-0.2,0.2),clampf(-lane_vel*0.018,-0.1,0.1))
+		for jet_path in ["ExhaustLeft/Jet","ExhaustRight/Jet"]:
+			var jet:=node.get_node_or_null(jet_path) as Node3D
+			if jet!=null:
+				jet.visible=boost
+				if boost:
+					jet.scale.z=1.05+sin(now*18.0+float(id))*0.13
+		var badge:=node.get_node_or_null("DistanceLabel") as Label3D
+		if badge!=null:
+			badge.text="%s  %+dm"%[str(racer["name"]),roundi(difference)]
+			badge.position.y=2.02+height*0.18
+		node.visible=absf(difference)<=48.0
+
+func _hide_duel_cars() -> void:
+	for node in duel_cars.values():
+		if node!=null and is_instance_valid(node):
+			node.visible=false
+
+func _clear_duel_cars() -> void:
+	for node in duel_cars.values():
+		if node!=null and is_instance_valid(node):
+			node.queue_free()
+	duel_cars.clear()
+
+func _open_multiplayer() -> void:
+	menus.hide_menu()
+	mp_hub.open_main()
+
+func _leave_duel_to_hub() -> void:
+	if duel!=null:
+		duel.running=false
+	duel_counting=false
+	duel_active=false
+	playing=false
+	audio.stop_all()
+	music.stop_race()
+	juice.reset_fx()
+	_clear_duel_cars()
+	_hide_player_marker_now()
+	hud.set_wide_interceptor("",Color.WHITE)
+	return_to_title()
+	_open_multiplayer()
 
 func _on_wide_wipeout() -> void:
 	if not wide_active or not playing:
@@ -517,6 +732,9 @@ func _sync_player_marker(dt: float) -> void:
 
 func _physics_process(dt: float) -> void:
 	_sync_player_marker(dt)
+	if duel_counting:
+		_tick_duel_countdown(dt)
+		return
 	if wide_active:
 		_wide_physics(dt)
 		return
@@ -1076,15 +1294,19 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_fullscreen()
 		elif event.keycode==KEY_M:
 			toggle_mute()
-		elif event.keycode==KEY_ENTER and not wipeout_pending and (not playing or paused) and menus.current_page=="home" and not lan_ui.visible:
+		elif event.keycode==KEY_ENTER and not wipeout_pending and (not playing or paused) and menus.current_page=="home" and not lan_ui.visible and not mp_hub.visible:
 			_start_or_resume()
 		elif event.keycode==KEY_ESCAPE and lan_ui.visible and not lan.running:
-			return_to_title()
+			lan.close()
+			lan_ui.hide()
+			mp_hub.open_main()
+		elif event.keycode==KEY_ESCAPE and mp_hub.visible and not lan_ui.visible and not duel_active and not duel_counting:
+			mp_hub.handle_back()
 		elif event.keycode==KEY_ESCAPE and menus.screen.visible and menus.current_page!="home":
 			menus.back()
 		elif event.keycode==KEY_ESCAPE and playing:
 			toggle_pause()
-		elif wide_active and (event.keycode==KEY_1 or event.keycode==KEY_2 or event.keycode==KEY_3):
+		elif wide_active and not lan.running and not duel_active and not duel_counting and (event.keycode==KEY_1 or event.keycode==KEY_2 or event.keycode==KEY_3):
 			var wanted: String="cruise" if event.keycode==KEY_1 else ("bounty" if event.keycode==KEY_2 else "gauntlet")
 			if wide_runner.select_style(wanted):
 				wide_style_id=wanted
@@ -1188,10 +1410,17 @@ func return_to_title() -> void:
 	if ghost.recording_active and not lan.running:
 		ghost.end_run(progress.points)
 	ghost.hide_ghost()
+	_hide_player_marker_now()
 	lan.close()
-	for rival in remote_cars.values(): rival.queue_free()
-	remote_cars.clear()
+	_clear_remote_cars()
 	lan_ui.hide()
+	duel_counting=false
+	duel_active=false
+	if duel!=null:
+		duel.running=false
+	duel=null
+	_clear_duel_cars()
+	mp_hub.hide_all()
 	active_difficulty=Difficulty.resolve(settings.difficulty)
 	difficulty_preset=Difficulty.preset(active_difficulty)
 	best=Storage.load_best(active_difficulty)
@@ -1220,8 +1449,8 @@ func return_to_title() -> void:
 	show_menu("SCATTERSHIFT","%d POINTS" % best,"PLAY")
 func toggle_pause() -> void:
 	if not playing: return
-	if lan.running:
-		notify("LAN RACE CANNOT PAUSE")
+	if lan.running or duel_active or duel_counting:
+		notify("MULTIPLAYER RACE CANNOT PAUSE")
 		return
 	paused=not paused
 	music.set_paused(paused)
@@ -1276,30 +1505,41 @@ func setup_lan() -> void:
 	lan_ui.session=lan
 	add_child(lan_ui)
 	lan_button=menus.home.get_node("DailyRow/Lan")
-	lan_button.pressed.connect(func():
-		menus.hide_menu()
+	lan_button.pressed.connect(_open_multiplayer)
+	mp_hub.settings=settings
+	add_child(mp_hub)
+	mp_hub.back_requested.connect(return_to_title)
+	mp_hub.lan_requested.connect(func():
+		mp_hub.hide_all()
 		lan_ui.lobby_view())
-	lan_ui.back_requested.connect(return_to_title)
+	mp_hub.duel_requested.connect(_start_duel)
+	mp_hub.leave_requested.connect(_leave_duel_to_hub)
+	lan_ui.back_requested.connect(func():
+		lan_ui.hide()
+		mp_hub.open_main())
 	lan.countdown_started.connect(func(): lan_ui.countdown_view())
 	lan.race_started.connect(func(seed_value, _format):
+		lan_seed=seed_value
 		lan_rng.seed=seed_value
-		for rival in remote_cars.values(): rival.queue_free()
-		remote_cars.clear()
+		_clear_remote_cars()
 		reset(lan.difficulty)
+		lan_ui.warning.text=""
 		lan_ui.race_view())
 	lan.finished.connect(func(results):
 		playing=false
 		audio.stop_all()
 		music.stop_race()
 		juice.reset_fx()
-		for rival in remote_cars.values(): rival.hide()
+		_hide_player_marker_now()
+		_hide_remote_cars()
 		lan_ui.results(results))
 	lan.lost_connection.connect(func():
 		playing=false
 		audio.stop_all()
 		music.stop_race()
 		juice.reset_fx()
-		for rival in remote_cars.values(): rival.hide()
+		_hide_player_marker_now()
+		_hide_remote_cars()
 		lan_ui.lobby_view()
 		lan_ui.status.text="Connection lost")
 	lan.sabotage_received.connect(func(lane):
@@ -1307,46 +1547,176 @@ func setup_lan() -> void:
 		notify("LAN SABOTAGE / LANE %d"%(lane+1))
 		lan_ui.warn_lane(lane)
 		await get_tree().create_timer(0.85).timeout
-		if lan.running and lan.round_id==match_id: spawn_sabotage(lane))
+		if lan.running and lan.round_id==match_id:
+			if wide_active:
+				wide_runner.add_lan_sabotage(self,lane)
+			else:
+				spawn_sabotage(lane))
+
+func _clear_remote_cars() -> void:
+	for rival in remote_cars.values():
+		if rival!=null and is_instance_valid(rival):
+			rival.queue_free()
+	remote_cars.clear()
+	remote_motion.clear()
+
+func _hide_remote_cars() -> void:
+	for rival in remote_cars.values():
+		if rival!=null and is_instance_valid(rival):
+			rival.visible=false
+
+func _hide_player_marker_now() -> void:
+	if player_marker!=null:
+		player_marker.visible=false
 
 func update_lan(dt: float) -> void:
-	lan.update_local({"distance":travel,"score":int(progress.points),"x":car.position.x,"boost":boost>0,"shield":progress.shield,"momentum":momentum},dt)
+	if wide_active:
+		_update_lan_wide(dt)
+		return
+	lan.update_local({"distance":travel,"score":int(progress.points),"x":car.position.x,"boost":boost>0,"shield":progress.shield,"momentum":momentum,"air":0.0,"paint":int(settings.paint)},dt)
 	if not lan.running: return
 	if playing: competitive_perks(dt)
 	lan_ui.update_race()
+	_update_remote_cars(dt,travel,car.position.x,26.0,2,3.0,false)
 	var own:=multiplayer.get_unique_id()
+	var own_state:Dictionary=lan.racers.get(own,{})
+	if own_state.get("eliminated",false) and playing:
+		playing=false
+		audio.set_engine(0,false)
+		_hide_player_marker_now()
+		lan_ui.standings.text+="\nELIMINATED - SPECTATING"
+
+func _update_lan_wide(dt: float) -> void:
+	var wr=wide_runner
+	if wr==null: return
+	lan.update_local({"distance":wr.player_s,"score":int(wr.score),"x":wr.car_u,"boost":wr.boost>0.0,"shield":wr.shield,"momentum":clampf(wr.frenzy_timer/6.0,0.0,1.0),"air":wr.air_height,"paint":int(settings.paint)},dt)
+	if not lan.running: return
+	lan_ui.update_race()
+	_update_remote_cars(dt,wr.player_s,wr.car_u,34.0,3,float(wr.CAR_LIMIT),true)
+	var own:=multiplayer.get_unique_id()
+	var own_state:Dictionary=lan.racers.get(own,{})
+	lan_ui.perk_status.text="WIDE 7-LANE  |  %s  |  SHIELD %d  |  LIVES %d"%[str(wr.style_id).to_upper(),wr.shield,int(own_state.get("lives",5))]
+	if own_state.get("eliminated",false) and playing:
+		playing=false
+		audio.set_engine(0,false)
+		_hide_player_marker_now()
+		hud.set_wide_interceptor("",Color.WHITE)
+		lan_ui.standings.text+="\nELIMINATED - SPECTATING"
+
+## Render LAN rivals from sparse snapshots using speed extrapolation, smooth lane easing,
+## jump height, boost flames and paint sync instead of snapping to 10 Hz target positions.
+func _update_remote_cars(dt: float, local_distance: float, _local_x: float, max_range: float, max_count: int, x_limit: float, use_air: bool) -> void:
+	var own:=multiplayer.get_unique_id()
+	var now:=float(Time.get_ticks_msec())*0.001
 	for id in remote_cars.keys():
 		if not lan.racers.has(id):
-			remote_cars[id].queue_free()
+			var stale=remote_cars[id] as Node3D
+			if stale!=null and is_instance_valid(stale):
+				stale.queue_free()
 			remote_cars.erase(id)
-	var nearby:Array=lan.racers.keys().filter(func(id): return id!=own and not lan.racers[id].eliminated and absf(lan.racers[id].distance-travel)<=25.0)
-	nearby.sort_custom(func(a,b): return absf(lan.racers[a].distance-travel)<absf(lan.racers[b].distance-travel))
-	if nearby.size()>2: nearby.resize(2)
+			remote_motion.erase(id)
 	for id in lan.racers:
-		if id==own: continue
+		if int(id)==own:
+			continue
 		var racer:Dictionary=lan.racers[id]
-		var difference:float=racer.distance-travel
 		if not remote_cars.has(id):
-			var rival:=model_library.instantiate("car")
+			var rival:=model_library.instantiate("car") as Node3D
+			rival.name="LanRacer%d"%int(id)
 			add_child(rival)
-			Appearance.apply(rival,id%5)
+			Appearance.apply(rival,clampi(int(racer.get("paint",0)),0,4))
 			var badge:=Label3D.new()
 			badge.name="DistanceLabel"
-			badge.position.y=1.75
+			badge.position=Vector3(0,2.02,0)
 			badge.billboard=BaseMaterial3D.BILLBOARD_ENABLED
 			badge.font_size=34
 			badge.outline_size=9
-			badge.pixel_size=0.013
+			badge.pixel_size=0.012
 			rival.add_child(badge)
+			rival.visible=false
 			remote_cars[id]=rival
-		var rival:Node3D=remote_cars[id]
-		rival.visible=id in nearby
-		if rival.visible: rival.get_node("DistanceLabel").text="%s  %+dm"%[racer.name,roundi(difference)]
-		rival.position=rival.position.lerp(Vector3(racer.x,0,-difference),minf(1,dt*12))
-	var own_state:Dictionary=lan.racers.get(own,{})
-	if own_state.get("eliminated",false):
-		playing=false
-		lan_ui.standings.text+="\nELIMINATED — SPECTATING"
+			remote_motion[id]={
+				"display_distance":float(racer.distance),
+				"display_x":clampf(float(racer.x),-x_limit,x_limit),
+				"display_air":float(racer.get("air",0.0)) if use_air else 0.0,
+				"speed":0.0,
+				"prev_target":float(racer.distance),
+				"last_target_time":now,
+				"paint":clampi(int(racer.get("paint",0)),0,4),
+				"badge":badge,
+			}
+		var rival:=remote_cars[id] as Node3D
+		var st:Dictionary=remote_motion[id]
+		var target_distance:=float(racer.distance)
+		var prev_target:=float(st["prev_target"])
+		if target_distance<prev_target-1.0:
+			st["display_distance"]=target_distance
+			st["speed"]=0.0
+			st["last_target_time"]=now
+			st["prev_target"]=target_distance
+		elif target_distance-prev_target>0.001:
+			var dt_net:=maxf(now-float(st["last_target_time"]),0.03)
+			var measured:=clampf((target_distance-prev_target)/dt_net,0.0,110.0)
+			st["speed"]=lerpf(float(st["speed"]),measured,0.45)
+			st["last_target_time"]=now
+			st["prev_target"]=target_distance
+		elif now-float(st["last_target_time"])>0.35:
+			st["speed"]=move_toward(float(st["speed"]),0.0,90.0*dt)
+			st["prev_target"]=target_distance
+		else:
+			st["prev_target"]=target_distance
+		var since:=clampf(now-float(st["last_target_time"]),0.0,0.35)
+		var predicted:=target_distance+float(st["speed"])*since
+		var disp:=float(st["display_distance"])+float(st["speed"])*dt
+		var err:=predicted-disp
+		disp=predicted if absf(err)>12.0 else disp+err*(1.0-exp(-7.0*dt))
+		st["display_distance"]=disp
+		var tx:=clampf(float(racer.x),-x_limit,x_limit)
+		var old_x:=float(st["display_x"])
+		var new_x:=lerpf(old_x,tx,1.0-exp(-12.0*dt))
+		st["display_x"]=new_x
+		var vx:float=(new_x-old_x)/maxf(dt,0.001)
+		var target_air:=float(racer.get("air",0.0)) if use_air else 0.0
+		var new_air:=lerpf(float(st["display_air"]),target_air,1.0-exp(-11.0*dt))
+		st["display_air"]=new_air
+		var paint_now:=clampi(int(racer.get("paint",0)),0,4)
+		if paint_now!=int(st["paint"]):
+			st["paint"]=paint_now
+			Appearance.apply(rival,paint_now)
+		var difference:=disp-local_distance
+		rival.position=Vector3(new_x,new_air,-difference)
+		rival.rotation=Vector3(0.0,clampf(-vx*0.035,-0.18,0.18),clampf(-vx*0.017,-0.1,0.1))
+		var boosting:=bool(racer.get("boost",false))
+		for jet_path in ["ExhaustLeft/Jet","ExhaustRight/Jet"]:
+			var jet:=rival.get_node_or_null(jet_path) as Node3D
+			if jet!=null:
+				jet.visible=boosting
+				if boosting:
+					jet.scale.z=1.05+sin(now*18.0+float(id))*0.13
+		var badge:=st["badge"] as Label3D
+		if badge!=null:
+			badge.text="%s  %+dm"%[str(racer.name),roundi(difference)]
+			badge.position.y=2.02+new_air*0.18
+		rival.set_meta("difference",difference)
+	var nearby:Array=[]
+	for id in remote_motion.keys():
+		if not lan.racers.has(id) or bool(lan.racers[id].get("eliminated",false)):
+			continue
+		var rival=remote_cars.get(id) as Node3D
+		if rival==null:
+			continue
+		var difference:=float(rival.get_meta("difference",999.0))
+		if absf(difference)<=max_range:
+			nearby.append([absf(difference),id])
+	nearby.sort_custom(func(a,b): return float(a[0])<float(b[0]))
+	if nearby.size()>max_count:
+		nearby.resize(max_count)
+	var shown:Dictionary={}
+	for entry in nearby:
+		shown[int(entry[1])]=true
+	for id in remote_cars:
+		var rival=remote_cars[id] as Node3D
+		rival.visible=shown.has(id)
+
 func add_momentum(amount: float) -> void:
 	if fever_cooldown<=0 and race_fever<=0:
 		momentum=minf(1,momentum+amount)

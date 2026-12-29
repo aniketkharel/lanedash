@@ -8,6 +8,7 @@ var name_input: LineEdit
 var address_input: LineEdit
 var formats: OptionButton
 var difficulties: OptionButton
+var styles: OptionButton
 var start_button: Button
 var standings: Label
 var perk_status: Label
@@ -52,6 +53,12 @@ func _ready() -> void:
 	difficulties.tooltip_text="Host chooses the race difficulty"
 	difficulties.item_selected.connect(func(index): session.set_difficulty(difficulties.get_item_text(index)); refresh())
 	race_settings.add_child(difficulties)
+	styles=OptionButton.new()
+	styles.size_flags_horizontal=Control.SIZE_EXPAND_FILL
+	for style_name in ["CRUISE","BOUNTY","GAUNTLET"]: styles.add_item(style_name)
+	styles.tooltip_text="Host chooses the wide-highway style"
+	styles.item_selected.connect(func(index): session.set_style(styles.get_item_text(index).to_lower()); refresh())
+	race_settings.add_child(styles)
 	start_button=button(column,"START RACE",func(): session.start(formats.get_item_text(formats.selected),difficulties.get_item_text(difficulties.selected)))
 	status=Label.new()
 	status.autowrap_mode=TextServer.AUTOWRAP_WORD_SMART
@@ -113,6 +120,11 @@ func refresh() -> void:
 	start_button.disabled=not host or session.racers.size()<2 or locked
 	formats.disabled=not host or locked
 	difficulties.disabled=not host or locked
+	if styles!=null:
+		styles.disabled=not host or locked
+		var style_index: int=["CRUISE","BOUNTY","GAUNTLET"].find(str(session.style).to_upper())
+		if style_index>=0:
+			styles.select(style_index)
 	var difficulty_index: int=Difficulty.IDS.find(Difficulty.resolve(str(session.difficulty)))
 	if difficulty_index>=0:
 		difficulties.select(difficulty_index)
@@ -122,7 +134,7 @@ func refresh() -> void:
 	var ips:Array[String]=[]
 	for ip in IP.get_local_addresses():
 		if ip.begins_with("192.168.") or ip.begins_with("10.") or ip.begins_with("172."): ips.append(ip)
-	status.text="Port 7777  |  "+str(session.racers.size())+"/6\n"+", ".join(names)+"\n"+", ".join(ips)
+	status.text="WIDE 7-LANE  |  Port 7777  |  "+str(session.racers.size())+"/6\n"+", ".join(names)+"\n"+", ".join(ips)
 
 func race_view() -> void:
 	show()
@@ -143,7 +155,7 @@ func lobby_view() -> void:
 func update_race() -> void:
 	var left: int=maxi(0,ceili(60-session.elapsed)) if session.mode=="Sprint" else maxi(0,ceili(session.next_cut-session.elapsed)) if session.mode=="Knockout" else 0
 	var heading_text:="DISTANCE / 1200m" if session.mode=="Distance" else "%s  %02d:%02d"%[session.mode.to_upper(),left/60,left%60]
-	var lines:Array[String]=[heading_text+"  •  "+Difficulty.label(session.difficulty)]
+	var lines:Array[String]=["WIDE  •  "+heading_text+"  •  "+Difficulty.label(session.difficulty)+"  •  "+str(session.style).to_upper()]
 	var rank:=0
 	for id in session.ranked():
 		rank+=1

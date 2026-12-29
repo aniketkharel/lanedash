@@ -178,6 +178,6 @@ comfort are still worth checking on older devices.
 
 ## Desktop edition
 
-The [desktop project](desktop/) is a native Godot 4.8 edition built around a wide seven-lane solo highway with boost ramps, trick/slam air moves, bullet and missile perks, optional Hunter/Warden/Phantom interceptors, a Terrain3D valley, a garage, separate music/effects volume controls and remappable keys, all in the same comic-inked style.
+The [desktop project](desktop/) is a native Godot 4.8 edition built around a wide seven-lane highway with **Scattershift chain reactions** (reactive cones, tumbling cargo, rolling tyres, exploding fuel barrels and barricades that become boost ramps), boost ramps, trick/slam air moves, bullet and missile perks, optional Hunter/Warden/Phantom interceptors, a Terrain3D valley and a high-detail procedural Scattershift coupe. Its **Multiplayer** hub adds offline **Bot Duel** (1-3 smart AI rivals, Distance/Sprint/Knockout, difficulty and style) and wide 7-lane **LAN rooms** with smooth remote cars, alongside a garage, separate music/effects volume controls and remappable keys, all in the same comic-inked style.
 
 Open [desktop/project.godot](desktop/project.godot) in Godot and press F5. See the [desktop README](desktop/README.md) for the model and sound asset workflow, controls, Git setup and development checks. Both editions share this repository.

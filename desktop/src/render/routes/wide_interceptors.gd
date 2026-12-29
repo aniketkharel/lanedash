@@ -4,6 +4,8 @@ extends RefCounted
 
 const Appearance = preload("res://src/render/models/car_appearance.gd")
 const RouteKit = preload("res://src/render/routes/route_kit.gd")
+const LIFE_ICON = preload("res://assets/ui/life.svg")
+const BADGE_ICON = preload("res://assets/ui/interceptor.svg")
 const LANES := [-7.05,-4.70,-2.35,0.0,2.35,4.70,7.05]
 const LANE_COUNT := 7
 const CAR_LIMIT := 7.70
@@ -92,18 +94,17 @@ func hud_status() -> Dictionary:
 	if not pending.is_empty():
 		var type_id:=str(pending["type"])
 		var cfg: Dictionary=TYPES[type_id]
-		return {"text":"! INTERCEPTOR INBOUND // %s  %.1fs" % [str(cfg["name"]),maxf(float(pending["timer"]),0.0)],"color":cfg["color"],"urgent":true}
+		return {"text":"! INTERCEPTOR INBOUND // %s  %.1fs" % [str(cfg["name"]),maxf(float(pending["timer"]),0.0)],"color":cfg["color"],"urgent":true,"hp":0,"max_hp":0}
 	if not active.is_empty():
-		return {"text":"INTERCEPTOR // %s  %d/%d" % [str(active["name"]),int(active["hp"]),int(active["max_hp"])],"color":active["color"],"urgent":false}
+		return {"text":"INTERCEPTOR // %s" % str(active["name"]),"color":active["color"],"urgent":false,"hp":int(active["hp"]),"max_hp":int(active["max_hp"])}
 	return {}
 
 func _clear_pending() -> void:
 	if pending.is_empty():
 		return
-	for key in ["ring","pillar","tag"]:
-		var node=pending.get(key) as Node3D
-		if node!=null and is_instance_valid(node):
-			node.queue_free()
+	var node=pending.get("ring") as Node3D
+	if node!=null and is_instance_valid(node):
+		node.queue_free()
 	pending={}
 
 func _clear_shots() -> void:
@@ -150,7 +151,7 @@ func spawn_type(game, target_type: String, at_s: float, lane: int=-1) -> Diction
 	var player_base:=_player_base_speed()
 	var a:={
 		"type":target_type,"name":str(cfg["name"]),"cfg":cfg,"color":cfg["color"],
-		"node":built["node"],"visual":built["visual"],"tag":built["tag"],"glows":built["glows"],"charge":built["charge"],
+		"node":built["node"],"visual":built["visual"],"badge":built["badge"],"pips":built["pips"],"glows":built["glows"],"charge":built["charge"],
 		"s":at_s,"u":float(LANES[lane]),"speed":player_base*float(cfg["base_pace"]),
 		"lane":lane,"target_lane":lane,"lane_timer":rng.randf_range(0.12,0.24),
 		"lane_vel":0.0,"roll":0.0,
@@ -166,14 +167,14 @@ func spawn_type(game, target_type: String, at_s: float, lane: int=-1) -> Diction
 	}
 	a["rng"].seed=int(at_s*31.0)+spawn_index*977+int(cfg["hp"])*13
 	active=a
-	_update_tag(a)
+	_update_pips(a)
 	_update_visual_transform(a,0.0)
 	game.audio.play_fx("perk",0.72)
 	game.camera_rig.add_trauma(0.1)
-	runner._spawn_ring(at_s,a["u"],a["color"],3.8,0.36)
+	runner._spawn_ring(at_s,a["u"],a["color"],2.4,0.34)
 	var arrival: Vector3=runner._scene_pos_at(at_s,a["u"],0.82)
-	game.particles.burst(arrival,a["color"],24,1.15)
-	game.particles.burst(arrival,Color("#fff1cf"),12,0.9)
+	game.particles.burst(arrival,a["color"],14,1.0)
+	game.particles.burst(arrival,Color("#fff1cf"),6,0.8)
 	runner._show_message(game,"INTERCEPTOR: %s // %d ARMOR" % [a["name"],a["hp"]])
 	return a
 
@@ -190,36 +191,16 @@ func _begin_spawn_warning(game) -> void:
 	var lane:=_pick_spawn_lane(type_id,runner.player_s+SPAWN_AHEAD)
 	var ring:=MeshInstance3D.new()
 	var mesh:=TorusMesh.new()
-	mesh.inner_radius=0.80
+	mesh.inner_radius=0.90
 	mesh.outer_radius=1.0
 	mesh.rings=32
 	mesh.ring_segments=6
 	ring.mesh=mesh
-	var ring_mat:=_additive(cfg["color"],0.9)
+	var ring_mat:=_unshaded(Color(cfg["color"].r,cfg["color"].g,cfg["color"].b,0.32))
 	ring.material_override=ring_mat
 	ring.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(ring)
-	var pillar:=MeshInstance3D.new()
-	var pillar_mesh:=BoxMesh.new()
-	pillar_mesh.size=Vector3(0.36,8.2,0.36)
-	pillar.mesh=pillar_mesh
-	var pillar_mat:=_additive(cfg["color"],0.30)
-	pillar.material_override=pillar_mat
-	pillar.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	root.add_child(pillar)
-	var tag:=Label3D.new()
-	tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-	tag.shaded=false
-	tag.no_depth_test=true
-	tag.font_size=62
-	tag.pixel_size=0.0090
-	tag.outline_size=16
-	tag.outline_modulate=Color(0.02,0.025,0.05,0.95)
-	tag.modulate=Color("#ffffff")
-	tag.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	tag.text="! %s INBOUND" % str(cfg["name"])
-	root.add_child(tag)
-	pending={"type":type_id,"lane":lane,"timer":SPAWN_WARNING,"total":SPAWN_WARNING,"ring":ring,"ring_mat":ring_mat,"pillar":pillar,"pillar_mat":pillar_mat,"tag":tag}
+	pending={"type":type_id,"lane":lane,"timer":SPAWN_WARNING,"total":SPAWN_WARNING,"ring":ring,"ring_mat":ring_mat}
 	game.audio.play_fx("interceptor_alert",1.0)
 	game.camera_rig.add_trauma(0.07)
 	runner._show_message(game,"INTERCEPTOR INBOUND // %s" % str(cfg["name"]))
@@ -233,29 +214,15 @@ func _update_pending(game, dt: float) -> void:
 	var color: Color=cfg["color"]
 	var lane_u:=float(LANES[int(pending["lane"])])
 	var mark_s:=float(runner.player_s)+SPAWN_AHEAD
-	var pulse:=0.5+0.5*sin(Time.get_ticks_msec()*0.014)
+	var pulse:=0.5+0.5*sin(Time.get_ticks_msec()*0.011)
 	var ring:=pending["ring"] as MeshInstance3D
 	if ring!=null and is_instance_valid(ring):
-		ring.transform=runner.path.ext_transform(mark_s,lane_u,0.075)*Transform3D(Basis.IDENTITY.scaled(Vector3(2.8+0.32*pulse,1.0,2.8+0.32*pulse)),Vector3.ZERO)
+		ring.transform=runner.path.ext_transform(mark_s,lane_u,0.07)*Transform3D(Basis.IDENTITY.scaled(Vector3(1.85+0.12*pulse,1.0,1.85+0.12*pulse)),Vector3.ZERO)
 		var ring_mat:=pending["ring_mat"] as StandardMaterial3D
 		if ring_mat!=null:
 			var rc:=color
-			rc.a=0.6+0.4*pulse
+			rc.a=0.26+0.20*pulse
 			ring_mat.albedo_color=rc
-	var pillar:=pending["pillar"] as MeshInstance3D
-	if pillar!=null and is_instance_valid(pillar):
-		pillar.transform=runner.path.ext_transform(mark_s,lane_u,4.0)
-		var pillar_mat:=pending["pillar_mat"] as StandardMaterial3D
-		if pillar_mat!=null:
-			var pc:=color
-			pc.a=0.18+0.20*pulse
-			pillar_mat.albedo_color=pc
-		pillar.scale=Vector3(1.0,0.9+0.18*pulse,1.0)
-	var tag:=pending["tag"] as Label3D
-	if tag!=null and is_instance_valid(tag):
-		tag.transform=runner.path.ext_transform(mark_s,lane_u,5.4)
-		var tc: Color=color.lightened(0.45)
-		tag.modulate=Color(tc.r,tc.g,tc.b,0.75+0.25*pulse)
 	if float(pending["timer"])<=0.0:
 		var at_s:=float(runner.player_s)+SPAWN_AHEAD
 		var spawn_lane:=int(pending["lane"])
@@ -452,7 +419,7 @@ func _update_active(game, dt: float) -> void:
 			var progress:=1.0-clampf(float(a["telegraph_left"])/maxf(float(cfg["telegraph"]),0.01),0.0,1.0)
 			var charge_scale:=0.55+1.25*progress+0.12*sin(Time.get_ticks_msec()*0.03)
 			charge.scale=Vector3(charge_scale,charge_scale,charge_scale)
-	_update_tag(a)
+	_update_pips(a)
 
 func _update_visual_transform(a: Dictionary, yaw: float) -> void:
 	var node:=a["node"] as Node3D
@@ -467,17 +434,35 @@ func _update_visual_transform(a: Dictionary, yaw: float) -> void:
 		var punch:=1.0+0.06*sin(flash*24.0)*minf(1.0,flash/0.12)
 		visual.scale=Vector3.ONE*float(cfg["scale"])*punch
 
-func _update_tag(a: Dictionary) -> void:
-	var tag:=a["tag"] as Label3D
-	if tag==null or not is_instance_valid(tag):
-		return
+func _update_pips(a: Dictionary) -> void:
 	var flash:=float(a["hit_flash"])>0.0
 	var telegraphing:=str(a.get("attack_telegraph",""))!=""
-	tag.modulate=Color("#ffffff") if flash else (Color("#fff1a8") if telegraphing else a["color"])
-	tag.text=_tag_text(a)
-
-func _tag_text(a: Dictionary) -> String:
-	return "%s  %d/%d" % [str(a["name"]),int(a["hp"]),int(a["max_hp"])]
+	var hp:=int(a["hp"])
+	var color: Color=a["color"]
+	var pips: Array=a.get("pips",[])
+	for i in range(pips.size()):
+		var pip:=pips[i] as Sprite3D
+		if pip==null or not is_instance_valid(pip):
+			continue
+		if i<hp:
+			if flash:
+				pip.modulate=Color("#ffffff")
+			elif telegraphing:
+				pip.modulate=Color("#fff1a8")
+			else:
+				pip.modulate=color.lightened(0.28)
+			pip.scale=Vector3.ONE
+		else:
+			pip.modulate=Color(0.24,0.28,0.36,0.42)
+			pip.scale=Vector3(0.85,0.85,0.85)
+	var badge:=a.get("badge") as Sprite3D
+	if badge!=null and is_instance_valid(badge):
+		if flash:
+			badge.modulate=Color("#ffffff")
+		elif telegraphing:
+			badge.modulate=Color("#fff1a8")
+		else:
+			badge.modulate=Color(color.r,color.g,color.b,1.0).lightened(0.12)
 
 func _choose_lane(a: Dictionary, type_id: String, cfg: Dictionary, gap: float) -> int:
 	var current_target:=int(a["target_lane"])
@@ -797,6 +782,19 @@ func bullet_hit(game, old_s: float, new_s: float, old_u: float, new_u: float) ->
 	_damage_interceptor(game,1,"bullet")
 	return true
 
+func missile_hit_s(old_s: float, new_s: float, old_u: float, new_u: float) -> float:
+	if active.is_empty():
+		return INF
+	var a=active
+	var cs: float=float(a["s"])
+	if cs<old_s-1.9 or cs>new_s+1.9:
+		return INF
+	var t:=clampf((cs-old_s)/maxf(new_s-old_s,0.001),0.0,1.0)
+	var shot_u:=lerpf(old_u,new_u,t)
+	if absf(shot_u-float(a["u"]))>1.55:
+		return INF
+	return cs
+
 func blast_hit(game, blast_s: float, blast_u: float, half_s: float, half_u: float, amount: int=2) -> bool:
 	if active.is_empty():
 		return false
@@ -830,8 +828,8 @@ func _damage_interceptor(game, amount: int, source: String) -> void:
 	if int(a["hp"])<=0:
 		_destroy_interceptor(game,a,pts)
 		return
-	_update_tag(a)
-	runner._show_message(game,"%s ARMOR %d/%d // +%d" % [str(a["name"]),int(a["hp"]),int(a["max_hp"]),pts])
+	_update_pips(a)
+	runner._show_message(game,"%s ARMOR HIT // +%d" % [str(a["name"]),pts])
 	if amount>=2 and str(a["attack_telegraph"])!="":
 		_clear_warnings_cancel()
 		a["attack_timer"]=maxf(float(a["attack_timer"]),0.7)
@@ -987,20 +985,29 @@ func _build_car(type_id: String, cfg: Dictionary) -> Dictionary:
 	var charge:=RouteKit.glow_quad(node,Vector3(0,0.82*float(cfg["scale"]),-1.78*float(cfg["scale"])),2.2,Color(accent.r,accent.g,accent.b,0.95))
 	charge.name="MuzzleCharge"
 	charge.visible=false
-	var tag:=Label3D.new()
-	tag.name="InterceptorTag"
-	tag.billboard=BaseMaterial3D.BILLBOARD_ENABLED
-	tag.shaded=false
-	tag.no_depth_test=true
-	tag.fixed_size=false
-	tag.font_size=54
-	tag.pixel_size=0.0072
-	tag.outline_size=14
-	tag.outline_modulate=Color(0.02,0.025,0.05,0.95)
-	tag.modulate=accent
-	tag.position=Vector3(0,2.18,0)
-	tag.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
-	tag.text="%s  %d/%d" % [str(cfg["name"]),int(cfg["hp"]),int(cfg["hp"])]
-	node.add_child(tag)
-	return {"node":node,"visual":visual,"tag":tag,"glows":glows,"charge":charge}
-
+	var badge:=Sprite3D.new()
+	badge.name="InterceptorBadge"
+	badge.texture=BADGE_ICON
+	badge.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+	badge.shaded=false
+	badge.no_depth_test=true
+	badge.pixel_size=0.0044
+	badge.position=Vector3(0,2.78,0)
+	badge.modulate=accent
+	node.add_child(badge)
+	var pips: Array=[]
+	var hp_count:=int(cfg["hp"])
+	var spacing:=0.30
+	for i in range(hp_count):
+		var pip:=Sprite3D.new()
+		pip.name="LifePip%d" % i
+		pip.texture=LIFE_ICON
+		pip.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+		pip.shaded=false
+		pip.no_depth_test=true
+		pip.pixel_size=0.0032
+		pip.position=Vector3((float(i)-float(hp_count-1)*0.5)*spacing,2.28,0)
+		pip.modulate=accent
+		node.add_child(pip)
+		pips.append(pip)
+	return {"node":node,"visual":visual,"badge":badge,"pips":pips,"glows":glows,"charge":charge}

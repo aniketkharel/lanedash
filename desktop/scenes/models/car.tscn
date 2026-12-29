@@ -1,6 +1,6 @@
 [gd_scene load_steps=8 format=3]
 
-[ext_resource type="PackedScene" path="res://assets/models/cyan_hatch.glb" id="1"]
+[ext_resource type="Script" path="res://src/render/models/player_car_visual.gd" id="1"]
 [ext_resource type="Shader" path="res://src/render/shaders/flame.gdshader" id="2"]
 [ext_resource type="Script" path="res://src/render/models/weapon_mount.gd" id="3"]
 
@@ -22,11 +22,12 @@ size = Vector2(0.68, 1.85)
 
 [node name="PlayerCar" type="Node3D"]
 
-[node name="Visual" parent="." instance=ExtResource("1")]
-scale = Vector3(0.82, 0.82, 0.82)
+[node name="Visual" type="Node3D" parent="."]
+scale = Vector3(0.88, 0.88, 0.88)
+script = ExtResource("1")
 
 [node name="ExhaustLeft" type="Marker3D" parent="."]
-position = Vector3(-0.476, 0.287, 1.862)
+position = Vector3(-0.4664, 0.2376, 1.8656)
 visible = false
 
 [node name="Jet" type="MeshInstance3D" parent="ExhaustLeft"]
@@ -36,7 +37,7 @@ mesh = SubResource("Jet")
 material_override = SubResource("Flame")
 
 [node name="ExhaustRight" type="Marker3D" parent="."]
-position = Vector3(0.476, 0.287, 1.862)
+position = Vector3(0.4664, 0.2376, 1.8656)
 visible = false
 
 [node name="Jet" type="MeshInstance3D" parent="ExhaustRight"]
@@ -45,27 +46,25 @@ rotation = Vector3(-1.570796, 0, 0)
 mesh = SubResource("Jet")
 material_override = SubResource("Flame")
 
-[node name="MuzzleCenter" type="Marker3D" parent="."]
-script = ExtResource("3")
-position = Vector3(0, 0.54, -1.86)
-
 [node name="MuzzleLeft" type="Marker3D" parent="."]
 script = ExtResource("3")
-position = Vector3(-0.451, 0.539, -1.84)
+position = Vector3(-0.5456, 0.704, -1.8656)
 
 [node name="MuzzleRight" type="Marker3D" parent="."]
 script = ExtResource("3")
-position = Vector3(0.451, 0.539, -1.84)
+position = Vector3(0.5456, 0.704, -1.8656)
+
+[node name="MuzzleCenter" type="Marker3D" parent="."]
+script = ExtResource("3")
+position = Vector3(0, 0.668, -1.9)
 
 [node name="Flash" type="MeshInstance3D" parent="MuzzleCenter"]
 visible = false
 mesh = SubResource("FlashMesh")
 
-
 [node name="Flash" type="MeshInstance3D" parent="MuzzleLeft"]
 visible = false
 mesh = SubResource("FlashMesh")
-
 
 [node name="Flash" type="MeshInstance3D" parent="MuzzleRight"]
 visible = false

@@ -5,6 +5,7 @@ extends CanvasLayer
 signal finished
 
 const HUD_THEME = preload("res://assets/ui/hud_theme.tres")
+const APP_ICON = preload("res://assets/ui/app_icon.png")
 const CYAN = Color("#3ef2d6")
 const GOLD = Color("#ffd35c")
 const MUTED = Color(0.62, 0.74, 0.84, 0.9)
@@ -54,9 +55,29 @@ func _ready() -> void:
 	root.add_child(center)
 	var stack:=VBoxContainer.new()
 	stack.alignment=BoxContainer.ALIGNMENT_CENTER
-	stack.add_theme_constant_override("separation",12)
+	stack.add_theme_constant_override("separation",11)
 	stack.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	center.add_child(stack)
+	var icon_frame:=PanelContainer.new()
+	icon_frame.size_flags_horizontal=Control.SIZE_SHRINK_CENTER
+	icon_frame.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var frame_style:=StyleBoxFlat.new()
+	frame_style.bg_color=Color(0.065,0.09,0.16,0.96)
+	frame_style.set_corner_radius_all(18)
+	frame_style.set_border_width_all(2)
+	frame_style.border_color=Color(CYAN.r,CYAN.g,CYAN.b,0.5)
+	frame_style.set_content_margin_all(7)
+	frame_style.shadow_color=Color(CYAN.r,CYAN.g,CYAN.b,0.2)
+	frame_style.shadow_size=16
+	icon_frame.add_theme_stylebox_override("panel",frame_style)
+	stack.add_child(icon_frame)
+	var icon:=TextureRect.new()
+	icon.texture=APP_ICON
+	icon.custom_minimum_size=Vector2(96,96)
+	icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	icon_frame.add_child(icon)
 	var kicker:=Label.new()
 	kicker.text="SCATTERSHIFT  //  WIDE HIGHWAY"
 	kicker.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER

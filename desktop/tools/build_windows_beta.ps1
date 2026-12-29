@@ -118,16 +118,27 @@ CONTROLS
 WHAT TO TRY
   - Solo Play: seven-lane highway, CRUISE/BOUNTY/GAUNTLET styles, Terrain3D valley.
   - Regular ammo (F): forward tracer streams; side tracers unlock at combo 4 and 7.
-  - Ballistic missile (G): targets a far obstacle row (orange ring) and blasts it.
+  - Scattershift chains: shot cones hop into neighbors, cargo tumbles, tyres roll, fuel
+    barrels blast nearby lanes, and barricades become golden boost ramps. Chain up to x4.
+  - Ballistic missile (G): flies straight down your lane like a bullet and explodes on the
+    first obstacle or interceptor it reaches; barrels still explode and barricades still
+    pop into ramps.
   - Boost ramps: golden ramps launch you over hazards. Q tricks, S slams, or land clean.
+  - Optional interceptors: Settings -> Interceptors (wide) toggles Hunter/Warden/Phantom
+    rivals with inbound warnings, nitro boosts, rail/plasma shots and barricade drops.
   - Settings has separate MUSIC and EFFECTS sliders, ghost toggle and remappable keys.
-  - LAN Multiplayer on UDP 7777 (host/join on the same local network) and Daily Run
-    still use the classic three-lane mode.
+  - MULTIPLAYER hub: BOT DUEL vs 1-3 smart AI rivals (Distance/Sprint/Knockout,
+    difficulty + wide style, lives, results/rematch) or LAN ROOM on UDP 7777.
+    LAN now uses the same wide 7-lane mechanics and smooth remote racers.
+  - Daily Run still uses the classic three-lane mode.
 
 BETA NOTES / KNOWN GAPS
-  - Contracts, heat gates, mini-contract goals, the Interceptor boss, weather and AI
-    rivals have not been ported to the wide highway yet. Solo wide runs have no rivals.
+  - Contracts, heat gates, mini-contract goals, the classic Interceptor boss and weather
+    have not been ported to the wide highway yet. Wide runs one active interceptor at a
+    time; Bot Duel supports 1-3 AI rivals; classic/Daily still use the older obstacle
+    collision.
   - LAN is for trusted local networks (UDP port 7777); there is no online matchmaking.
+  - Bot Duel and the wide interceptors are native GDScript AI; no LimboAI runtime is needed.
   - The executable is unsigned, so Windows SmartScreen may warn on first launch.
     Choose "More info" then "Run anyway" if you trust the build.
   - Existing saves/settings/ghosts stay in the Godot user-data directory.

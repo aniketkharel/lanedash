@@ -9,6 +9,7 @@ const SOUND_OFF = preload("res://assets/ui/sound_off.svg")
 const FULLSCREEN = preload("res://assets/ui/fullscreen.svg")
 const WINDOWED = preload("res://assets/ui/windowed.svg")
 const MISSILE_ICON = preload("res://assets/ui/missile.svg")
+const LIFE_ICON = preload("res://assets/ui/life.svg")
 const CYAN = Color("#3ef2d6")
 const GOLD = Color("#ffd35c")
 
@@ -19,6 +20,7 @@ var ballistic_key: String = "G"
 var ballistic_chip: PanelContainer
 @onready var notice: Label = $Root/Notice
 @onready var interceptor_alert: Label = $Root/InterceptorAlert
+@onready var interceptor_life: HBoxContainer = $Root/InterceptorLife
 @onready var stats: VBoxContainer = $Root/Stats
 @onready var track: Control = $Root/Score/Progress
 @onready var nitro_chip: PanelContainer = $Root/Bottom/Nitro
@@ -130,11 +132,13 @@ func reset() -> void:
 
 ## Wide mode folds its style/frenzy status into the existing score header instead of adding
 ## a second debug overlay; the legacy perk track and fire-key prompt are hidden/replaced.
-func set_wide_interceptor(text: String, color: Color, urgent: bool=false) -> void:
+func set_wide_interceptor(text: String, color: Color, urgent: bool=false, hp: int=-1, max_hp: int=-1) -> void:
 	if interceptor_alert==null:
 		return
 	if text=="":
 		interceptor_alert.visible=false
+		if interceptor_life!=null:
+			interceptor_life.visible=false
 		return
 	interceptor_alert.visible=true
 	interceptor_alert.text=text
@@ -142,6 +146,24 @@ func set_wide_interceptor(text: String, color: Color, urgent: bool=false) -> voi
 	if urgent:
 		tint.a=0.72+0.28*absf(sin(Time.get_ticks_msec()*0.009))
 	interceptor_alert.add_theme_color_override("font_color",tint)
+	if interceptor_life==null:
+		return
+	if hp>0 and max_hp>0:
+		interceptor_life.visible=true
+		while interceptor_life.get_child_count()<max_hp:
+			var pip:=TextureRect.new()
+			pip.texture=LIFE_ICON
+			pip.custom_minimum_size=Vector2(22,22)
+			pip.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+			pip.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			pip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+			interceptor_life.add_child(pip)
+		for i in range(interceptor_life.get_child_count()):
+			var pip:=interceptor_life.get_child(i) as TextureRect
+			pip.visible=i<max_hp
+			pip.modulate=color.lightened(0.28) if i<hp else Color(0.36,0.41,0.5,0.4)
+	else:
+		interceptor_life.visible=false
 
 func set_wide_header(style_name: String, frenzy_time: float, position_text: String="") -> void:
 	if style_name=="":
@@ -152,6 +174,8 @@ func set_wide_header(style_name: String, frenzy_time: float, position_text: Stri
 			ballistic_chip.visible=false
 		if interceptor_alert!=null:
 			interceptor_alert.visible=false
+		if interceptor_life!=null:
+			interceptor_life.visible=false
 		return
 	$Root/Score/Progress.visible=false
 	$Root/Stats/Style.visible=false

@@ -110,8 +110,8 @@ custom_minimum_size = Vector2(0, 42)
 size_flags_horizontal = 3
 theme_type_variation = &"GhostButton"
 theme_override_font_sizes/font_size = 13
-text = "LAN MULTIPLAYER"
-tooltip_text = "Host or join a race on your local network"
+text = "MULTIPLAYER"
+tooltip_text = "Bot Duel or LAN room"
 
 [node name="ObjectivesToggle" type="Button" parent="."]
 custom_minimum_size = Vector2(0, 34)

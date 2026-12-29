@@ -13,6 +13,9 @@ text = "SETTINGS"
 horizontal_alignment = 1
 
 [node name="MusicLabel" type="Label" parent="."]
+theme_type_variation = &"StrongLabel"
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.84, 0.92, 1, 1)
 text = "MUSIC"
 
 [node name="Music" type="HSlider" parent="."]
@@ -22,6 +25,9 @@ step = 1.0
 value = 62.0
 
 [node name="SfxLabel" type="Label" parent="."]
+theme_type_variation = &"StrongLabel"
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.84, 0.92, 1, 1)
 text = "EFFECTS"
 
 [node name="Sfx" type="HSlider" parent="."]

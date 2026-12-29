@@ -10,6 +10,12 @@ static var glass_cache: Dictionary={}
 
 static func apply(car: Node3D, index: int) -> void:
 	index=clampi(index,0,COLORS.size()-1)
+	var procedural_visual=car.get_node_or_null("Visual")
+	if procedural_visual!=null and procedural_visual.has_method("apply_paint"):
+		if procedural_visual.has_method("ensure_built"):
+			procedural_visual.ensure_built()
+		procedural_visual.apply_paint(index)
+		return
 	var color: Color=COLORS[index]
 	if ink_pass==null:
 		ink_pass=ShaderMaterial.new()

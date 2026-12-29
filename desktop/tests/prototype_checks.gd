@@ -116,9 +116,11 @@ static func smoke_test(game: Node) -> void:
 	game.menus.options.get_node("Back").pressed.emit()
 	game.menus.home.get_node("Options/Garage").pressed.emit()
 	assert(game.menus.current_page=="garage" and game.menus.garage_car!=null)
+	var garage_visual=game.menus.garage_car.get_node_or_null("Visual")
+	assert(garage_visual!=null and garage_visual.has_method("apply_paint"))
 	Appearance.apply(game.menus.garage_car,3)
-	var paint_mesh := game.menus.garage_car.find_child("Body",true,false) as MeshInstance3D
-	assert(paint_mesh!=null and paint_mesh.get_surface_override_material(0) is StandardMaterial3D)
+	var paint_mat=garage_visual.get("_body_mat") as ShaderMaterial
+	assert(paint_mat!=null and (paint_mat.get_shader_parameter("paint") as Color).is_equal_approx(Appearance.COLORS[3]))
 	game.menus.garage.get_node("Back").pressed.emit()
 	assert(game.menus.current_page=="home")
 	# Difficulty selector: keyboard/controller focus, saving, persistence and Hard profile.
@@ -717,19 +719,23 @@ static func wide_integration_check(game: Node) -> void:
 		game._physics_process(1.0/60.0)
 	assert(not bool(left_item["alive"]) or not bool(right_item["alive"]))
 	game.wide_runner.clear_fx()
-	# Ballistic ammo is a missile that streaks far downrange before blasting the whole row.
+	# Ballistic ammo flies straight down the current lane like a bullet and blasts the first hazard it hits.
+	assert(game.wide_runner.items_root.get_node_or_null("AimMarker")==null and game.wide_runner.items_root.get_node_or_null("MissileMarker")==null)
+	for item in game.wide_runner.items:
+		if bool(item["alive"]) and str(item["group"])=="hazard":
+			item["alive"]=false
 	game.wide_runner.ballistic=1
-	var blast_s: float=game.wide_runner.player_s+82.0
-	game.wide_runner._add_hazard("cone",blast_s,-2.35)
-	game.wide_runner._add_hazard("barrier",blast_s+1.5,0.0)
-	game.wide_runner._add_hazard("roadblock",blast_s-1.0,2.35)
+	var blast_s: float=game.wide_runner.player_s+42.0
+	game.wide_runner._add_hazard("barrier",blast_s,0.0)
+	game.wide_runner._add_hazard("cone",blast_s-1.0,-2.35)
+	game.wide_runner._add_hazard("roadblock",blast_s+2.0,2.35)
 	game.wide_runner._add_hazard("roadblock",blast_s+0.5,-7.05)
 	var score_before_blast: int=game.wide_runner.score
 	var fire_s: float=game.wide_runner.player_s
 	game.wide_runner._fire_ballistic(game)
 	assert(game.wide_runner.ballistic==0 and game.wide_runner.grenades.size()==1)
-	var missile_target: float=float(game.wide_runner.grenades[0]["target_s"])
-	assert(missile_target>=fire_s+35.0 and missile_target<=fire_s+108.0)
+	var fire_lane_u:=float(game.wide_runner.LANES[game.wide_runner._lane_index_for_u(game.wide_runner.car_u)])
+	assert(is_equal_approx(float(game.wide_runner.grenades[0]["target_u"]),fire_lane_u))
 	for _f in range(8):
 		game.wide_runner.invuln=1.0
 		game.wide_runner.car_u=0.0
@@ -831,6 +837,7 @@ static func wide_integration_check(game: Node) -> void:
 			item["used"]=true
 	var hunter=wi.spawn_type(game,"hunter",game.wide_runner.player_s+26.0,3)
 	assert(str(hunter["type"])=="hunter" and int(hunter["hp"])==3 and int(hunter["max_hp"])==3)
+	assert(hunter.has("pips") and hunter["pips"].size()==3 and hunter["badge"] is Sprite3D)
 	assert(wi.has_active() and wi.active_type()=="hunter")
 	# Player nitro triggers the interceptor's own delayed nitro response.
 	game.wide_runner.boost=2.0
@@ -839,6 +846,12 @@ static func wide_integration_check(game: Node) -> void:
 		game.wide_runner.car_u=0.0
 		game._physics_process(1.0/60.0)
 	assert(float(wi.active["boost_timer"])>0.0)
+	var shown_life:=0
+	for pip in game.hud.interceptor_life.get_children():
+		if (pip as Control).visible:
+			shown_life+=1
+	assert(game.hud.interceptor_life.visible and shown_life==3)
+	assert(not game.hud.interceptor_alert.text.contains("3/3"))
 	# Side-by-side camping is rejected: an interceptor level with the player vacates the lane.
 	game.wide_runner.boost=0.0
 	wi.active["s"]=game.wide_runner.player_s+2.0
@@ -913,15 +926,29 @@ static func wide_integration_check(game: Node) -> void:
 		game.wide_runner.car_u=0.0
 		game._physics_process(1.0/60.0)
 	assert(int(wi.active["hp"])==hp_before_bullet-1 and game.wide_runner.score>score_before_bullet)
-	# Missile blast finishes the hunt, pays the bounty and schedules the next type.
+	# A straight-lane missile collides with the interceptor and its blast finishes the hunt.
 	var score_before_kill:int=game.wide_runner.score
-	game.wide_runner._detonate_ballistic(game,float(wi.active["s"]),float(wi.active["u"]))
-	assert(not wi.has_active())
+	a["s"]=game.wide_runner.player_s+35.0
+	a["u"]=0.0
+	a["target_lane"]=3
+	a["lane_timer"]=999.0
+	a["speed"]=game.wide_runner.speed
+	a["attack_timer"]=999.0
+	game.wide_runner.ballistic=1
+	game.wide_runner._fire_ballistic(game)
+	assert(game.wide_runner.grenades.size()==1)
+	for _f in range(70):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+		if not wi.has_active():
+			break
+	assert(game.wide_runner.grenades.is_empty() and not wi.has_active())
 	assert(game.wide_runner.score>score_before_kill)
 	assert(wi.next_spawn_s>game.wide_runner.player_s+150.0)
 	# Warden drops a destructible barricade hazard between itself and the player.
 	var warden=wi.spawn_type(game,"warden",game.wide_runner.player_s+22.0,4)
-	assert(str(warden["type"])=="warden" and int(warden["hp"])==5)
+	assert(str(warden["type"])=="warden" and int(warden["hp"])==5 and warden["pips"].size()==5)
 	wi.active["attack_timer"]=0.0
 	for _f in range(8):
 		game.wide_runner.invuln=1.0
@@ -935,7 +962,7 @@ static func wide_integration_check(game: Node) -> void:
 	wi.next_spawn_s=game.wide_runner.player_s+100000.0
 	# Phantom telegraphs a three-lane spread; staying in a locked lane costs one shield.
 	var phantom=wi.spawn_type(game,"phantom",game.wide_runner.player_s+20.0,3)
-	assert(str(phantom["type"])=="phantom" and int(phantom["hp"])==2)
+	assert(str(phantom["type"])=="phantom" and int(phantom["hp"])==2 and phantom["pips"].size()==2)
 	wi.active["attack_timer"]=0.0
 	game.wide_runner.row_cursor_s=game.wide_runner.player_s+10000.0
 	for _f in range(6):
@@ -965,6 +992,7 @@ static func wide_integration_check(game: Node) -> void:
 	game.wide_runner.invuln=1.0
 	game._physics_process(1.0/60.0)
 	assert(not wi.has_active() and wi.has_pending())
+	assert(wi.pending.has("ring") and not wi.pending.has("pillar") and not wi.pending.has("tag"))
 	assert(game.hud.interceptor_alert.visible and game.hud.interceptor_alert.text.contains("INBOUND"))
 	var pending_frames:=0
 	while wi.has_pending() and pending_frames<140:
@@ -982,6 +1010,151 @@ static func wide_integration_check(game: Node) -> void:
 	assert(not wi.has_active())
 	assert(not game.hud.interceptor_alert.visible)
 	game.settings.boss_enabled=true
+	# Wide LAN sabotage helper drops a telegraphed cone into the requested wide lane.
+	for item in game.wide_runner.items:
+		if str(item["group"])=="hazard":
+			item["alive"]=false
+	game.wide_runner.add_lan_sabotage(game,6)
+	var sabotage_found:=false
+	for item in game.wide_runner.items:
+		if bool(item["alive"]) and str(item["group"])=="hazard" and str(item["kind"])=="cone" and absf(float(item["u"])-7.05)<0.2:
+			sabotage_found=true
+	assert(sabotage_found)
+	# Scattershift: fuel barrels, chain formations, reactive debris, fuel blasts and barricade ramps.
+	var ws=game.wide_runner.wide_scatter
+	assert(ws!=null and not ws.has_movers())
+	game.wide_runner.clear_fx()
+	for item in game.wide_runner.items:
+		if str(item["group"])=="hazard":
+			item["alive"]=false
+		elif str(item["group"])=="ramp":
+			item["used"]=true
+	game.wide_runner.row_cursor_s=game.wide_runner.player_s+10000.0
+	game.wide_runner.car_u=0.0
+	game.wide_runner.boost=0.0
+	game.wide_runner.airborne=0.0
+	game.wide_runner.air_height=0.0
+	# Fuel barrel model and formation setup.
+	game.wide_runner._add_hazard("fuel",1300.2,0.0)
+	var barrel_item: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	var barrel_node=barrel_item["node"] as Node3D
+	assert(str(barrel_item["kind"])=="fuel" and barrel_node!=null and barrel_node.get_child_count()>=8)
+	barrel_item["alive"]=false
+	game.wide_runner._add_pickup("ballistic",1300.4,0.0)
+	var rocket_pick: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	var rocket_visual=rocket_pick["visual"] as Node3D
+	assert(str(rocket_pick["kind"])=="ballistic" and rocket_visual!=null and rocket_visual.get_child_count()>=14)
+	rocket_pick["alive"]=false
+	(rocket_pick["node"] as Node3D).visible=false
+	assert(game.hud.ballistic_chip.get_node("Content/Slots").icon!=null)
+	var formation_lanes: Array[int]=game.wide_runner._spawn_chain_formation(game.wide_runner.player_s+44.0,3,4)
+	assert(formation_lanes.size()==3 and formation_lanes[1]==formation_lanes[0]+1 and formation_lanes[2]==formation_lanes[1]+1)
+	assert(not formation_lanes.has(3))
+	var formation_kinds: Array=[]
+	for item in game.wide_runner.items:
+		if bool(item["alive"]) and str(item["group"])=="hazard" and absf(float(item["s"])-(game.wide_runner.player_s+44.0))<0.5:
+			formation_kinds.append(str(item["kind"]))
+			item["alive"]=false
+	assert(formation_kinds.has("cargo") and formation_kinds.has("fuel") and formation_kinds.size()==3)
+	# The five-row rhythm: clean flanking gate, two-lane convoy, single-hazard slalom, prepare, chain.
+	var row_test_s: float=game.wide_runner.player_s+48.0
+	var gate_lanes: Array[int]=game.wide_runner._spawn_gate_row(row_test_s,3,0)
+	assert(gate_lanes==[1,5])
+	var convoy_lanes: Array[int]=game.wide_runner._spawn_convoy_row(row_test_s,3,0)
+	assert(convoy_lanes==[5,6])
+	var slalom_lanes: Array[int]=game.wide_runner._spawn_slalom_row(row_test_s,3,0)
+	assert(slalom_lanes.size()==1 and slalom_lanes[0]!=3)
+	for item in game.wide_runner.items:
+		if bool(item["alive"]) and str(item["group"])=="hazard" and absf(float(item["s"])-row_test_s)<0.5:
+			item["alive"]=false
+	# A shot cone knocks a barricade (which becomes a ramp) into a fuel barrel that explodes.
+	ws.reset()
+	game.wide_runner.car_u=0.0
+	var chain_s: float=game.wide_runner.player_s+30.0
+	game.wide_runner._add_hazard("cone",chain_s,0.0)
+	var chain_cone: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	game.wide_runner._add_hazard("barrier",chain_s,2.35)
+	var chain_barrier: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	game.wide_runner._add_hazard("fuel",chain_s,4.70)
+	var chain_fuel: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	var score_before_chain: int=game.wide_runner.score
+	ws.strike(game,chain_cone,0,1)
+	assert(not bool(chain_cone["alive"]))
+	var chain_guard:=0
+	var ramp_seen:=false
+	while ws.has_movers() and chain_guard<100:
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		for item in game.wide_runner.items:
+			if str(item["group"])=="ramp":
+				item["used"]=true
+		game._physics_process(1.0/60.0)
+		chain_guard+=1
+		for item in game.wide_runner.items:
+			if bool(item["alive"]) and str(item["group"])=="ramp" and absf(float(item["s"])-chain_s)<1.0 and absf(float(item["u"])-2.35)<0.35:
+				ramp_seen=true
+	assert(chain_guard<100 and not ws.has_movers())
+	assert(not bool(chain_barrier["alive"]) and not bool(chain_fuel["alive"]))
+	assert(ramp_seen and int(ws.stats["ramps"])>=1 and int(ws.stats["fuel_blasts"])>=1)
+	assert(int(ws.stats["best_chain"])>=3 and int(ws.stats["chains"])>=2)
+	assert(game.wide_runner.score>score_before_chain+250)
+	# A regular bullet starts the chain through the real weapon path.
+	ws.reset()
+	game.wide_runner.clear_fx()
+	for item in game.wide_runner.items:
+		if str(item["group"])=="hazard":
+			item["alive"]=false
+		elif str(item["group"])=="ramp":
+			item["used"]=true
+	var bullet_s: float=game.wide_runner.player_s+60.0
+	game.wide_runner._add_hazard("cone",bullet_s,0.0)
+	var bullet_cone: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	game.wide_runner._add_hazard("cone",bullet_s,2.35)
+	var bullet_next: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	game.wide_runner.ammo=2
+	game.wide_runner.combo=1
+	game.wide_runner._fire_regular(game)
+	for _f in range(72):
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		for item in game.wide_runner.items:
+			if str(item["group"])=="ramp":
+				item["used"]=true
+		game._physics_process(1.0/60.0)
+	var bullet_guard:=0
+	while ws.has_movers() and bullet_guard<80:
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+		bullet_guard+=1
+	assert(not bool(bullet_cone["alive"]) and not bool(bullet_next["alive"]))
+	assert(int(ws.stats["chains"])>=1 and int(ws.stats["best_chain"])>=2)
+	# Fuel barrel area blast clears neighboring lanes as chained links.
+	ws.reset()
+	game.wide_runner.clear_fx()
+	for item in game.wide_runner.items:
+		if str(item["group"])=="hazard":
+			item["alive"]=false
+		elif str(item["group"])=="ramp":
+			item["used"]=true
+	var fuel_s: float=game.wide_runner.player_s+22.0
+	game.wide_runner._add_hazard("fuel",fuel_s,0.0)
+	var fuel_src: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	game.wide_runner._add_hazard("cone",fuel_s+1.0,-2.35)
+	var fuel_n1: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	game.wide_runner._add_hazard("cargo",fuel_s-1.2,2.35)
+	var fuel_n2: Dictionary=game.wide_runner.items[game.wide_runner.items.size()-1]
+	var score_before_fuel: int=game.wide_runner.score
+	ws.strike(game,fuel_src,0,1)
+	assert(not bool(fuel_src["alive"]) and not bool(fuel_n1["alive"]) and not bool(fuel_n2["alive"]))
+	assert(int(ws.stats["fuel_blasts"])>=1 and int(ws.stats["best_chain"])>=3)
+	var fuel_guard:=0
+	while ws.has_movers() and fuel_guard<80:
+		game.wide_runner.invuln=1.0
+		game.wide_runner.car_u=0.0
+		game._physics_process(1.0/60.0)
+		fuel_guard+=1
+	assert(fuel_guard<80 and game.wide_runner.score>score_before_fuel+150)
 	# Style selection is part of the real home menu and persists before Play.
 	game.return_to_title()
 	game.settings.set_race_style("cruise")
@@ -1007,7 +1180,7 @@ static func wide_integration_check(game: Node) -> void:
 	assert(game.wide_mode and game.wide_runner.world_root.visible and not game.road.root.visible and not game.roadside.root.visible)
 	game.settings.set_race_style(original_style)
 	game.settings.save_settings()
-	print("WIDE INTEGRATION PASSED: default Play launches linear wide run (%.1f m in 16 s), interceptors (inbound HUD alert, hunter/warden/phantom, projectile shots, smooth lanes), menu style selector, ghost recording, tyre fix, pause and title restore" % loop_distance)
+	print("WIDE INTEGRATION PASSED: default Play launches linear wide run (%.1f m in 16 s), Scattershift chains (cone->barricade ramp->fuel blast, fuel AoE, bullet chain, formations), interceptors (inbound HUD alert, hunter/warden/phantom, projectile shots, smooth lanes), menu style selector, ghost recording, tyre fix, pause and title restore" % loop_distance)
 	game.get_tree().quit(0)
 
 static func wide_shot(game: Node) -> void:
@@ -1040,7 +1213,9 @@ static func wide_shot(game: Node) -> void:
 	if combat_mode=="ammo":
 		game.wide_runner.combo=5
 	var interceptor_mode: bool=combat_mode in ["hunter","warden","phantom"]
-	if interceptor_mode or combat_mode=="incoming":
+	var scatter_mode: bool=combat_mode=="scatter"
+	var scatter_source: Dictionary={}
+	if interceptor_mode or combat_mode=="incoming" or scatter_mode:
 		game.wide_runner.wide_interceptors.next_spawn_s=game.wide_runner.player_s+100000.0
 	var steps:=int(round(seconds*60.0))
 	for i in range(steps):
@@ -1048,6 +1223,12 @@ static func wide_shot(game: Node) -> void:
 		if i==50:
 			game.wide_runner.boost=3.0
 		if combat_mode=="ballistic" and i==steps-58:
+			for item in game.wide_runner.items:
+				if bool(item["alive"]) and str(item["group"])=="hazard":
+					item["alive"]=false
+					var old_node=item["node"] as Node3D
+					if old_node!=null:
+						old_node.visible=false
 			var blast_s: float=game.wide_runner.player_s+82.0
 			game.wide_runner._add_hazard("cone",blast_s,-2.35)
 			game.wide_runner._add_hazard("barrier",blast_s+1.2,0.0)
@@ -1069,7 +1250,23 @@ static func wide_shot(game: Node) -> void:
 			game.wide_runner.boost=1.2
 		if combat_mode=="incoming" and i==steps-45:
 			game.wide_runner.wide_interceptors.next_spawn_s=game.wide_runner.player_s-0.1
-		if interceptor_mode:
+		if scatter_mode and i==steps-45:
+			var scatter_s: float=game.wide_runner.player_s+40.0
+			game.wide_runner._add_hazard("cone",scatter_s,0.0)
+			scatter_source=game.wide_runner.items[game.wide_runner.items.size()-1]
+			game.wide_runner._add_hazard("barrier",scatter_s,2.35)
+			game.wide_runner._add_hazard("fuel",scatter_s,4.70)
+		if scatter_mode and i==steps-30:
+			game.wide_runner.wide_scatter.strike(game,scatter_source,0,1)
+		if combat_mode=="props" and i==steps-4:
+			var showcase: Array=["cone","cone_pair","barrier","roadblock","cargo","tire","fuel"]
+			for lane in range(7):
+				game.wide_runner._add_hazard(str(showcase[lane]),game.wide_runner.player_s+15.0,float(game.wide_runner.LANES[lane]))
+		if combat_mode=="perks" and i==steps-4:
+			var perks: Array=["nitro","shield","ballistic","ammo","frenzy"]
+			for i2 in range(perks.size()):
+				game.wide_runner._add_pickup(str(perks[i2]),game.wide_runner.player_s+14.0,float(game.wide_runner.LANES[i2+1]))
+		if interceptor_mode or scatter_mode:
 			for item in game.wide_runner.items:
 				if str(item["group"])=="ramp":
 					item["used"]=true
@@ -1117,6 +1314,18 @@ static func wide_bench(game: Node) -> void:
 	var p95: float=frame_times[mini(frame_times.size()-1,int(frame_times.size()*0.95))]
 	print("WIDE BENCHMARK: %.1f FPS, %.2f ms p95, %d frames, %s" % [fps,p95,frame_times.size(),game.get_viewport().get_texture().get_size()])
 	game.get_tree().quit()
+
+static func wide_loading_shot(game: Node) -> void:
+	for _f in range(3):
+		await game.get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var temp:=OS.get_temp_dir().path_join("lane-dash-desktop")
+	DirAccess.make_dir_recursive_absolute(temp)
+	var image:=game.get_viewport().get_texture().get_image()
+	var out_path:=temp.path_join("wide-main-loading.png")
+	var result:=image.save_png(out_path)
+	print("WIDE MAIN SHOT: ",out_path," err=",result)
+	game.get_tree().quit(0 if result==OK else 1)
 
 static func wide_title_shot(game: Node) -> void:
 	await _wait_for_wide_ready(game)
