@@ -63,7 +63,7 @@ function drawCard(result) {
   }
   ctx.fillStyle = '#8ee9dd';
   ctx.font = '600 28px system-ui, sans-serif';
-  ctx.fillText('playlanedash.vercel.app', 86, 1268);
+  ctx.fillText('playsshift.vercel.app', 86, 1268);
   return canvas;
 }
 

@@ -74,6 +74,7 @@ button {
   display: grid;
   place-items: center;
   padding: clamp(8px, 2vmin, 20px);
+  overflow-x: hidden;
 }
 
 .stage {

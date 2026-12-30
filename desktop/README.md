@@ -266,7 +266,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File desktop/tools/build_windows_
 
 The script runs `--wide-check` and `--smoke` first (pass `-SkipTests` to skip them), imports assets, exports the release build with an embedded PCK, and moves Terrain3D's Windows release DLL from beside the exe into `addons/terrain_3d/bin/` so its library can load. Keep that folder next to `Scattershift.exe`. The script then adds `README.txt`, third-party license texts, a zip archive and a `.sha256` file under the ignored `desktop/exports/` folder.
 
-New Windows builds produce `desktop/exports/Scattershift-0.1.0-beta.1-win64.zip` and the unpacked `desktop/exports/Scattershift-beta-win64/` folder. The executable is `Scattershift.exe`. Player saves and logs continue to use the existing Godot user-data directory so earlier progress remains available. Export output and credentials are ignored by Git. The renamed beta still needs a fresh export and release check.
+New Windows builds produce `desktop/exports/Scattershift-0.1.0-beta.1-win64.zip` and the unpacked `desktop/exports/Scattershift-beta-win64/` folder. The executable is `Scattershift.exe`. Player saves and logs continue to use the existing Godot user-data directory so earlier progress remains available. Export output and credentials are ignored by Git. The current beta zip was rebuilt with the new Scattershift wheel icon and passes the headless wide/smoke checks before export.
 
 ## Known gaps / next pass
 

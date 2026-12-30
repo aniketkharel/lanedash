@@ -1,6 +1,6 @@
 # Scattershift
 
-**[Play Scattershift in your browser](https://playlanedash.vercel.app/)** | **[Download the desktop release](https://github.com/aniketkharel/lanedash/releases)**
+**[Play Scattershift in your browser](https://playsshift.vercel.app/)** | **[Download the desktop release](https://github.com/aniketkharel/lanedash/releases)**
 
 ![Scattershift on web and desktop](./preview.png)
 
@@ -48,14 +48,14 @@ first 1,750 metres while you steer through lanes, grab coins, shoot obstacles an
 together. Every eight seconds the road pauses and you pick one of three random upgrades; after
 that the draft returns every 30 seconds. Each upgrade goes up to level three.
 
-| Upgrade | What it does |
-| --- | --- |
-| Ricochet | A hit redirects the shot into an adjacent lane. |
-| Domino | Each level adds two links to destruction chains. |
-| Black Hole | Fuel blasts pull hazards from farther away. |
+| Upgrade     | What it does                                                        |
+| ----------- | ------------------------------------------------------------------- |
+| Ricochet    | A hit redirects the shot into an adjacent lane.                     |
+| Domino      | Each level adds two links to destruction chains.                    |
+| Black Hole  | Fuel blasts pull hazards from farther away.                         |
 | Ghost Drive | Periodically phase through hazards; higher levels phase for longer. |
-| Afterburn | Nitro burns hazards in your path and exhaust trail. |
-| Jackpot | Chained destruction pays extra coins and score. |
+| Afterburn   | Nitro burns hazards in your path and exhaust trail.                 |
+| Jackpot     | Chained destruction pays extra coins and score.                     |
 
 Owning both halves of a pair turns on a named synergy, and the draft flags a pick that will
 complete one:
@@ -139,14 +139,14 @@ waves, +40% score) and Boss Rush (boss every 28 s, +35% score, one spare round).
 
 ## Controls
 
-| Action | Desktop | Touch | Gamepad |
-| --- | --- | --- | --- |
-| Steer | `A`/`D` or left/right arrows | Drag left or right | Left stick / D-pad |
-| Boost | `Space`, `Shift`, up arrow or `W` | Swipe up or tap nitro | RT / LT |
-| Fire | `F` | Tap fire (auto fire on by default) | A / RB |
-| Start / restart | `Enter` / `R` | Tap buttons | — |
-| Pause | `P` or `Esc` | Tap pause | Start |
-| Mute | `M` | Tap mute | — |
+| Action          | Desktop                           | Touch                              | Gamepad            |
+| --------------- | --------------------------------- | ---------------------------------- | ------------------ |
+| Steer           | `A`/`D` or left/right arrows      | Drag left or right                 | Left stick / D-pad |
+| Boost           | `Space`, `Shift`, up arrow or `W` | Swipe up or tap nitro              | RT / LT            |
+| Fire            | `F`                               | Tap fire (auto fire on by default) | A / RB             |
+| Start / restart | `Enter` / `R`                     | Tap buttons                        | —                  |
+| Pause           | `P` or `Esc`                      | Tap pause                          | Start              |
+| Mute            | `M`                               | Tap mute                           | —                  |
 
 Menus work with arrows or `W`/`A`/`S`/`D`, `Enter`/`Space` to confirm, and `Esc` to go back.
 You can rebind Steer Left, Steer Right, Boost and Fire under **Settings -> Controls**; arrow keys

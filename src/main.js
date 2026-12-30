@@ -28,6 +28,7 @@ function init(ui, actions) {
   } catch (error) {
     console.error(error);
     ui.shell.patch({ fatal: 'WebGL could not start in this browser. Try enabling hardware acceleration or opening Scattershift in Chrome, Edge, Firefox or Safari.' });
+    window.dismissBootSplash?.();
     return;
   }
 
@@ -144,6 +145,7 @@ function init(ui, actions) {
   if (params.get('autostart') === '1') game.startRun();
 
   game.start();
+  requestAnimationFrame(() => window.dismissBootSplash?.());
 }
 
 const ui = createUiState();
