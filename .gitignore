@@ -46,3 +46,6 @@ __pycache__/
 # Native prototype generated previews
 desktop/preview-test.png
 desktop/tests/preview-test.png
+
+.vercel
+.env*

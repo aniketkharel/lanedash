@@ -2,12 +2,18 @@
   "name": "scattershift",
   "version": "0.1.0",
   "private": true,
+  "author": "aniketkharel",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/aniketkharel/lanedash.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "bun run build && bun scripts/check-render.mjs && bun scripts/check-retention.mjs && bun scripts/check-mobile.mjs"
+    "test": "bun run build && bun scripts/check-render.mjs && bun scripts/check-retention.mjs && bun scripts/check-mobile.mjs",
+    "deploy": "bunx --bun vercel build --prod && bunx --bun vercel deploy --prebuilt --prod"
   },
   "dependencies": {
     "svelte": "^5.0.0"
