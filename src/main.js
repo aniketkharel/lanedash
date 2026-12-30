@@ -2,7 +2,9 @@ import { mount, flushSync } from 'svelte';
 import App from './ui/App.svelte';
 import { createUiState } from './stores/ui.js';
 import { Sfx } from './audio/sfx.js';
-import { VIEW, horizonForAspect } from './core/config.js';
+import { GRAPHICS_QUALITY, horizonForAspect } from './core/config.js';
+import { loadGraphicsQuality, saveGraphicsQuality } from './core/storage.js';
+import { graphicsPixelRatio } from './render/quality.js';
 import { Game } from './game/game.js';
 import { Backdrop } from './render/backdrop.js';
 import { GameScene } from './render/scene.js';
@@ -22,9 +24,11 @@ function init(ui, actions) {
   const sfx = new Sfx();
   window.setTimeout(() => sfx.preload(), 350);
 
+  let graphicsQuality = loadGraphicsQuality();
+  ui.settings.patch({ graphicsQuality });
   let scene;
   try {
-    scene = new GameScene(gameCanvas, document.getElementById("enemyMarkers"));
+    scene = new GameScene(gameCanvas, document.getElementById("enemyMarkers"), { mobile: window.matchMedia('(pointer: coarse)').matches, graphicsQuality });
   } catch (error) {
     console.error(error);
     ui.shell.patch({ fatal: 'WebGL could not start in this browser. Try enabling hardware acceleration or opening Scattershift in Chrome, Edge, Firefox or Safari.' });
@@ -45,8 +49,7 @@ function init(ui, actions) {
     const w = Math.max(1, Math.round(rect.width));
     const h = Math.max(1, Math.round(rect.height));
     stage.style.setProperty('--u', `${w / 100}px`);
-    const touch = window.matchMedia('(pointer: coarse)').matches;
-    const dpr = Math.min(window.devicePixelRatio || 1, touch ? 1.5 : VIEW.maxDpr);
+    const dpr = graphicsPixelRatio(graphicsQuality, window.devicePixelRatio || 1);
     const size = `${w}/${h}/${dpr}`;
     if (size === lastSize) return;
     lastSize = size;
@@ -114,6 +117,15 @@ function init(ui, actions) {
     autoFire: () => menus.toggleAutoFire(),
     reducedMotion: () => menus.toggleReducedMotion(),
     colorblind: () => menus.toggleColorblind(),
+    graphicsQuality: preset => {
+      if (!Object.hasOwn(GRAPHICS_QUALITY, preset) || preset === graphicsQuality) return;
+      menus.uiSound('uiSelect');
+      graphicsQuality = preset;
+      scene.setGraphicsQuality(preset);
+      saveGraphicsQuality(preset);
+      ui.settings.patch({ graphicsQuality });
+      resize();
+    },
     leftHanded: () => menus.toggleLeftHanded(),
     bind: (action, code) => menus.bind(action, code),
     updateApp: () => applyOfflineUpdate(),

@@ -1,6 +1,6 @@
 <script>
   import Icon from "../components/Icon.svelte";
-  import { TOUCH_STEERING } from '../../core/config.js';
+  import { GRAPHICS_QUALITY, TOUCH_STEERING } from '../../core/config.js';
   import MenuTabs from '../components/MenuTabs.svelte';
 
   let { shell, settings, actions } = $props();
@@ -83,6 +83,19 @@
         </div>
       </div>
     {:else}
+      <div class="menu-card graphics-card">
+        <div class="setting-label" id="graphicsQualityLabel">
+          <span><Icon name="display" size={16} /> Graphics quality</span>
+          <strong>{GRAPHICS_QUALITY[$settings.graphicsQuality].label}</strong>
+        </div>
+        <div class="steering-presets graphics-presets" role="group" aria-labelledby="graphicsQualityLabel" aria-describedby="graphicsQualityHint">
+          {#each Object.entries(GRAPHICS_QUALITY) as [id, preset]}
+            <button type="button" class="menu-button" data-graphics-quality={id} onclick={() => actions.graphicsQuality(id)}
+              aria-pressed={$settings.graphicsQuality === id}>{preset.label}</button>
+          {/each}
+        </div>
+        <p class="steering-hint" id="graphicsQualityHint" aria-live="polite">{GRAPHICS_QUALITY[$settings.graphicsQuality].description}</p>
+      </div>
       <div class="menu-card settings-card">
         <div class="setting-row sound-row">
           <span id="motionLabel">Reduce motion</span>

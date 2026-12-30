@@ -1178,6 +1178,8 @@
 .sectioned-shell .sound-row { font-size: 13px; gap: 8px; }
 .sectioned-shell .steering-presets { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 2px; gap: 4px; }
 .sectioned-shell .steering-presets .menu-button { min-height: 44px; padding: 5px 2px; font-size: 12px; }
+.sectioned-shell .graphics-presets { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.graphics-card .setting-label span { display: flex; align-items: center; gap: 5px; }
 .sectioned-shell .steering-hint { margin: 0; }
 .sectioned-shell .menu-range { margin-top: 5px; min-height: 35px; }
 .settings-links .menu-button { min-height: 44px; }

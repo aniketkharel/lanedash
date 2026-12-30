@@ -1,14 +1,14 @@
 import * as THREE from 'three';
-import { VIEW, WORLD } from '../core/config.js';
+import { GRAPHICS_QUALITY, VIEW, WORLD } from '../core/config.js';
 import { clamp } from '../core/utils.js';
 import { Road } from './road.js';
 import { SpeedLines } from './speedLines.js';
-import { AdaptiveQuality } from './quality.js';
 import { setInkViewport } from './ink.js';
 import { EnemyMarkers } from './enemyMarkers.js';
 
 export class GameScene {
-  constructor(canvas, markerCanvas = null) {
+  constructor(canvas, markerCanvas = null, { mobile = false, graphicsQuality = 'balanced' } = {}) {
+    this.mobile = mobile;
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
@@ -17,7 +17,6 @@ export class GameScene {
     });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.quality = new AdaptiveQuality();
 
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(WORLD.fogColor, WORLD.fogNear, WORLD.fogFar);
@@ -35,6 +34,7 @@ export class GameScene {
     this.enemyMarkers = markerCanvas ? new EnemyMarkers(markerCanvas) : null;
 
     this.buildLights();
+    this.setGraphicsQuality(graphicsQuality);
     this.road = new Road(this.scene);
     this.speedLines = new SpeedLines(this.scene);
 
@@ -51,6 +51,14 @@ export class GameScene {
     fill.position.set(0, 3, 8);
     this.scene.add(hemi, key, rim, fill);
     this.lights = { hemi, key, rim, fill };
+  }
+
+  setGraphicsQuality(id) {
+    this.graphicsQuality = Object.hasOwn(GRAPHICS_QUALITY, id) ? id : 'balanced';
+    this.quality = GRAPHICS_QUALITY[this.graphicsQuality];
+    const { rim, fill } = this.lights;
+    if (this.quality.fullLighting) this.scene.add(rim, fill);
+    else this.scene.remove(rim, fill);
   }
 
   applyTheme(theme) {
@@ -80,9 +88,8 @@ export class GameScene {
     // Keep the title car above the touch menu on shorter phones.
     this.titleCarZ = WORLD.titleCarZ - 14 * clamp((700 - h) / 180, 0, 1);
     this.horizon = horizon;
-    this.baseDpr = dpr;
     setInkViewport(w, h);
-    this.renderer.setPixelRatio(dpr * this.quality.scale);
+    this.renderer.setPixelRatio(dpr);
     this.renderer.setSize(w, h, false);
     this.enemyMarkers?.resize(w, h, dpr);
 
@@ -116,10 +123,6 @@ export class GameScene {
   }
 
   render(dt = 0) {
-    if (this.quality.sample(dt)) {
-      this.renderer.setPixelRatio(this.baseDpr * this.quality.scale);
-      this.renderer.setSize(this.width, this.height, false);
-    }
     const shake = this.shakeAmp;
     let sx = 0;
     let sy = 0;
@@ -138,6 +141,13 @@ export class GameScene {
     }
 
     this.positionCamera(sx, sy, srx, sry, srz);
+    if (this.enemyBarriers) {
+      // Fine ink strokes are subpixel at this distance.
+      for (const barrier of this.enemyBarriers) {
+        if (barrier.active) barrier.root.userData.edges.visible = barrier.z > -this.quality.outlineDistance;
+      }
+    }
+    this.coinBatch?.update(this.quality.coinOutlineDistance);
     this.renderer.render(this.scene, this.camera);
     this.enemyMarkers?.draw(this.camera, this.enemyBarriers);
   }

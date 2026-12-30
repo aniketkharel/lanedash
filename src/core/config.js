@@ -22,6 +22,12 @@ const CAR_SCALE = 0.78;
 const LANE_WIDTH = 3.2;
 const LANE_SPEED_SCALE = LANE_WIDTH / 2.6;
 
+export const GRAPHICS_QUALITY = {
+  performance: { label: 'Performance', maxDpr: 1.5, outlineDistance: 30, coinOutlineDistance: 20, fullLighting: false, description: 'Lighter rendering for smoother play.' },
+  balanced: { label: 'Balanced', maxDpr: 2, outlineDistance: 65, coinOutlineDistance: 40, fullLighting: true, description: 'Sharp visuals with efficient detail.' },
+  high: { label: 'High', maxDpr: 3, outlineDistance: Infinity, coinOutlineDistance: Infinity, fullLighting: true, description: 'Finest detail for powerful devices.' },
+};
+
 export const TOUCH_STEERING = {
   gentle: { label: 'Low', laneDrag: 0.19, minDrag: 22, description: 'Longer swipes for precise steering.' },
   balanced: { label: 'Medium', laneDrag: 0.125, minDrag: 22, description: 'A comfortable balance of speed and control.' },

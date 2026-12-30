@@ -34,7 +34,7 @@ globalThis.document = {
 const THREE = await import('three');
 const { Backdrop } = await import('../src/render/backdrop.js');
 const { Road } = await import('../src/render/road.js');
-const { createCar, setCarPaint, updateBoostExhaust, createBarrierAssets, createBarrierInstance, setBarrierVariant, createCoinAssets, createCoinInstance, createNitroAssets, createNitroInstance, createAmmoAssets, createAmmoInstance, createRampAssets } = await import('../src/render/models/index.js');
+const { createCar, setCarPaint, updateBoostExhaust, createBarrierAssets, createBarrierInstance, setBarrierVariant, createCoinAssets, createCoinInstance, CoinBatch, createNitroAssets, createNitroInstance, createAmmoAssets, createAmmoInstance, createRampAssets } = await import('../src/render/models/index.js');
 const { ChainBlast } = await import('../src/render/chainBlast.js');
 const { GameScene } = await import('../src/render/scene.js');
 const { EnemyMarkers } = await import('../src/render/enemyMarkers.js');
@@ -76,6 +76,25 @@ const oldColors = playerGeometry.attributes.color.array.slice();
 setCarPaint(car, CAR_PAINTS.overdrive);
 assert.notDeepEqual(playerGeometry.attributes.color.array, oldColors);
 assert.deepEqual(secondGeometry.attributes.color.array, secondColors);
+
+const mobileCoinAssets = createCoinAssets();
+const mobileCoins = Array.from({ length: WORLD.coinPool }, (_, i) => {
+  const root = createCoinInstance(mobileCoinAssets, true);
+  root.position.set(0, 0.5, -i * 3);
+  return { root, active: true, z: -i * 3 };
+});
+const coinScene = new THREE.Scene();
+const coinBatch = new CoinBatch(mobileCoinAssets, mobileCoins, coinScene);
+coinBatch.update();
+assert.equal(coinBatch.mesh.count, WORLD.coinPool);
+assert.equal(calls(coinScene), 1);
+assert(!mobileCoins[WORLD.coinPool - 1].root.userData.ink.visible);
+mobileCoins[0].active = false;
+coinBatch.update();
+assert.equal(coinBatch.mesh.count, WORLD.coinPool - 1);
+const firstCoinMatrix = new THREE.Matrix4();
+coinBatch.mesh.getMatrixAt(0, firstCoinMatrix);
+assert.equal(firstCoinMatrix.elements[14], -3);
 
 const barrierAssets = createBarrierAssets();
 playerGeometry.computeBoundingBox();
@@ -126,7 +145,6 @@ for (const variant of Object.values(barrierAssets.variants)) {
 const cameraScene = Object.create(GameScene.prototype);
 Object.assign(cameraScene, {
   renderer: { setPixelRatio: noop, setSize: noop },
-  quality: { scale: 1 },
   camera: new THREE.PerspectiveCamera(VIEW.baseFov, VIEW.aspect, VIEW.near, VIEW.far),
   camBase: new THREE.Vector3(),
   projectVector: new THREE.Vector3(),

@@ -1,7 +1,7 @@
 export { createCar, setCarPaint } from './car.js';
 export { updateBoostExhaust } from './exhaust.js';
 export { createBarrierAssets, createBarrierInstance, setBarrierVariant } from './barrier.js';
-export { createCoinAssets, createCoinInstance } from './coin.js';
+export { createCoinAssets, createCoinInstance, CoinBatch } from './coin.js';
 export { createNitroAssets, createNitroInstance } from './nitro.js';
 export { createAmmoAssets, createAmmoInstance } from './ammo.js';
 export { createRoundAssets, createRoundInstance } from './round.js';

@@ -302,6 +302,11 @@ Before shipping, try a few raids with different upgrades and biomes, retry a Dai
 the PWA on Android/iOS, and launch it once in airplane mode after the cache is ready. Real-phone
 frame pacing and touch comfort are always worth checking on older hardware.
 
+Settings > Display offers Performance (up to 1.5x), Balanced (up to 2x), and High (up to 3x).\nEach choice keeps antialiasing enabled and uses a fixed resolution throughout the run. Coin fills
+share one instanced mesh on phones, distant ink is simplified, and HUD
+labels refresh at 20 Hz. Test a full three-minute run on a real phone before deploying a
+rendering change, since browser emulation cannot reproduce mobile GPU heat and throttling.
+
 ## Desktop edition
 
 The [desktop project](desktop/) is a native Godot 4.8 edition built around a wide seven-lane

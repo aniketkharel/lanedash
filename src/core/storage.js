@@ -1,4 +1,4 @@
-import { TOUCH_STEERING } from './config.js';
+import { GRAPHICS_QUALITY, TOUCH_STEERING } from './config.js';
 
 export const BEST_KEY = 'laneDash.best';
 export const MUTED_KEY = 'laneDash.muted';
@@ -8,6 +8,20 @@ export const EFFECTS_VOLUME_KEY = 'laneDash.effectsVolume';
 export const PAINT_KEY = 'laneDash.paint';
 export const TOUCH_KEY = 'laneDash.touchSensitivity';
 export const HAPTICS_KEY = 'laneDash.haptics';
+export const GRAPHICS_QUALITY_KEY = 'scattershift.graphicsQuality';
+
+export function loadGraphicsQuality() {
+  try {
+    const value = window.localStorage.getItem(GRAPHICS_QUALITY_KEY);
+    if (Object.hasOwn(GRAPHICS_QUALITY, value)) return value;
+  } catch {}
+  return 'balanced';
+}
+
+export function saveGraphicsQuality(value) {
+  if (!Object.hasOwn(GRAPHICS_QUALITY, value)) return;
+  try { window.localStorage.setItem(GRAPHICS_QUALITY_KEY, value); } catch {}
+}
 
 export function loadHaptics() {
   try { return window.localStorage.getItem(HAPTICS_KEY) !== '0'; } catch { return true; }

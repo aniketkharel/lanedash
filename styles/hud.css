@@ -1256,3 +1256,11 @@
 .hud .upgrade-pick:focus-visible { outline: 2px solid #a6f1b9; outline-offset: 2px; }
 .stage:not([data-state="playing"]) .upgrade-pick { display: none; }
 .stage:has(.upgrade-pick) .touch-coach { visibility: hidden; }
+
+/* Avoid filtering the moving WebGL layer behind translucent controls on phones. */
+@media (pointer: coarse) {
+  .touch-coach, .hud .mult, .hud .icon-btn {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}

@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFile, access } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { AdaptiveQuality } from '../src/render/quality.js';
+import { graphicsPixelRatio } from '../src/render/quality.js';
 import { Input, bindActionButton } from '../src/ui/controllers/input.js';
-import { loadTouchSteering, TOUCH_KEY } from '../src/core/storage.js';
+import { loadGraphicsQuality, saveGraphicsQuality, GRAPHICS_QUALITY_KEY, loadTouchSteering, TOUCH_KEY } from '../src/core/storage.js';
 import { TOUCH_STEERING, WORLD, touchLanePixels } from '../src/core/config.js';
 import { DriftSteering } from '../src/game/steering.js';
 import { registerOffline, setupInstall } from '../src/ui/controllers/install.js';
@@ -47,16 +47,23 @@ assert.equal(ui.effects.value.pops.length, 0);
 assert.equal(ui.effects.value.toast, null);
 assert.equal(ui.effects.value.coach, 0);
 assert.equal(effects.timers.size, 0);
-const quality = new AdaptiveQuality();
-for (let i = 0; i < 300; i += 1) quality.sample(1 / 30);
-assert.equal(quality.scale, 0.5);
-for (let i = 0; i < 3600; i += 1) quality.sample(1 / 60);
-assert.equal(quality.scale, 1);
-for (let i = 0; i < 100; i += 1) quality.sample(0);
-assert.equal(quality.scale, 1);
+assert.equal(graphicsPixelRatio('performance', 3), 1.5);
+assert.equal(graphicsPixelRatio('balanced', 3), 2);
+assert.equal(graphicsPixelRatio('high', 3.5), 3);
+assert.equal(graphicsPixelRatio('high', 1), 1);
+assert.equal(graphicsPixelRatio('bad-value', 3), 2);
 
 const storage = new Map();
 globalThis.window = { localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) }, addEventListener() {} };
+assert.equal(loadGraphicsQuality(), 'balanced');
+for (const preset of ['performance', 'balanced', 'high']) {
+  saveGraphicsQuality(preset);
+  assert.equal(loadGraphicsQuality(), preset);
+}
+saveGraphicsQuality('invalid');
+assert.equal(loadGraphicsQuality(), 'high');
+storage.set(GRAPHICS_QUALITY_KEY, 'invalid');
+assert.equal(loadGraphicsQuality(), 'balanced');
 globalThis.document = { addEventListener() {}, hidden: false };
 globalThis.Element = class {};
 const stage = { clientWidth: 360, addEventListener() {}, setPointerCapture() {}, releasePointerCapture() {}, hasPointerCapture: () => false };
@@ -257,4 +264,4 @@ for (const file of await readdir(root, { recursive: true, withFileTypes: true })
 let intercepted = false;
 workerHandlers.fetch({ request: { url: 'https://elsewhere.test/file', method: 'GET' }, respondWith: () => { intercepted = true; } });
 assert(!intercepted);
-console.log(`Passed Svelte stores, bounded effects, input, touch action deduplication, quality adaptation, icon dimensions, offline navigation and ${cacheMap.get(cacheName).size} cached assets.`);
+console.log(`Passed Svelte stores, bounded effects, input, touch action deduplication, graphics presets, icon dimensions, offline navigation and ${cacheMap.get(cacheName).size} cached assets.`);

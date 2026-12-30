@@ -53,6 +53,7 @@ import {
   createCar,
   createCoinAssets,
   createCoinInstance,
+  CoinBatch,
   createNitroAssets,
   createNitroInstance,
   createRampAssets,
@@ -150,6 +151,7 @@ export class Game {
     this.coinTrailSeq = 0;
     this.coinTrails = new Map();
     this.runTime = 0;
+    this.nextHudUpdate = 0;
     this.runFinished = false;
     this.sampleTimer = 0;
     this.runSamples = [];
@@ -218,7 +220,7 @@ export class Game {
 
     this.coinAssets = createCoinAssets();
     this.coins = Array.from({ length: WORLD.coinPool }, () => {
-      const root = createCoinInstance(this.coinAssets);
+      const root = createCoinInstance(this.coinAssets, this.scene.mobile);
       root.scale.setScalar(WORLD.pickupScale);
       root.visible = false;
       this.scene.scene.add(root);
@@ -234,6 +236,8 @@ export class Game {
         trailId: 0,
       };
     });
+
+    if (this.scene.mobile) this.scene.coinBatch = new CoinBatch(this.coinAssets, this.coins, this.scene.scene);
 
     this.nitroAssets = createNitroAssets();
     this.nitros = Array.from({ length: WORLD.nitroPool }, () => {
@@ -298,8 +302,8 @@ export class Game {
   }
 
   applyCycle(force = false) {
-    const bucket = Math.floor(this.cycleTime / 0.25);
-    const blendBucket = Math.round((this.biomeBlend ?? 1) * 20);
+    const bucket = Math.floor(this.cycleTime / (this.scene.mobile ? 0.5 : 0.25));
+    const blendBucket = Math.round((this.biomeBlend ?? 1) * (this.scene.mobile ? 5 : 20));
     if (!force && bucket === this.cycleBucket && blendBucket === this.blendBucket) return;
     this.cycleBucket = bucket;
     this.blendBucket = blendBucket;
@@ -601,6 +605,7 @@ export class Game {
     this.coinTrailSeq = 0;
     this.coinTrails.clear();
     this.runTime = 0;
+    this.nextHudUpdate = 0;
     this.runFinished = false;
     this.sampleTimer = 0;
     this.runSamples = [{ t: 0, s: 0 }];
@@ -2541,7 +2546,11 @@ export class Game {
       boost: this.nitro.fx,
       focus: this.steering.x,
     });
-    this.updateHud();
+    // Simulation and input remain at frame rate; labels refresh at 20 Hz.
+    if (this.runTime >= this.nextHudUpdate) {
+      this.nextHudUpdate = this.runTime + 0.05;
+      this.updateHud();
+    }
     this.sfx.setEngine(this.speed / WORLD.maxSpeed, this.state === 'playing');
     this.sfx.updateMusic(Math.min(1, (this.style.rankIndex / 3) * 0.8 + this.style.progress * 0.2), this.nitro.active ? 1 : 0);
     if (this.state === 'playing' && ['raid', 'heist'].includes(this.runMode) && this.rogue.enabled && this.rogue.finalBoss && this.runTime >= RAID_SECONDS) this.completeRaid();
@@ -2590,7 +2599,7 @@ export class Game {
     }
   }
 
-  update(dt) {
+  update(dt, frameDt = dt) {
     if (this.state === 'exited') return;
     if (this.state === 'playing' && this.hitStop > 0) {
       const used = Math.min(dt, this.hitStop);
@@ -2618,15 +2627,16 @@ export class Game {
     else if (this.state === 'playing') this.updatePlaying(dt);
     else if (this.state === 'over') this.updateOver(dt);
 
-    this.scene.render(dt);
+    this.scene.render(frameDt);
   }
 
   start() {
     this.lastFrame = performance.now();
     const step = (now) => {
-      const dt = Math.min(0.05, Math.max(0, (now - this.lastFrame) / 1000));
+      const frameDt = Math.max(0, (now - this.lastFrame) / 1000);
+      const dt = Math.min(0.05, frameDt);
       this.lastFrame = now;
-      this.update(dt);
+      this.update(dt, frameDt);
       this.raf = requestAnimationFrame(step);
     };
     this.raf = requestAnimationFrame(step);

@@ -40,10 +40,40 @@ export function createCoinAssets() {
   };
 }
 
-export function createCoinInstance(assets) {
+export function createCoinInstance(assets, batched = false) {
   const root = new THREE.Group();
-  const fill = new THREE.Mesh(assets.geometry, assets.fillMaterial);
-  fill.add(createInkMesh(assets.edgeGeometry));
-  root.add(fill);
+  const ink = createInkMesh(assets.edgeGeometry);
+  if (batched) {
+    root.add(ink);
+  } else {
+    const fill = new THREE.Mesh(assets.geometry, assets.fillMaterial);
+    fill.add(ink);
+    root.add(fill);
+  }
+  root.userData.ink = ink;
   return root;
+}
+
+// Keep the existing coin transforms and collision pool; submit all fills in one draw call.
+export class CoinBatch {
+  constructor(assets, coins, scene) {
+    this.coins = coins;
+    this.mesh = new THREE.InstancedMesh(assets.geometry, assets.fillMaterial, coins.length);
+    this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.mesh.frustumCulled = false;
+    this.mesh.count = 0;
+    scene.add(this.mesh);
+  }
+
+  update(outlineDistance = 32) {
+    let count = 0;
+    for (const coin of this.coins) {
+      if (!coin.active || !coin.root.visible) continue;
+      coin.root.updateMatrix();
+      this.mesh.setMatrixAt(count++, coin.root.matrix);
+      coin.root.userData.ink.visible = coin.z > -outlineDistance;
+    }
+    this.mesh.count = count;
+    if (count) this.mesh.instanceMatrix.needsUpdate = true;
+  }
 }
