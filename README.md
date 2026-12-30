@@ -45,8 +45,10 @@ are picked up automatically.
 
 Raid is a roughly two-and-a-half-minute driving roguelite. Speed and traffic ramp up over the
 first 1,750 metres while you steer through lanes, grab coins, shoot obstacles and chain hazards
-together. Every eight seconds the road pauses and you pick one of three random upgrades; after
-that the draft returns every 30 seconds. Each upgrade goes up to level three.
+together. Your first upgrade becomes available after eight seconds. Tap **Choose Upgrade** or press
+`U` to pause and pick one of three upgrades when you are ready, or continue driving and choose later.
+The next offer arrives 30 seconds after taking an upgrade. Offers wait during route gates, active
+route challenges and boss fights, and each upgrade goes up to level three.
 
 | Upgrade     | What it does                                                        |
 | ----------- | ------------------------------------------------------------------- |
@@ -67,12 +69,17 @@ complete one:
 - **Gold Rush** (Afterburn + Jackpot): boosted smashes pay +2 coins and bonus score.
 
 **Raiders and bosses.** Pursuers pull alongside and overtake from behind, supply trucks take
-three hits and drop ammo, weavers slide between lanes, seekers commit to a ram in your lane, and
-snipers mark a lane before dropping a roadblock. Bosses rotate through three multi-phase fights:
+three hits and drop ammo, weavers slide between lanes, rammers commit to your lane, and
+snipers mark a lane before dropping a roadblock. Fuel carriers (Bombers) take two hits and detonate
+nearby ordinary hazards, creating an opportunity for a chain bonus. Bombers appear in regular Raid,
+Heist and Endless while Weekly retains its previous encounter schedule. Bosses rotate through three multi-phase fights:
 Bulwark fires rolling tyre volleys (twin-lane in phase two), Ravager homes into your lane and
 leaves fuel trails in phase two, and Harbinger fires staggered barrages that widen in phase two.
 Boss convoys slow the road and pause normal wave spawning so there is room to fight, and an ammo
 cache always shows up before the bigger encounters.
+
+Hostile cars have compact, colour-coded name badges when nearby, with supply convoys marked as
+ammo targets. Only the nearest three receive markers, drawn from cached canvas badges.
 
 **Biomes and hazards.** Each raid cycles through three environments:
 
@@ -83,7 +90,9 @@ cache always shows up before the bigger encounters.
 Reactive fuel tanks sit on the shoulder. Boost past one, or catch it in a blast, and it explodes,
 clearing hazards in the neighbouring lane for extra score.
 
-**Garage.** Coins earned in raids (and from enemy kills) are banked in the garage, including
+**Garage.** The phone-friendly Car, Gear, Progress and Codex tabs keep vehicle selection, paints,
+loadout, mastery, weekly goals and the paged discovery catalogue easy to access. Coins earned in
+raids (and from enemy kills) are banked in the garage, including
 when you leave a paused run.
 
 - Vehicles: **Outlaw** (free, starts with 3 rounds), **Wraith** (65, periodic phase), **Volt**
@@ -97,7 +106,7 @@ when you leave a paused run.
 Unlocks, paints and loadout choices are saved locally. Each vehicle also earns **mastery points**
 from Raid/Endless distance and bosses: 12 points unlocks Tuned I (+5% score), 40 unlocks Tuned II
 (+10%). The garage lists a rotating **weekly garage goal** (smash, coins, distance or bosses) that
-pays +60 coins, and a **Compendium** tracks which of the eight raiders and five synergies you have
+pays +60 coins, and a **Compendium** tracks which of the nine raiders and five synergies you have
 discovered. Daily and Weekly runs always use standard weapons and equipment so everyone gets the
 same seeds and tools.
 
@@ -117,6 +126,35 @@ Fever Horizon, resetting each run. Run goals rotate between six small objectives
 unlock the Aurora paint, and reaching 1,800 m unlocks Overdrive. Named set pieces appear about
 every 460 m, and the title footer cycles risk contracts (High Stakes or No Rest). Your best run
 is saved as a score/time profile so you can watch the live delta against it.
+
+### Arcade encounters
+
+Golden Gacha Trucks release bonus coins with each shot and a three-lane coin shower on destruction. Beat-Bots move rhythmically between lanes and burst into coins. Cyan pinball bumpers are safe to touch, award a multiplier step and steer toward an adjacent lane when clear. Bonus coins can be missed without losing a streak. Encounter spacing tightens with difficulty and score, with a cap on simultaneous regular enemies. Weekly preserves its earlier encounter schedule. Upgrade prompts disappear after seven seconds; pending picks remain accessible through Pause or U.
+
+### Heist (experimental)
+
+Choose **Play Heist** alongside the regular Raid. This is a lane-based route and extraction
+experiment using the same cars, upgrades, weather, bosses and steering controls. At the first
+gantry, steer through one of three lanes to choose the next encounter:
+
+| Route | Effect |
+| --- | --- |
+| Chain Cache | Link three hazards in a prepared formation to earn 24 salvage. |
+| Resupply | Add up to three ammo, one nitro charge and six salvage. |
+| Ambush | Destroy the marked supply truck before it escapes to earn 30 salvage. |
+
+Each non-final boss awards 18 salvage and opens an extraction gantry. Choose Extract to end
+the run and bank all accumulated salvage, or continue through Resupply or Ambush to risk a
+larger payout. Clearing the final boss adds another 30 salvage and completes the heist at the
+normal Raid finish. A wipeout or abandoning the run forfeits unsecured salvage; ordinary raid
+earnings are still retained. Heist has its own personal best, earned on successful extraction
+or completion, and does not change classic Raid, Daily, Weekly or Endless records.
+
+The road remains the three-lane highway, with alternate encounters selected by crossing the
+colored gantry. No extra touch buttons, world streaming or network connection are required.
+The gantry is a single reusable mesh and uses one extra draw call while visible. Route mechanics
+live in `src/game/heist.js`, the gantry in `src/render/models/routeGate.js`, and the route display
+in `src/ui/components/RoutePanel.svelte`.
 
 ### Daily Run, Weekly Challenge and Endless
 
@@ -145,10 +183,13 @@ waves, +40% score) and Boss Rush (boss every 28 s, +35% score, one spare round).
 | Boost           | `Space`, `Shift`, up arrow or `W` | Swipe up or tap nitro              | RT / LT            |
 | Fire            | `F`                               | Tap fire (auto fire on by default) | A / RB             |
 | Start / restart | `Enter` / `R`                     | Tap buttons                        | —                  |
+| Upgrade         | `U`                               | Tap Choose Upgrade              | —                  |
 | Pause           | `P` or `Esc`                      | Tap pause                          | Start              |
 | Mute            | `M`                               | Tap mute                           | —                  |
 
 Menus work with arrows or `W`/`A`/`S`/`D`, `Enter`/`Space` to confirm, and `Esc` to go back.
+Settings opens directly to Driving (steering sensitivity, auto fire and left-handed controls).
+Audio and Display have separate tabs for volume, vibration and accessibility options.
 You can rebind Steer Left, Steer Right, Boost and Fire under **Settings -> Controls**; arrow keys
 and the extra default boost keys stay available as alternates. Touch steering uses a
 distance-based drag, so your thumb position maps directly to the car's lane; pick Low, Medium, High
@@ -190,7 +231,7 @@ tracked.
   text) and **Left-handed touch buttons** (swap boost and fire sides).
 - **Game feel and onboarding:** kills get short hit-stop, boss phase changes land with a small
   freeze and shake, crashes have a brief slow-motion beat, and the first run walks new players
-  through steering, firing and nitro, with a draft hint when upgrades arrive.
+  through steering, firing and nitro, with a choice hint when upgrades become available.
 - **Updates and sharing:** when a new service worker waits, a small **UPDATE READY - RESTART**
   banner applies it on demand. The result screen can generate a Canvas share card for Web Share
   or image download without shipping any extra asset.
@@ -208,7 +249,8 @@ tracked.
 
 ## Look and tech notes
 
-The world is two-tone cel shading with thick ink outlines, exposed buggy frames and suspension,
+The world uses two-tone cel shading, comic road outlines, softer slate-coloured vehicle ink,
+armoured rally cars and exposed tyres,
 layered ridges and skyline, and hand-lined asphalt. The sky and lighting move through a 2.5-minute
 day/night cycle, and each biome recolours the sky, road, fog, lights and roadside to match its
 weather. Pickups stay bright in every lighting state: gold coins, blue nitro and green ammo; safe

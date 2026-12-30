@@ -38,6 +38,13 @@
       <div><span>SMASHED</span><b id="statSmashed">{$result.smashed}</b></div>
     </div>
 
+    {#if $result.heist}
+      <div class={["heist-result", { secured: $result.heist.outcome !== 'lost' }]}>
+        <span>{$result.heist.outcome === 'lost' ? 'SALVAGE LOST' : 'SALVAGE SECURED'}</span>
+        <strong>{$result.heist.outcome === 'lost' ? $result.heist.salvage : '+' + $result.heist.secured} <small>COINS</small></strong>
+        <span>{$result.heist.routes} routes chosen · regular coins kept</span>
+      </div>
+    {/if}
     <p class="run-highlights" id="runHighlights" hidden={!$result.highlights}>{$result.highlights}</p>
 
     {#if $result.raid || $result.perk || $result.objective || $result.rewards.length}

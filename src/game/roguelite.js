@@ -22,12 +22,12 @@ export const EQUIPMENT = {
 };
 
 export const UPGRADES = {
-  ricochet: { name: 'Ricochet', symbol: '↗', detail: 'A hit sends a bolt into the next lane. More levels add bounces.' },
-  domino: { name: 'Domino', symbol: '≋', detail: '+2 links to every destruction chain per level.' },
-  blackHole: { name: 'Black Hole', symbol: '◎', detail: 'Fuel blasts pull in hazards across a wider area.' },
-  ghostDrive: { name: 'Ghost Drive', symbol: '◇', detail: 'Periodic phasing through hazards. More levels extend the phase.' },
-  afterburn: { name: 'Afterburn', symbol: '⚡', detail: 'Boosting scorches hazards in your path and exhaust trail. More levels extend the flame.' },
-  jackpot: { name: 'Jackpot', symbol: '✦', detail: 'Every linked destruction awards bonus coins per level.' },
+  ricochet: { name: 'Ricochet', symbol: '↗', detail: 'Shots bounce into nearby lanes. More levels add bounces.' },
+  domino: { name: 'Domino', symbol: '≋', detail: 'One hit can knock down 2 more obstacles per level.' },
+  blackHole: { name: 'Black Hole', symbol: '◎', detail: 'Fuel explosions pull in obstacles from farther away.' },
+  ghostDrive: { name: 'Ghost Drive', symbol: '◇', detail: 'Drive through obstacles for a short period every 20 seconds.' },
+  afterburn: { name: 'Afterburn', symbol: '⚡', detail: 'Nitro destroys obstacles in your path. Higher levels extend the flame.' },
+  jackpot: { name: 'Jackpot', symbol: '✦', detail: 'Earn extra garage coins when a shot starts a chain reaction.' },
 };
 
 export const SYNERGIES = {
@@ -245,6 +245,9 @@ export class RogueRun {
     this.nextWeaver = 18;
     this.nextSeeker = 28;
     this.nextSniper = 38;
+    this.nextBomber = 34;
+    this.nextArcadeEncounter = 12;
+    this.nextBumper = 24;
     this.nextBoss = 55;
     this.bossActive = false;
     this.sniperCooldown = 1.4;
@@ -257,7 +260,7 @@ export class RogueRun {
 
   level(id) { return this.levels[id] || 0; }
 
-  advance(dt, time) {
+  advance(dt, time, allowDraft = true) {
     if (!this.enabled) return false;
     this.fireCooldown = Math.max(0, this.fireCooldown - dt);
     this.armorCooldown = Math.max(0, this.armorCooldown - dt);
@@ -269,8 +272,12 @@ export class RogueRun {
         this.phaseCooldown = this.vehicle === 'wraith' ? 18 : 20;
       }
     }
-    if (time < this.nextDraft || this.offers.length) return false;
+    if (!allowDraft || time < this.nextDraft || this.offers.length) return false;
     const available = Object.keys(UPGRADES).filter(id => this.level(id) < 3);
+    if (!available.length) {
+      this.nextDraft = Infinity;
+      return false;
+    }
     for (let index = available.length - 1; index > 0; index -= 1) {
       const swap = Math.floor(this.rng() * (index + 1));
       [available[index], available[swap]] = [available[swap], available[index]];
@@ -280,10 +287,11 @@ export class RogueRun {
     return this.offers.length > 0;
   }
 
-  choose(id) {
+  choose(id, time = null) {
     if (!this.offers.includes(id)) return false;
     this.levels[id] += 1;
     this.offers.length = 0;
+    if (time !== null) this.nextDraft = time + DRAFT_INTERVAL;
     if (id === 'ghostDrive') this.phaseCooldown = Math.min(this.phaseCooldown, 1);
     return true;
   }

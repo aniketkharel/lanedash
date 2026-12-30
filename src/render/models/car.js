@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { COLORS, WORLD } from '../../core/config.js';
 import { createInkMesh } from '../ink.js';
-import { BUGGY_RIG, createBuggyParts, createPlayerWheelParts } from './buggy.js';
+import { BUGGY_RIG, createPlayerBodyParts, createPlayerWheelParts } from './buggy.js';
 import { createBoostExhaust } from './exhaust.js';
 import {
   createGlowMaterial,
@@ -38,9 +38,9 @@ let carAssets;
 
 function getCarAssets() {
   if (!carAssets) {
-    const wheelAssets = mergeColoredParts(createPlayerWheelParts(), { edgeThreshold: 32 });
+    const wheelAssets = mergeColoredParts(createPlayerWheelParts(), { edgeThreshold: 36, inkWeight: 0.46 });
     carAssets = {
-      ...mergeColoredParts(createBuggyParts('player', { includeWheels: false })),
+      ...mergeColoredParts(createPlayerBodyParts(), { edgeThreshold: 38, inkWeight: 0.55 }),
       wheelGeometry: wheelAssets.geometry,
       wheelEdgeGeometry: wheelAssets.edgeGeometry,
       plateGeometry: new THREE.PlaneGeometry(0.64, 0.17),
@@ -64,7 +64,7 @@ export function createCar() {
   geometry.setAttribute('color', assets.geometry.attributes.color.clone());
   const fillMaterial = getVertexToonMaterial();
   const fill = new THREE.Mesh(geometry, fillMaterial);
-  const edges = createInkMesh(assets.edgeGeometry);
+  const edges = createInkMesh(assets.edgeGeometry, 'vehicle');
   body.add(fill, edges);
   const plate = new THREE.Mesh(assets.plateGeometry, assets.plateMaterial);
   plate.position.set(0, BUGGY_RIG.plate.y, BUGGY_RIG.plate.z);
@@ -76,7 +76,7 @@ export function createCar() {
     steer.position.set(x, 0.383, z);
     const spin = new THREE.Group();
     const wheelFill = new THREE.Mesh(assets.wheelGeometry, getVertexToonMaterial());
-    wheelFill.add(createInkMesh(assets.wheelEdgeGeometry));
+    wheelFill.add(createInkMesh(assets.wheelEdgeGeometry, 'vehicle'));
     spin.add(wheelFill);
     steer.add(spin);
     body.add(steer);
@@ -112,7 +112,7 @@ export function setCarPaint(car, paint) {
   for (const slot of ['body', 'roof']) {
     const base = new THREE.Color(paint[slot]);
     const highlight = base.clone().lerp(paperHighlight, 0.12).multiplyScalar(0.96);
-    const shade = base.clone().multiplyScalar(0.82);
+    const shade = base.clone().multiplyScalar(0.9);
     for (const range of paintRanges[slot]) {
       for (let i = range.start; i < range.start + range.count; i += 1) {
         const tone = normal.getY(i) > 0.5 ? highlight : shade;

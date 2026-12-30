@@ -628,3 +628,21 @@ kbd {
 .contract-badge[hidden] { display: none; }
 .contract-badge[data-tone="gold"] { color: var(--gold); border-color: rgba(255, 211, 92, 0.4); background: rgba(255, 211, 92, 0.08); }
 .contract-badge[data-tone="pink"] { color: #ff9ac4; border-color: rgba(255, 95, 158, 0.4); background: rgba(255, 95, 158, 0.08); }
+
+/* Two primary modes, with the experimental heist available in one tap. */
+.title-play-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+.title-play-grid .cta { min-width: 0; width: 100%; padding: 9px 8px; min-height: 48px; font-size: clamp(13px, calc(var(--u) * 3.5), 19px); white-space: nowrap; }
+.title-play-grid .heist-cta {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 2px; color: #1c1720; background: linear-gradient(180deg, #fff1a4, #f5b940);
+  border: 1px solid #ffe5a3; box-shadow: 0 2px 0 #99631f;
+}
+.heist-cta small { font: 700 9px var(--font-hud); letter-spacing: .11em; }
+.heist-result {
+  display: grid; gap: 2px; justify-items: center; padding: 9px 8px;
+  margin: 7px 0; border: 1px solid #99556a; border-radius: 9px;
+  background: #251b2a; color: #ff9cbd; font-size: 11px; font-weight: 700;
+}
+.heist-result.secured { background: #282619; border-color: #ad8b45; color: #ffd35c; }
+.heist-result strong { font: 22px var(--font-display); }
+.heist-result strong small { font: 700 10px var(--font-hud); }

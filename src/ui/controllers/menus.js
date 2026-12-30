@@ -354,7 +354,10 @@ export class Menus {
     if (code === 'Escape') {
       event.preventDefault();
       if (event.repeat) return true;
-      if (screen === 'draft') return true;
+      if (screen === 'draft') {
+        this.game.deferUpgrade();
+        return true;
+      }
       if (screen === 'pause') this.game.resume();
       else if (screen === 'over') this.home();
       else if (screen === 'title') this.open('exit');

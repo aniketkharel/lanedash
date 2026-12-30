@@ -43,18 +43,24 @@
       role="status"
       hidden={!$install.help}
     >{$install.help}</p>
-    <button
-      type="button"
-      class="cta menu-primary"
-      id="startBtn" onclick={() => actions.start()}
-      data-initial-focus
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path fill="currentColor" d="M8 4.5v15l12-7.5z" />
-      </svg>
-      <span>PLAY RAID</span>
-      <kbd class="desktop-only">↵</kbd>
-    </button>
+    <div class="title-play-grid">
+      <button
+        type="button"
+        class="cta menu-primary"
+        id="startBtn" onclick={() => actions.start()}
+        data-initial-focus
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path fill="currentColor" d="M8 4.5v15l12-7.5z" />
+        </svg>
+        <span>PLAY RAID</span>
+        <kbd class="desktop-only">↵</kbd>
+      </button>
+      <button type="button" class="cta heist-cta" id="heistBtn" onclick={() => actions.heist()}>
+        <span>PLAY HEIST</span>
+        {#if $shell.heistBest > 0}<small>BEST {$shell.heistBest}</small>{:else}<small>RISK · EXTRACT</small>{/if}
+      </button>
+    </div>
     <div class="menu-grid title-menu-grid">
       <button type="button" class="menu-button" data-menu-target="garage" onclick={() => actions.open('garage')}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 4l9 6v10H3zM7 20v-7h10v7"/></svg>

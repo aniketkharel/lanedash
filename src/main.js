@@ -24,7 +24,7 @@ function init(ui, actions) {
 
   let scene;
   try {
-    scene = new GameScene(gameCanvas);
+    scene = new GameScene(gameCanvas, document.getElementById("enemyMarkers"));
   } catch (error) {
     console.error(error);
     ui.shell.patch({ fatal: 'WebGL could not start in this browser. Try enabling hardware acceleration or opening Scattershift in Chrome, Edge, Firefox or Safari.' });
@@ -75,6 +75,7 @@ function init(ui, actions) {
     cancelTouch: () => game.cancelTouch(),
     boost: () => game.handleBoost(),
     fire: () => game.fireRound(),
+    upgrade: () => game.openDraft(),
     enter: () => game.handleEnter(),
     restart: () => game.handleRestart(),
     pause: () => game.handlePause(),
@@ -92,8 +93,11 @@ function init(ui, actions) {
   ui.settings.patch({ steering: input.touchSteering, bindings: input.bindings });
   Object.assign(actions, {
     start: () => game.startRun(),
+    heist: () => game.startHeistRun(),
     restart: () => game.restartCurrent(),
     resume: () => game.resume(),
+    upgrade: () => game.openDraft(),
+    deferUpgrade: () => game.deferUpgrade(),
     open: screen => menus.open(screen),
     back: () => menus.back(),
     home: () => menus.home(),

@@ -12,7 +12,7 @@
   import Effects from './components/Effects.svelte';
   import WeatherLayer from './components/WeatherLayer.svelte';
   let { ui, actions } = $props();
-  let { shell, race, raid, perk, settings, daily, draft, garage, result, contract, mutator, pause, install, effects } = $derived(ui);
+  let { shell, race, raid, perk, settings, daily, draft, garage, result, contract, mutator, pause, install, effects, heist } = $derived(ui);
 </script>
 
 <main class="page">
@@ -31,6 +31,7 @@
   >
     <canvas id="sky" class="layer layer-sky" aria-hidden="true"></canvas>
     <canvas id="game" class="layer layer-game" aria-hidden="true"></canvas>
+    <canvas id="enemyMarkers" class="layer layer-enemy-markers" aria-hidden="true"></canvas>
 
     {#if $install.updateReady}
       <button type="button" class="update-banner" id="updateBanner" onclick={() => actions.updateApp()}>
@@ -42,7 +43,7 @@
 
     <Effects {effects} />
 
-    <RaceHud {race} {raid} {perk} {actions} {effects} />
+    <RaceHud {race} {raid} {perk} {actions} {effects} {heist} />
 
     <div class="corner-actions">
       <button
@@ -92,7 +93,7 @@
 
     <Draft {shell} {draft} {actions} />
 
-    <Pause {shell} {settings} {actions} {pause} />
+    <Pause {shell} {settings} {actions} {pause} {heist} />
 
     <div id="fatal" class="fatal" hidden={!$shell.fatal}>{$shell.fatal}</div>
   </section>

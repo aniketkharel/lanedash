@@ -1166,3 +1166,93 @@
   cursor: pointer;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
+
+/* Heist route selection: keep the road clear and use the same lane order as the gantry. */
+.route-panel {
+  margin-top: 7px;
+  width: 100%;
+  font-family: var(--font-hud);
+  pointer-events: none;
+  color: #f8f2e7;
+  text-align: center;
+}
+.route-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 7px;
+  background: #101827e8;
+  border: 1px solid #526777;
+  border-radius: 7px 7px 0 0;
+  font-size: clamp(9px, calc(var(--u) * 2.8), 14px);
+  letter-spacing: .08em;
+}
+.route-caption span { color: #ffd35c; font-weight: 700; }
+.route-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; padding-top: 3px; }
+.route-option {
+  --route-color: #3ef2d6;
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  min-height: 53px;
+  padding: 4px 2px;
+  border: 1px solid #435364;
+  border-bottom: 3px solid var(--route-color);
+  border-radius: 5px;
+  background: #101725ed;
+  opacity: .88;
+}
+.route-option[data-tone="gold"] { --route-color: #ffd35c; }
+.route-option[data-tone="pink"] { --route-color: #ff7fb2; }
+.route-option.selected {
+  border-color: var(--route-color);
+  background: #232f3d;
+  box-shadow: inset 0 0 0 1px var(--route-color);
+  opacity: 1;
+}
+.route-lane { color: var(--route-color); font-size: 9px; font-weight: 800; letter-spacing: .12em; }
+.route-option strong { color: #fff4e4; font-size: clamp(10px, calc(var(--u) * 3), 16px); }
+.route-option small { color: #c3cdd6; font-size: clamp(8px, calc(var(--u) * 2.25), 12px); line-height: 1.15; }
+.route-instruction {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 2px 7px;
+  background: #101827e8;
+  border-radius: 4px;
+  color: #dae8f0;
+  font-size: 10px;
+}
+.heist-salvage { color: #ffd35c; font-size: 10px; letter-spacing: .05em; }
+.heist-challenge { color: #ff9cbd; font-size: 10px; }
+@media (max-height: 590px) {
+  .route-option { min-height: 44px; }
+}
+
+.stage:not([data-state="playing"]) .route-panel { display: none; }
+
+/* The player opens the upgrade picker when ready. No automatic pause. */
+.hud .upgrade-pick {
+  position: absolute;
+  z-index: 3;
+  bottom: calc(max(64px, var(--u) * 15.5) + env(safe-area-inset-bottom, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 7px 13px;
+  border: 1px solid #b6edc0;
+  border-radius: 10px;
+  background: #18382d;
+  color: #e0f9db;
+  font: 700 11px var(--font-hud);
+  letter-spacing: .05em;
+  pointer-events: auto;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.hud .upgrade-pick span { color: #a6f1b9; font-size: 16px; }
+.hud .upgrade-pick:focus-visible { outline: 2px solid #a6f1b9; outline-offset: 2px; }
+.stage:not([data-state="playing"]) .upgrade-pick { display: none; }
+.stage:has(.upgrade-pick) .touch-coach { visibility: hidden; }

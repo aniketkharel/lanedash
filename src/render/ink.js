@@ -4,7 +4,7 @@ import { VIEW } from '../core/config.js';
 export const INK_COLOR = 0x0a0a0f;
 
 const viewport = { value: new THREE.Vector2(400, 600) };
-let material;
+const materials = new Map();
 
 export function setInkViewport(width, height) {
   viewport.value.set(Math.max(1, width), Math.max(1, height));
@@ -44,10 +44,12 @@ function configureInkMaterial(target) {
   return target;
 }
 
-function getInkMaterial() {
-  if (material) return material;
-  material = configureInkMaterial(new THREE.MeshBasicMaterial({ color: INK_COLOR, side: THREE.DoubleSide, depthWrite: false }));
-  return material;
+export function getInkMaterial(style = 'default') {
+  if (!materials.has(style)) {
+    const color = style === 'vehicle' ? 0x293d4d : INK_COLOR;
+    materials.set(style, configureInkMaterial(new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, depthWrite: false })));
+  }
+  return materials.get(style);
 }
 
 export function createInkGeometry(edges, weight = 1) {
@@ -81,8 +83,8 @@ export function createInkGeometry(edges, weight = 1) {
   return geometry;
 }
 
-export function createInkMesh(geometry) {
-  const mesh = new THREE.Mesh(geometry, getInkMaterial());
+export function createInkMesh(geometry, style = 'default') {
+  const mesh = new THREE.Mesh(geometry, getInkMaterial(style));
   mesh.renderOrder = 1;
   return mesh;
 }

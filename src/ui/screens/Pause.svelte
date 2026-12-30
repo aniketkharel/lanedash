@@ -1,6 +1,6 @@
 <script>
   import { TOUCH_STEERING } from "../../core/config.js";
-  let { shell, settings, actions, pause } = $props();
+  let { shell, settings, actions, pause, heist } = $props();
 </script>
 
 <section
@@ -22,6 +22,7 @@
       </div>
       <p id="pauseSteeringHint" class="steering-hint" data-steering-hint aria-live="polite">{TOUCH_STEERING[$settings.steering].description}</p>
     </div>
+    {#if $pause.upgrade}<button type="button" class="menu-button" onclick={() => { actions.resume(); actions.upgrade(); }}>Choose available upgrade</button>{/if}
     <button type="button" class="cta" id="resumeBtn" onclick={() => actions.resume()} data-initial-focus>
       <span>RESUME</span>
       <kbd>P</kbd>
@@ -34,6 +35,7 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 3-.6 2.6-2 .9-2.4-1.3-2.1 3.6 2.1 1.8v2.8l-2.1 1.8L5 19l2.4-1.3 2 .9.6 2.4h4l.6-2.4 2-.9 2.4 1.3 2.1-3.8-2.1-1.8v-2.8l2.1-1.8L19 5.2l-2.4 1.3-2-.9L14 3z"/><circle cx="12" cy="12" r="3.2"/></svg>
       All settings
     </button>
+    {#if $heist.enabled && $heist.salvage > 0}<p class="heist-salvage">Ending the run forfeits {$heist.salvage} unsecured salvage.</p>{/if}
     <button type="button" class="menu-button" data-menu-home onclick={() => actions.home()}>
       End run · Main menu
     </button>

@@ -340,10 +340,20 @@ assert.equal(loadEffectsVolume(), 0.65);
 assert.equal(game.ammo, 3);
 game.runTime = 7.99;
 game.updatePlaying(0.02);
+assert.equal(game.state, 'playing', 'An upgrade offer must never interrupt driving');
+assert(game.canOpenUpgrade());
+assert(game.openDraft());
 assert.equal(game.state, 'draft');
 const frozen = game.runTime;
 game.update(0.1);
-assert.equal(game.runTime, frozen, 'Draft pauses the run clock');
+assert.equal(game.runTime, frozen, 'Choosing an upgrade pauses the run clock');
+const savedOffers = [...game.rogue.offers];
+game.deferUpgrade();
+assert.equal(game.state, 'playing');
+assert.deepEqual(game.rogue.offers, savedOffers);
+assert(!game.canOpenUpgrade(), 'Continuing driving briefly hides the prompt');
+game.runTime += 2.1;
+assert(game.openDraft(), 'Deferred choices remain available');
 for (const id of ['domino', 'blackHole', 'ricochet', 'jackpot', 'ghostDrive', 'afterburn']) {
   game.rogue.offers = [id];
   game.state = 'draft';
@@ -829,7 +839,7 @@ assert(compGarage.discover('synergy', 'vortex'));
 const compReload = new GarageProgress(compStorage);
 assert(compReload.discoveredEnemies.has('boss'));
 assert(compReload.discoveredSynergies.has('vortex'));
-assert.equal(ENEMY_INTEL_ORDER.length, 8);
+assert.equal(ENEMY_INTEL_ORDER.length, 11);
 
 compGarage.addVehicleMastery('outlaw', 14);
 const masteryReload = new GarageProgress(compStorage);
@@ -886,9 +896,9 @@ assert(game.steering.wind > 0, 'Dust crosswind pushes the car sideways');
 game.enterTitle();
 game.selectVehicle('outlaw');
 game.setAutoFire(true);
-const runResults = [];
-for (const seed of [19, 48, 91, 7, 23]) {
-  game.startRun();
+function driveRaid(seed, heist = false) {
+  if (heist) game.startHeistRun();
+  else game.startRun();
   game.waves.rng = mulberry32(seed);
   game.rogue.rng = mulberry32(seed + 1);
   const seen = new Set();
@@ -896,6 +906,7 @@ for (const seed of [19, 48, 91, 7, 23]) {
   let attacks = 0;
   let previousWarning = -1;
   for (let frame = 0; frame < 30 * 245; frame += 1) {
+    if (game.canOpenUpgrade()) game.openDraft();
     if (game.state === 'draft') {
       choices += 1;
       game.chooseUpgrade(game.rogue.offers.find(id => id === 'domino' || id === 'ricochet') || game.rogue.offers[0]);
@@ -956,6 +967,9 @@ for (const seed of [19, 48, 91, 7, 23]) {
       const warnLanes = game.rogue.warningLanes?.length ? game.rogue.warningLanes : game.rogue.warningLane >= 0 ? [game.rogue.warningLane] : [];
       if (warnLanes.includes(lane)) scores[lane] -= 500;
     }
+    if (heist && game.heist.gate && game.heist.gate.z > -65) {
+      scores[game.heist.gate.checkpoint ? 0 : 1] += 650;
+    }
     let lane = currentLane;
     for (let index = 0; index < WORLD.lanes.length; index += 1) {
       if (Math.abs(index - currentLane) > 1) continue;
@@ -966,14 +980,18 @@ for (const seed of [19, 48, 91, 7, 23]) {
     game.updatePlaying(1 / 30);
   }
   if (game.state === 'over' && !game.overlayShown) game.finishRun();
-  runResults.push({ seed, seconds: Math.floor(game.runTime), choices, enemies: [...seen], bosses: game.rogue.bosses, attacks, victory: game.rogue.victory });
+  return { seed, seconds: Math.floor(game.runTime), choices, enemies: [...seen], bosses: game.rogue.bosses, attacks, victory: game.rogue.victory, outcome: game.heist.outcome, routes: game.heist.routes };
 }
+const runResults = [19, 48, 91, 7, 23].map(seed => driveRaid(seed));
 console.log('Seeded raid driver results:', JSON.stringify(runResults));
 assert(runResults.some(run => run.choices >= 4 && run.enemies.length >= 5 && run.bosses > 0), 'Expected the driver to reach repeated upgrades and varied convoy encounters');
-for (const kind of ['weaver', 'seeker', 'sniper']) {
+for (const kind of ['beatbot', 'seeker', 'sniper']) {
   assert(runResults.some(run => run.enemies.includes(kind)), `Expected ${kind} encounters in seeded runs`);
 }
 assert(runResults.some(run => run.victory), 'Expected at least one full raid extraction through the normal frame loop');
+const heistResults = [19, 48, 91, 7, 23].map(seed => driveRaid(seed, true));
+console.log('Seeded Heist driver results:', JSON.stringify(heistResults));
+assert(heistResults.some(run => run.routes >= 2 && run.outcome === 'extracted'), 'Expected a Heist extraction through the normal frame loop');
 
 // The two visible barrels share a forward muzzle plane and the same collision path.
 const { BUGGY_RIG } = await import('../src/render/models/buggy.js');
@@ -998,3 +1016,127 @@ for (const round of fired) {
   assert(Math.abs(round.root.position.z - round.z) < 0.001);
 }
 console.log('Passed paired roof turret origins and visual-to-gameplay projectile alignment.');
+
+// Heist lane choices use the real steering/road crossing and pooled targets.
+{
+  function chooseHeistLane(lane) {
+    game.steering.reset(WORLD.lanes[lane]);
+    game.heist.gate.z = WORLD.carFrontZ - 0.1;
+    game.updatePlaying(1 / 60);
+    assert.equal(game.heist.gate, null);
+    assert(!game.routeGate.visible);
+  }
+
+  game.startHeistRun();
+  game.resetWorld();
+  game.setAutoFire(false);
+  game.travel = 260;
+  game.updatePlaying(1 / 60);
+  assert(game.heist.gate && game.routeGate.visible);
+  game.runTime = game.rogue.nextDraft;
+  game.updatePlaying(1 / 60);
+  assert.equal(game.state, "playing", "An upgrade draft must wait until the lane choice resolves");
+  assert(!game.canOpenUpgrade());
+  assert(!game.openDraft());
+  chooseHeistLane(0);
+  assert.equal(game.heist.challenge.route, 'chain');
+  const chainSource = game.barriers.find(barrier => barrier.active && barrier.type === 'cargo' && barrier.x === WORLD.lanes[0]);
+  game.chains.strike(chainSource);
+  for (let i = 0; i < 120; i++) game.chains.advance(1 / 60, 0, true);
+  assert.equal(game.heist.salvage, 24, 'Three linked hazards secure the route bonus in the at-risk wallet');
+  assert.equal(game.heist.challenge, null);
+
+  game.startHeistRun();
+  game.resetWorld();
+  game.setAutoFire(false);
+  game.travel = 260;
+  game.updatePlaying(1 / 60);
+  chooseHeistLane(2);
+  const truck = game.heist.challenge.target;
+  assert.equal(truck.type, 'truck');
+  while (truck.health > 0) game.damageRaider(truck);
+  assert.equal(game.heist.salvage, 30);
+  assert.equal(game.heist.challenge, null);
+  game.resetWorld();
+  const boss = game.spawnBarrier(1, -50, 'boss');
+  game.rogue.bossActive = true;
+  boss.health = 1;
+  game.damageRaider(boss);
+  assert.equal(game.heist.salvage, 48);
+  game.updatePlaying(1 / 60);
+  assert(game.heist.gate.checkpoint);
+  const oldRaidBest = game.best;
+  const oldGarage = game.garage.coins;
+  const targetBest = game.heistBest + 10000;
+  game.scoring.score = targetBest;
+  chooseHeistLane(0);
+  assert.equal(game.state, 'over');
+  assert.equal(result.heist.outcome, 'extracted');
+  assert.equal(result.heist.secured, 48);
+  assert.equal(game.garage.coins - oldGarage, result.garageEarned);
+  assert(game.heistBest >= targetBest);
+  assert.equal(game.best, oldRaidBest);
+  const afterExtract = game.garage.coins;
+  game.finishRun();
+  assert.equal(game.garage.coins, afterExtract, 'Extraction cannot bank twice');
+
+  game.restartCurrent();
+  assert(game.heist.enabled);
+  game.resetWorld();
+  game.travel = 260;
+  game.updatePlaying(1 / 60);
+  game.ammo = 0;
+  game.nitro.charges = 0;
+  chooseHeistLane(1);
+  assert.equal(game.ammo, 3);
+  assert.equal(game.nitro.charges, 1);
+  assert.equal(game.heist.salvage, 6);
+  game.rogue.wallet = 11;
+  const crashHazard = game.spawnBarrier(1, WORLD.carFrontZ, 'roadblock');
+  game.crash(crashHazard);
+  game.finishRun();
+  assert.equal(result.heist.outcome, 'lost');
+  assert.equal(result.heist.secured, 0);
+  assert.equal(result.heist.salvage, 6);
+  assert(result.garageEarned >= 11, 'Regular earnings survive a failed heist');
+  game.startRun();
+  assert(!game.heist.enabled);
+  assert(!game.routeGate.visible);
+  console.log('Passed Heist lane gates, chain cache, ambush, resupply, extraction, one-time banking, crash loss and separate records.');
+}
+
+// The fuel carrier presents a distinct opportunity without adding player damage.
+{
+  game.startRun();
+  game.resetWorld();
+  const bomber = game.spawnBarrier(1, -52, 'bomber');
+  const cargo = game.spawnBarrier(0, -54, 'cargo');
+  const cone = game.spawnBarrier(2, -57, 'cone');
+  const far = game.spawnBarrier(0, -90, 'roadblock');
+  const truck = game.spawnBarrier(1, -47, 'truck');
+  const before = game.rogue.wallet;
+  game.damageRaider(bomber);
+  assert.equal(bomber.health, 1);
+  assert(!bomber.hit && !cargo.hit);
+  game.damageRaider(bomber);
+  assert(bomber.hit && cargo.hit && cone.hit);
+  assert(!far.hit && !truck.hit);
+  assert.equal(game.rogue.wallet, before + 14);
+  game.damageRaider(bomber);
+  assert.equal(game.rogue.wallet, before + 14, 'The same fuel carrier cannot pay twice');
+  assert(game.garage.discoveredEnemies.has('bomber'));
+  const run = new RogueRun();
+  run.reset(true);
+  run.nextBoss = run.nextTruck = run.nextPursuer = run.nextWeaver = run.nextSeeker = run.nextSniper = Infinity;
+  run.nextBomber = 0;
+  const plan = { barriers: [{ lane: 0, z: -118, kind: 'cone' }, { lane: 1, z: -118, kind: 'barricade' }], coinLane: 2 };
+  planRaidEncounter(run, plan, 40);
+  assert.equal(plan.barriers[0].kind, 'bomber');
+  assert.equal(plan.barriers[1].kind, 'cargo');
+  assert.equal(plan.ammo.lane, 2);
+  run.nextBomber = 0;
+  const weeklyPlan = { barriers: [{ lane: 0, z: -118, kind: 'cone' }, { lane: 1, z: -118, kind: 'barricade' }], coinLane: 2 };
+  planRaidEncounter(run, weeklyPlan, 40, { bombers: false });
+  assert.equal(weeklyPlan.barriers[0].kind, 'cone');
+}
+console.log('Passed fuel carrier blast, formation safety, reward deduplication and Weekly seed isolation.');

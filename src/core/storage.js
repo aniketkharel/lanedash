@@ -61,6 +61,17 @@ export function saveRaidBest(value) {
   try { window.localStorage.setItem('scattershift.raidBest', String(value)); } catch {}
 }
 
+export function loadHeistBest() {
+  try {
+    const value = Number(window.localStorage.getItem('scattershift.heistBest'));
+    return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  } catch { return 0; }
+}
+
+export function saveHeistBest(value) {
+  try { window.localStorage.setItem('scattershift.heistBest', String(value)); } catch {}
+}
+
 export function loadMuted() {
   try {
     return window.localStorage.getItem(MUTED_KEY) === '1';

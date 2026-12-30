@@ -15,7 +15,7 @@ let canvases = 0;
 let blits = 0;
 const noop = () => {};
 const gradient = () => ({ addColorStop: noop });
-const context = () => new Proxy({ createRadialGradient: gradient, createLinearGradient: gradient, drawImage: () => { blits += 1; } }, {
+const context = () => new Proxy({ createRadialGradient: gradient, createLinearGradient: gradient, measureText: text => ({ width: text.length * 11 }), drawImage: () => { blits += 1; } }, {
   get(target, key) { return key in target ? target[key] : noop; },
   set(target, key, value) {
     assert.notEqual(key, 'shadowBlur');
@@ -37,6 +37,7 @@ const { Road } = await import('../src/render/road.js');
 const { createCar, setCarPaint, updateBoostExhaust, createBarrierAssets, createBarrierInstance, setBarrierVariant, createCoinAssets, createCoinInstance, createNitroAssets, createNitroInstance, createAmmoAssets, createAmmoInstance, createRampAssets } = await import('../src/render/models/index.js');
 const { ChainBlast } = await import('../src/render/chainBlast.js');
 const { GameScene } = await import('../src/render/scene.js');
+const { EnemyMarkers } = await import('../src/render/enemyMarkers.js');
 const { barrierOverlapsCar } = await import('../src/game/collision.js');
 
 function calls(root) {
@@ -102,12 +103,15 @@ for (const variant of Object.values(barrierAssets.variants)) {
   const rule = OBSTACLES[variant.type];
   assert(Math.abs(bounds.max.y - bounds.min.y - rule.height) < 0.001);
   assert(Math.abs(bounds.min.y) < 0.001);
+  assert(Math.abs(bounds.min.x + bounds.max.x) < 0.001);
+  assert(Math.abs(bounds.min.z + bounds.max.z) < 0.001);
   assert(Math.abs(variant.halfWidth * 2 - rule.width) < 0.001);
   assert(Math.abs(variant.halfDepth * 2 - rule.depth) < 0.001);
-  if (['pursuer', 'truck', 'boss', 'weaver', 'seeker', 'sniper', 'ravager', 'harbinger'].includes(variant.type)) {
+  if (['gacha', 'beatbot', 'pursuer', 'truck', 'bomber', 'boss', 'weaver', 'seeker', 'sniper', 'ravager', 'harbinger'].includes(variant.type)) {
     assert(rule.width < WORLD.laneStep);
     assert(rule.height <= renderedCarHeight * 1.8);
-    assert(rule.depth >= (carBounds.max.z - carBounds.min.z) * WORLD.carScale * 0.9, 'Enemy cars must have comparable proportions');
+    if (variant.type === 'beatbot') assert(rule.depth < (carBounds.max.z - carBounds.min.z) * WORLD.carScale * 0.75);
+    else assert(rule.depth >= (carBounds.max.z - carBounds.min.z) * WORLD.carScale * 0.9, 'Enemy cars must have comparable proportions');
   } else {
     assert(rule.height < renderedCarHeight);
   }
@@ -144,6 +148,36 @@ for (const [width, height] of [[320, 568], [390, 844], [430, 932], [564, 846], [
   assert(playerRight.left - playerLeft.left > 14 && playerRight.left - playerLeft.left < 18, 'The car stays readable while leaving room in the lane');
 }
 
+// Hostile markers use pre-rendered badges, prioritise the closest enemies
+// and skip scenery/defeated enemies without adding Three.js meshes.
+{
+const markerCanvas = document.createElement('canvas');
+const markers = new EnemyMarkers(markerCanvas);
+markers.resize(390, 844, 1);
+cameraScene.resize(390, 844, 1);
+cameraScene.positionCamera();
+cameraScene.camera.updateMatrixWorld();
+const enemy = (type, x, z, extra = {}) => ({ type, x, z, active: true, health: 2, ...extra });
+const initialMarkerCanvases = canvases;
+const initialBlits = blits;
+markers.draw(cameraScene.camera, [
+  enemy('cone', 0, -5),
+  enemy('pursuer', -3.2, -10),
+  enemy('truck', 3.2, -14),
+  enemy('bomber', 0, -20),
+  enemy('sniper', 0, -30),
+  enemy('boss', 0, -9, { hit: true }),
+]);
+assert(markers.previousCount > 0 && markers.previousCount <= 3);
+assert.equal(markers.targets[0].type, 'pursuer');
+assert.equal(markers.targets[1].type, 'truck');
+assert.equal(markers.targets[2].type, 'bomber');
+assert(blits - initialBlits <= 3);
+markers.draw(cameraScene.camera, []);
+assert.equal(markers.previousCount, 0);
+assert.equal(canvases, initialMarkerCanvases);
+}
+
 const pooled = [
   createBarrierInstance(barrierAssets),
   createCoinInstance(createCoinAssets()),
@@ -151,7 +185,7 @@ const pooled = [
   createAmmoInstance(createAmmoAssets()),
 ];
 assert.deepEqual(pooled.map(calls), [3, 2, 4, 4]);
-for (const kind of ['cargo', 'tyre', 'fuel', 'pursuer', 'truck', 'boss', 'weaver', 'seeker', 'sniper', 'ravager', 'harbinger', 'debris']) {
+for (const kind of ['cargo', 'tyre', 'fuel', 'pursuer', 'truck', 'bomber', 'boss', 'weaver', 'seeker', 'sniper', 'ravager', 'harbinger', 'debris']) {
   const variant = setBarrierVariant(pooled[0], barrierAssets, kind);
   assert.equal(calls(pooled[0]), 3);
   assert(variant.halfWidth > 0 && variant.halfDepth > 0);

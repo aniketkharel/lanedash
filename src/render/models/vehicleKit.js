@@ -16,17 +16,17 @@ function buildKit(id) {
     geometry.translate(x, y, z);
     parts.push({ geometry, color });
   };
-  const dark = 0x272e38;
+  const dark = 0x43515d;
   for (const side of [-1, 1]) {
     const x = side * 0.38;
     switch (id) {
       case 'outlaw':
-        box(dark, 0.20, 0.12, 0.44, x, 0.81, -1.55);
-        tube(0xa9b5bf, 0.045, 0.43, x, 0.88, -1.85);
+        box(dark, 0.21, 0.07, 0.37, x, 0.88, -1.38);
+        box(0x768a9c, 0.16, 0.025, 0.22, x, 0.934, -1.38);
         break;
       case 'wraith':
-        box(0x554a79, 0.18, 0.16, 0.84, side * 0.53, 0.69, 0.02);
-        box(0xc4aaff, 0.055, 0.07, 0.65, side * 0.60, 0.79, 0.02);
+        box(0x554a79, 0.18, 0.16, 0.84, side * 0.80, 0.66, 0.02);
+        box(0xc4aaff, 0.055, 0.07, 0.65, side * 0.91, 0.73, 0.02);
         break;
       case 'volt':
         tube(dark, 0.13, 0.52, x, 1.07, 1.47);
@@ -37,12 +37,12 @@ function buildKit(id) {
         box(0xffe4a2, 0.10, 0.08, 0.10, x, 1.15, 1.78);
         break;
       case 'juggernaut':
-        box(0x48505a, 0.14, 0.34, 1.16, side * 0.56, 0.60, -0.05);
-        box(0xb8c5b0, 0.045, 0.19, 0.94, side * 0.64, 0.62, -0.05);
+        box(0x48505a, 0.14, 0.34, 1.16, side * 0.80, 0.60, -0.05);
+        box(0xb8c5b0, 0.045, 0.19, 0.94, side * 0.89, 0.62, -0.05);
         break;
     }
   }
-  return mergeColoredParts(parts);
+  return mergeColoredParts(parts, { inkWeight: 0.55 });
 }
 
 // One shared geometry batch and ink pass per vehicle. No part creation during movement.
@@ -53,7 +53,7 @@ export class VehicleKit {
     }
     const assets = kits.get('outlaw');
     this.mesh = new THREE.Mesh(assets.geometry, getVertexToonMaterial());
-    this.ink = createInkMesh(assets.edgeGeometry);
+    this.ink = createInkMesh(assets.edgeGeometry, 'vehicle');
     this.mesh.add(this.ink);
     car.add(this.mesh);
   }

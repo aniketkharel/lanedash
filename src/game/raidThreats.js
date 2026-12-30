@@ -7,9 +7,9 @@ export const BOSS_INFO = {
 };
 export const BOSS_TYPES = Object.keys(BOSS_INFO);
 export const isBossType = type => Object.hasOwn(BOSS_INFO, type);
-export const RAIDER_HP = { pursuer: 2, truck: 3, boss: 5, weaver: 1, seeker: 2, sniper: 2, ravager: 6, harbinger: 6 };
-export const RAIDER_REWARD = { pursuer: 8, truck: 18, boss: 30, weaver: 6, seeker: 12, sniper: 12, ravager: 36, harbinger: 34 };
-export const RAIDER_TYPES = ['pursuer', 'truck', 'boss', 'weaver', 'seeker', 'sniper', 'ravager', 'harbinger'];
+export const RAIDER_HP = { gacha: 3, beatbot: 1, pursuer: 2, truck: 3, bomber: 2, boss: 5, weaver: 1, seeker: 2, sniper: 2, ravager: 6, harbinger: 6 };
+export const RAIDER_REWARD = { gacha: 16, beatbot: 7, pursuer: 8, truck: 18, bomber: 14, boss: 30, weaver: 6, seeker: 12, sniper: 12, ravager: 36, harbinger: 34 };
+export const RAIDER_TYPES = ['gacha', 'beatbot', 'pursuer', 'truck', 'bomber', 'boss', 'weaver', 'seeker', 'sniper', 'ravager', 'harbinger'];
 
 export function planRaidEncounter(run, plan, time, options = {}) {
   if (!run.enabled || plan.setPiece || !plan.barriers.length) return;
@@ -26,24 +26,35 @@ export function planRaidEncounter(run, plan, time, options = {}) {
     const interval = options.bossInterval ?? 45;
     run.nextBoss = time + interval;
     if (time >= 120) run.nextBoss = Math.max(165, run.nextBoss);
+  } else if (options.arcade && (time < (run.nextArcadeEncounter ?? 12) || options.activeEnemies >= (options.difficulty > 0.65 ? 2 : 1))) {
+    return;
   } else if (time >= run.nextTruck) {
-    kind = 'truck';
+    kind = options.arcade ? 'gacha' : 'truck';
     run.nextTruck = time + 28;
   } else if (time >= run.nextPursuer) {
-    kind = 'pursuer';
+    kind = options.arcade ? 'beatbot' : 'pursuer';
     run.nextPursuer = time + 25;
   } else if (time >= run.nextWeaver) {
-    kind = 'weaver';
+    kind = options.arcade ? 'beatbot' : 'weaver';
     run.nextWeaver = time + 40;
-  } else if (time >= run.nextSeeker) {
+  } else if (options.arcade && time >= (run.nextBumper ?? 24)) {
+    kind = 'bumper';
+    run.nextBumper = time + 24;
+  } else if (time >= run.nextSeeker && (!options.arcade || options.difficulty >= 0.45)) {
     kind = 'seeker';
     run.nextSeeker = time + 45;
-  } else if (time >= run.nextSniper) {
+  } else if (time >= run.nextSniper && (!options.arcade || options.difficulty >= 0.65)) {
     kind = 'sniper';
     run.nextSniper = time + 50;
+  } else if (options.bombers !== false && time >= run.nextBomber && plan.barriers.length > 1) {
+    kind = 'bomber';
+    run.nextBomber = time + 35;
+    plan.barriers[1].kind = 'cargo';
   }
   if (!kind) return;
   obstacle.kind = kind;
+  if (options.arcade) run.nextArcadeEncounter = time + Math.max(5, 13 - (options.difficulty ?? 0) * 5 - Math.min(2, (options.score ?? 0) / 20000));
+  if (kind === 'bumper') return;
   // Encounter ammunition remains in the reachable safe lane and precedes the target.
   plan.ammo = { lane: plan.coinLane, z: obstacle.z + (isBossType(kind) ? 48 : 30), count: isBossType(kind) ? WORLD.ammoMagazine : 3 };
   if (isBossType(kind) && plan.barriers.length > 1) plan.barriers[1].kind = 'fuel';

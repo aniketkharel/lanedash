@@ -4,6 +4,7 @@ import { CONTRACTS } from '../../core/config.js';
 import { clamp } from '../../core/utils.js';
 import { PERK_TRACK } from '../../game/perks.js';
 import { RAID_SECONDS, SYNERGIES, UPGRADES, VEHICLES } from '../../game/roguelite.js';
+import { ROUTES } from '../../game/heist.js';
 import { BOSS_INFO, isBossType } from '../../game/raidThreats.js';
 
 const round = (value, digits = 3) => {
@@ -81,6 +82,10 @@ export class Hud {
     this.ui.shell.patch({ endlessBest });
   }
 
+  setHeistBest(heistBest) {
+    this.ui.shell.patch({ heistBest });
+  }
+
   setMutator(mutator, id) {
     this.ui.mutator.patch({
       id, name: mutator.name, tone: mutator.tone, desc: mutator.desc, active: id !== 'standard',
@@ -94,6 +99,7 @@ export class Hud {
   resetRun() {
     this.ui.race.reset();
     this.ui.raid.reset();
+    this.ui.heist.reset();
     this.ui.perk.reset();
     this.effects.reset();
     this.ui.result.reset();
@@ -165,14 +171,14 @@ export class Hud {
     });
   }
 
-  updateRaid(run, time, barriers, autoFire) {
-    this.ui.raid.patch({ enabled: run.enabled, fireLabel: run.enabled && autoFire ? 'AUTO FIRE' : 'FIRE' });
+  updateRaid(run, time, barriers, autoFire, upgradeReady = false) {
+    this.ui.raid.patch({ enabled: run.enabled, upgradeReady, fireLabel: run.enabled && autoFire ? 'AUTO FIRE' : 'FIRE' });
     if (!run.enabled) return;
     const remaining = Math.max(0, Math.ceil(RAID_SECONDS - time));
     const timer = remaining ? `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` : 'FINAL BOSS';
     const next = Math.max(0, Math.ceil(run.nextDraft - time));
     const status = `${timer}  ·  ${run.wallet} COINS`;
-    const upgrade = run.phaseTimer > 0 ? 'PHASING' : `UPGRADE IN ${next}s`;
+    const upgrade = run.phaseTimer > 0 ? 'PHASING' : run.offers.length ? '' : !Number.isFinite(next) ? 'ALL UPGRADES' : next > 0 ? `UPGRADE IN ${next}s` : '';
     const boss = barriers.find(barrier => barrier.active && !barrier.hit && !barrier.passed && isBossType(barrier.type));
     const pursuer = barriers.find(barrier => barrier.active && barrier.pursuit);
     const sniper = barriers.find(barrier => barrier.active && !barrier.hit && !barrier.passed && barrier.type === 'sniper');
@@ -185,9 +191,28 @@ export class Hud {
     this.ui.raid.patch({ time: status, upgrade, threat });
   }
 
-  showTitle(best, endlessBest = 0) {
+  updateHeist(run, lane, state) {
+    const enabled = run.enabled && state !== 'over';
+    const gate = enabled ? run.gate : null;
+    const previous = this.ui.heist.value;
+    const ids = gate?.options;
+    const options = ids && (previous.options[0]?.id !== ids[0] || !previous.options.length)
+      ? ids.map(id => ({ id, ...ROUTES[id] }))
+      : ids ? previous.options : previous.options.length ? [] : previous.options;
+    const challenge = enabled && run.challenge
+      ? `${run.challenge.route === 'chain' ? 'LINK 3 HAZARDS' : 'DESTROY THE TRUCK'} · ${Math.ceil(run.challenge.remaining)}s` : '';
+    this.ui.heist.patch({
+      enabled, salvage: run.salvage, options, lane: gate ? lane : 1,
+      checkpoint: Boolean(gate?.checkpoint),
+      distance: gate ? Math.max(0, Math.ceil(-gate.z / 5) * 5) : 0,
+      challenge,
+    });
+  }
+
+  showTitle(best, endlessBest = 0, heistBest = 0) {
     this.setBest(best);
     this.setEndlessBest(endlessBest);
+    this.setHeistBest(heistBest);
     this.setOverlay('title');
   }
 
@@ -196,8 +221,8 @@ export class Hud {
     return { text: `${objective.goal.label} · ${objective.completed ? 'GOAL COMPLETE' : objective.status}`, complete: objective.completed };
   }
 
-  showPausedObjective(objective) {
-    this.ui.pause.patch({ objective: this.objectiveView(objective) });
+  showPausedObjective(objective, upgrade = false) {
+    this.ui.pause.patch({ objective: this.objectiveView(objective), upgrade });
   }
 
   showGameOver({
@@ -216,6 +241,7 @@ export class Hud {
     endless = false,
     mutator = null,
     runMode = 'raid',
+    heist = null,
     goalsCompleted = [],
     medal = null,
     newMedal = false,
@@ -240,7 +266,8 @@ export class Hud {
     const next = perks?.next;
     const contractDef = contract || CONTRACTS.standard;
     this.ui.result.patch({
-      title: rogue?.victory ? 'RAID CLEARED' : endless ? 'ENDLESS END' : 'WIPEOUT',
+      title: heist?.outcome === 'extracted' ? 'EXTRACTED' : rogue?.victory ? (heist ? 'HEIST CLEARED' : 'RAID CLEARED') : endless ? 'ENDLESS END' : 'WIPEOUT',
+      heist,
       score, best, isNewBest, distance, coins, closeCalls, nitros, smashed,
       daily: dailyRun ? `DAILY BEST ${dailyBest}` : '',
       weekly,

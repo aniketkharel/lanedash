@@ -1,14 +1,16 @@
 import * as THREE from 'three';
+import { ENEMY_INTEL } from '../../game/compendium.js';
 import { OBSTACLES } from '../../core/config.js';
 import { createBarricadeGeometry } from './barricade.js';
 import { createConeGeometry } from './cone.js';
+import { createColoredGeometryBuilder } from './coloredGeometry.js';
 import { createChevronGeometry } from './chevron.js';
 import { createRoadblockGeometry } from './roadblock.js';
 import { createCargoGeometry, createFuelGeometry, createTyreGeometry } from './chainProps.js';
 import { createRaiderGeometry } from './raider.js';
 import { createDebrisGeometry } from './debris.js';
 import { getShadowGeometry, getShadowMaterial, getVertexToonMaterial } from './shared.js';
-import { createInkGeometry, createInkMesh } from '../ink.js';
+import { createInkGeometry, createInkMesh, getInkMaterial } from '../ink.js';
 
 function prepareVariant(geometry, type) {
   geometry.computeBoundingBox();
@@ -17,14 +19,24 @@ function prepareVariant(geometry, type) {
   const heightScale = rule.height / (geometry.boundingBox.max.y - geometry.boundingBox.min.y);
   const depthScale = rule.depth / (geometry.boundingBox.max.z - geometry.boundingBox.min.z);
   geometry.scale(widthScale, heightScale, depthScale);
-  geometry.translate(0, -geometry.boundingBox.min.y, 0);
+  const bounds = geometry.boundingBox;
+  geometry.translate(-(bounds.min.x + bounds.max.x) / 2, -bounds.min.y, -(bounds.min.z + bounds.max.z) / 2);
+  const vehicle = Object.hasOwn(ENEMY_INTEL, type);
   return {
-    type,
+    type, vehicle,
     geometry,
-    edgeGeometry: createInkGeometry(new THREE.EdgesGeometry(geometry, 34), type === 'cone' || type === 'conePair' ? 0.55 : 0.82),
+    edgeGeometry: createInkGeometry(new THREE.EdgesGeometry(geometry, 34), vehicle ? 0.56 : type === 'cone' || type === 'conePair' ? 0.55 : 0.82),
     halfWidth: (geometry.boundingBox.max.x - geometry.boundingBox.min.x) / 2,
     halfDepth: (geometry.boundingBox.max.z - geometry.boundingBox.min.z) / 2,
   };
+}
+
+function createBumperGeometry() {
+  const b = createColoredGeometryBuilder();
+  b.box(0x24404f, 1.45, 0.2, 1.2, 0, 0.1, 0);
+  b.plate(0x6af1d5, [[-0.67,-0.20],[0.67,-0.20],[0,0.30]], 0.45, 0, 0.30, 0);
+  b.box(0xffd66b, 0.80, 0.10, 0.10, 0, 0.23, 0.56);
+  return b.build({ compact: true });
 }
 
 export function createBarrierAssets() {
@@ -40,7 +52,11 @@ export function createBarrierAssets() {
       tyre: prepareVariant(createTyreGeometry(), 'tyre'),
       fuel: prepareVariant(createFuelGeometry(), 'fuel'),
       pursuer: prepareVariant(createRaiderGeometry('pursuer'), 'pursuer'),
+      bumper: prepareVariant(createBumperGeometry(), 'bumper'),
+      gacha: prepareVariant(createRaiderGeometry('gacha'), 'gacha'),
+      beatbot: prepareVariant(createRaiderGeometry('beatbot'), 'beatbot'),
       truck: prepareVariant(createRaiderGeometry('truck'), 'truck'),
+      bomber: prepareVariant(createRaiderGeometry('bomber'), 'bomber'),
       boss: prepareVariant(createRaiderGeometry('boss'), 'boss'),
       weaver: prepareVariant(createRaiderGeometry('weaver'), 'weaver'),
       seeker: prepareVariant(createRaiderGeometry('seeker'), 'seeker'),
@@ -60,6 +76,7 @@ export function setBarrierVariant(root, assets, kind) {
   const { fill, edges, shadow } = root.userData;
   fill.geometry = variant.geometry;
   edges.geometry = variant.edgeGeometry;
+  edges.material = getInkMaterial(variant.vehicle ? 'vehicle' : 'default');
   shadow.scale.set(variant.halfWidth * 3, 1, Math.max(0.9, variant.halfDepth * 2.6));
   return variant;
 }

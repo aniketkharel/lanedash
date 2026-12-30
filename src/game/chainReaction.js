@@ -3,6 +3,7 @@ import { WORLD } from '../core/config.js';
 export const CHAIN_RULES = { maxHits: 4, bonusPerLink: 40, poolSize: WORLD.roundPool };
 
 const MOTION = {
+  bumper: { range: 6, arc: 0.4, spin: 5 },
   cone: { range: 9, arc: 0.95, spin: 11 },
   conePair: { range: 9, arc: 0.85, spin: 9 },
   cargo: { range: 38, arc: 0.65, spin: 6 },

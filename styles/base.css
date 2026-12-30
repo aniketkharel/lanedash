@@ -113,6 +113,14 @@ button {
   z-index: 1;
 }
 
+.layer-enemy-markers {
+  z-index: 6;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+.stage[data-state="playing"] .layer-enemy-markers { visibility: visible; }
+
 .fx {
   position: absolute;
   inset: 0;

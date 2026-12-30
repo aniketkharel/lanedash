@@ -1,75 +1,88 @@
 <script>
+  import Icon from "./Icon.svelte";
   import { immediateAction } from "../controllers/input.js";
   import { replayAnimation } from "../controllers/effects.js";
-  let { race, raid, perk, actions, effects } = $props();
+  import RoutePanel from "./RoutePanel.svelte";
+  let { race, raid, perk, actions, effects, heist } = $props();
 </script>
 
 <header class="hud" id="hud">
-  <div class="hud-top">
-    <div class={["mult", { max: $race.max }]} id="multBox">
-      <div class="mult-main">
-        <span class="mult-value" id="mult" {@attach replayAnimation(effects, 'mult', 'pop')}>x{$race.multiplier}</span>
-        <span
-          class="style-chip"
-          id="styleChip" {@attach replayAnimation(effects, 'rank', 'rankup')}
-          data-rank={$race.rank}
-          role="img"
-          aria-label={`Style rank ${$race.rank}`}
-        >
-          <span class="style-letter" id="styleRank">{$race.rank}</span>
-          <span class="style-info"
-            ><span class="style-label">STYLE</span
-            ><span class="style-bar" aria-hidden="true"
-              ><i id="styleBar" style:transform={`scaleX(${$race.styleFill})`}></i></span
-          ></span>
+  <div class="hud-upper">
+    <div class="hud-top">
+      <div class={["mult", { max: $race.max }]} id="multBox">
+        <div class="mult-main">
+          <span class="mult-value" id="mult" {@attach replayAnimation(effects, 'mult', 'pop')}>x{$race.multiplier}</span>
+          <span
+            class="style-chip"
+            id="styleChip" {@attach replayAnimation(effects, 'rank', 'rankup')}
+            data-rank={$race.rank}
+            role="img"
+            aria-label={`Style rank ${$race.rank}`}
+          >
+            <span class="style-letter" id="styleRank">{$race.rank}</span>
+            <span class="style-info"
+              ><span class="style-label">STYLE</span
+              ><span class="style-bar" aria-hidden="true"
+                ><i id="styleBar" style:transform={`scaleX(${$race.styleFill})`}></i></span
+            ></span>
+          </span>
+        </div>
+        <span class="mult-bar" aria-hidden="true"
+          ><i id="multBar" style:transform={`scaleX(${$race.streakFill})`}></i
+        ></span>
+        <span class="streak-row" id="streakRow" hidden={!$race.streak && !$race.shield}>
+          <span class="streak-chip" id="streakChip" {@attach replayAnimation(effects, 'streak', 'pop')} hidden={!$race.streak}
+             aria-label={`Streak ${$race.streak}`}><Icon name="streak" size={14} /><b id="streakCount">{$race.streak}</b></span
+          >
+          <span class="shield-chip" id="shieldChip" {@attach replayAnimation(effects, 'shield', 'pop')} hidden={!$race.shield} aria-label={`Shield charges ${$race.shield}`}><Icon name="shield" size={14} /> {$race.shield}</span>
         </span>
       </div>
-      <span class="mult-bar" aria-hidden="true"
-        ><i id="multBar" style:transform={`scaleX(${$race.streakFill})`}></i
-      ></span>
-      <span class="streak-row" id="streakRow" hidden={!$race.streak && !$race.shield}>
-        <span class="streak-chip" id="streakChip" {@attach replayAnimation(effects, 'streak', 'pop')} hidden={!$race.streak}
-          >STREAK <b id="streakCount">{$race.streak}</b></span
-        >
-        <span class="shield-chip" id="shieldChip" {@attach replayAnimation(effects, 'shield', 'pop')} hidden={!$race.shield}>{$race.shield > 1 ? `SHIELD ×${$race.shield}` : "SHIELD"}</span>
-      </span>
+
+      <div class="score-wrap">
+        <span class="score-label">SCORE</span>
+        <span class="score" id="score" {@attach replayAnimation(effects, 'bump', 'bump')}>{$race.score}</span>
+        <div class="score-tags">
+          <span class={["best-delta", { ahead: $race.bestDelta >= 0 && $race.bestDelta !== null, behind: $race.bestDelta < 0 }]} id="bestDelta" hidden={$race.bestDelta === null}>{$race.bestDelta >= 0 ? "+" : ""}{$race.bestDelta} vs best</span>
+          <span class="contract-tag" id="contractTag" hidden={!$race.contractName} data-tone={$race.contractTone}>{$race.contractName}</span>
+        </div>
+        <div class="raid-status" id="raidStatus" hidden={!$raid.enabled}>
+          <span id="raidTime">{$raid.time}</span>
+          <span id="raidUpgrade" hidden={$heist.options.length > 0 || !$raid.upgrade}>{$raid.upgrade}</span>
+          <span id="raidThreat" hidden={!$raid.threat}>{$raid.threat}</span>
+          {#if $heist.enabled}<span class="heist-salvage"><Icon name="salvage" size={13} /> {$heist.salvage} AT RISK</span>{/if}
+          {#if $heist.challenge}<span class="heist-challenge">{$heist.challenge}</span>{/if}
+        </div>
+        <div class="perk-track" id="perkTrack" hidden={!$perk.enabled}>
+          <div class="perk-caption">
+            <span id="perkNextName">{$perk.name}</span>
+            <span id="perkNextDistance">{$perk.remaining}</span>
+          </div>
+          <div
+            class="perk-line"
+            id="perkProgress"
+            role="progressbar"
+            aria-label="Run perk progress"
+            aria-valuemin="0"
+            aria-valuemax="100"
+            aria-valuenow={$perk.percent} aria-valuetext={`${$perk.name}, ${$perk.remaining}`}
+          >
+            <i class="perk-fill" id="perkFill" style:transform={`scaleX(${$perk.percent / 100})`}></i>
+            <span class="perk-nodes" aria-hidden="true"
+              >{#each [0, 1, 2, 3, 4, 5] as index}<i class={{ on: index < $perk.unlocked, next: index === $perk.unlocked }}></i>{/each}</span>
+          </div>
+        </div>
+      </div>
+      <div aria-hidden="true"></div>
     </div>
 
-    <div class="score-wrap">
-      <span class="score-label">SCORE</span>
-      <span class="score" id="score" {@attach replayAnimation(effects, 'bump', 'bump')}>{$race.score}</span>
-      <div class="score-tags">
-        <span class={["best-delta", { ahead: $race.bestDelta >= 0 && $race.bestDelta !== null, behind: $race.bestDelta < 0 }]} id="bestDelta" hidden={$race.bestDelta === null}>{$race.bestDelta >= 0 ? "+" : ""}{$race.bestDelta} vs best</span>
-        <span class="contract-tag" id="contractTag" hidden={!$race.contractName} data-tone={$race.contractTone}>{$race.contractName}</span>
-      </div>
-      <div class="raid-status" id="raidStatus" hidden={!$raid.enabled}>
-        <span id="raidTime">{$raid.time}</span>
-        <span id="raidUpgrade">{$raid.upgrade}</span>
-        <span id="raidThreat" hidden={!$raid.threat}>{$raid.threat}</span>
-      </div>
-      <div class="perk-track" id="perkTrack" hidden={!$perk.enabled}>
-        <div class="perk-caption">
-          <span id="perkNextName">{$perk.name}</span>
-          <span id="perkNextDistance">{$perk.remaining}</span>
-        </div>
-        <div
-          class="perk-line"
-          id="perkProgress"
-          role="progressbar"
-          aria-label="Run perk progress"
-          aria-valuemin="0"
-          aria-valuemax="100"
-          aria-valuenow={$perk.percent} aria-valuetext={`${$perk.name}, ${$perk.remaining}`}
-        >
-          <i class="perk-fill" id="perkFill" style:transform={`scaleX(${$perk.percent / 100})`}></i>
-          <span class="perk-nodes" aria-hidden="true"
-            >{#each [0, 1, 2, 3, 4, 5] as index}<i class={{ on: index < $perk.unlocked, next: index === $perk.unlocked }}></i>{/each}</span>
-        </div>
-      </div>
-    </div>
-    <div aria-hidden="true"></div>
+    <RoutePanel {heist} />
   </div>
 
+  {#if $raid.upgradeReady}
+    <button type="button" class="upgrade-pick" id="upgradePickBtn" onclick={(event) => { event.currentTarget.blur(); actions.upgrade(); }}>
+      <Icon name="upgrade" size={17} /> <strong>CHOOSE UPGRADE</strong><kbd class="desktop-only">U</kbd>
+    </button>
+  {/if}
   <div class="hud-bottom">
     <button
       type="button"

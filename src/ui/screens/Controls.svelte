@@ -1,6 +1,10 @@
 <script>
+  import Icon from "../components/Icon.svelte";
+  import MenuTabs from "../components/MenuTabs.svelte";
   let { shell, settings, actions } = $props();
   let capturing = $state('');
+  let section = $state('drive');
+  const sections = [{ id: 'drive', label: 'Driving' }, { id: 'shortcuts', label: 'Shortcuts' }];
 
   const DEFAULTS = { left: 'KeyA', right: 'KeyD', boost: 'Space', fire: 'KeyF' };
   const LABELS = { KeyA: 'A', KeyB: 'B', KeyC: 'C', KeyD: 'D', KeyE: 'E', KeyF: 'F', KeyG: 'G', KeyQ: 'Q',
@@ -11,6 +15,10 @@
 
   $effect(() => {
     const action = capturing;
+    if ($shell.overlay !== "controls") {
+      if (action) capturing = "";
+      return;
+    }
     if (!action) return;
     const onKey = (event) => {
       event.preventDefault();
@@ -25,24 +33,26 @@
 
 <section
   id="controlsScreen"
-  class="overlay overlay-menu"
+  class="overlay overlay-menu sectioned-menu"
   data-menu-screen="controls"
   aria-label="Controls"
   inert={$shell.overlay !== "controls"}
 >
-  <div class="menu-shell">
-    <header class="menu-header">
+  <div class="menu-shell sectioned-shell">
+    <header class="sectioned-header">
+      <h2>Controls</h2>
       <button
         type="button"
-        class="menu-back"
+        class="menu-back icon-back" aria-label="Back" title="Back"
         data-menu-back onclick={() => actions.back()}
         data-initial-focus
       >
-        <span aria-hidden="true">←</span> Back
+        <Icon name="back" size={21} />
       </button>
-      <h2>Controls</h2>
     </header>
+    <MenuTabs label="Controls sections" options={sections} active={section} onselect={id => { capturing = ""; section = id; }} />
     <div class="menu-card controls-card">
+      {#if section === "drive"}
       <div class="control-row">
         <span>Steer</span>
         <div class="control-binding">
@@ -67,6 +77,13 @@
           <small>Tap ammo or enable Auto fire in Settings · A on gamepad</small>
         </div>
       </div>
+      {:else}
+      <div class="control-row">
+        <span>Upgrade</span>
+        <div class="control-binding">
+          <kbd>U</kbd><small>Tap Choose Upgrade when available</small>
+        </div>
+      </div>
       <div class="control-row">
         <span>Pause</span>
         <div class="control-binding">
@@ -86,6 +103,7 @@
           <kbd>M</kbd><small>Tap sound</small>
         </div>
       </div>
+      {/if}
     </div>
   </div>
 </section>

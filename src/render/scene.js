@@ -5,9 +5,10 @@ import { Road } from './road.js';
 import { SpeedLines } from './speedLines.js';
 import { AdaptiveQuality } from './quality.js';
 import { setInkViewport } from './ink.js';
+import { EnemyMarkers } from './enemyMarkers.js';
 
 export class GameScene {
-  constructor(canvas) {
+  constructor(canvas, markerCanvas = null) {
     this.renderer = new THREE.WebGLRenderer({
       canvas,
       antialias: true,
@@ -31,6 +32,7 @@ export class GameScene {
     this.shakeAmp = 0;
     this.reduceMotion = false;
     this.projectVector = new THREE.Vector3();
+    this.enemyMarkers = markerCanvas ? new EnemyMarkers(markerCanvas) : null;
 
     this.buildLights();
     this.road = new Road(this.scene);
@@ -82,6 +84,7 @@ export class GameScene {
     setInkViewport(w, h);
     this.renderer.setPixelRatio(dpr * this.quality.scale);
     this.renderer.setSize(w, h, false);
+    this.enemyMarkers?.resize(w, h, dpr);
 
     const aspect = w / h;
     this.aspect = aspect;
@@ -136,6 +139,7 @@ export class GameScene {
 
     this.positionCamera(sx, sy, srx, sry, srz);
     this.renderer.render(this.scene, this.camera);
+    this.enemyMarkers?.draw(this.camera, this.enemyBarriers);
   }
 
   positionCamera(sx = 0, sy = 0, srx = 0, sry = 0, srz = 0) {

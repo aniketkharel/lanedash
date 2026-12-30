@@ -165,12 +165,16 @@ export const OBSTACLES = {
   fuel: { width: 0.88, height: 1.04, depth: 0.88, unlock: 0.24, weightStart: 4, weightEnd: 9, pass: 6, closeCall: 20, smash: 35 },
   pursuer: { width: 1.68, height: 1.38, depth: 3.35, unlock: Infinity, pass: 12, closeCall: 30, smash: 90 },
   truck: { width: 1.9, height: 1.64, depth: 3.9, unlock: Infinity, pass: 15, closeCall: 35, smash: 150 },
+  bomber: { width: 1.88, height: 1.48, depth: 3.8, unlock: Infinity, pass: 14, closeCall: 35, smash: 130 },
   boss: { width: 2.05, height: 1.98, depth: 4.35, unlock: Infinity, pass: 20, closeCall: 45, smash: 300 },
   weaver: { width: 1.52, height: 1.24, depth: 3.2, unlock: Infinity, pass: 10, closeCall: 25, smash: 70 },
   seeker: { width: 1.72, height: 1.4, depth: 3.4, unlock: Infinity, pass: 13, closeCall: 32, smash: 100 },
   sniper: { width: 1.66, height: 1.44, depth: 3.35, unlock: Infinity, pass: 12, closeCall: 28, smash: 85 },
   ravager: { width: 1.78, height: 1.9, depth: 4.2, unlock: Infinity, pass: 22, closeCall: 48, smash: 320 },
   harbinger: { width: 2.1, height: 2.0, depth: 4.4, unlock: Infinity, pass: 21, closeCall: 46, smash: 310 },
+  gacha: { width: 1.88, height: 1.65, depth: 3.9, unlock: Infinity, pass: 10, closeCall: 25, smash: 120 },
+  beatbot: { width: 1.45, height: 1.25, depth: 2.25, unlock: Infinity, pass: 10, closeCall: 30, smash: 80 },
+  bumper: { width: 1.45, height: 0.55, depth: 1.2, unlock: Infinity, pass: 5, closeCall: 25, smash: 30 },
   debris: { width: 1.4, height: 1.05, depth: 1.25, unlock: Infinity, pass: 6, closeCall: 15, smash: 25 },
 };
 

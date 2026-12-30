@@ -1,4 +1,5 @@
 <script>
+  import Icon from "../components/Icon.svelte";
   let { shell, daily, actions } = $props();
   let streakLabel = $derived($daily.streak === 1 ? '1 DAY STREAK' : `${$daily.streak} DAY STREAK`);
   let streakNextLabel = $derived(
@@ -19,11 +20,11 @@
     <header class="menu-header">
       <button
         type="button"
-        class="menu-back"
+        class="menu-back icon-back" title="Back"
         data-menu-back onclick={() => actions.back()}
         aria-label="Back to main menu"
       >
-        <span aria-hidden="true">←</span> Back
+        <Icon name="back" size={21} />
       </button>
       <h2>Daily</h2>
     </header>

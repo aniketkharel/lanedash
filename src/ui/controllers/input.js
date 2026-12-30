@@ -191,6 +191,9 @@ export class Input {
         case 'Escape':
           this.handlers.pause?.();
           break;
+        case 'KeyU':
+          this.handlers.upgrade?.();
+          break;
         case 'KeyM':
           this.handlers.mute?.();
           break;
