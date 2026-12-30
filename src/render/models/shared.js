@@ -80,6 +80,12 @@ export function createGlowMaterial(color, opacity) {
 }
 
 let vertexToonMaterial = null;
+let pickupMaterial = null;
+
+export function getPickupMaterial() {
+  if (!pickupMaterial) pickupMaterial = new THREE.MeshBasicMaterial({ vertexColors: true });
+  return pickupMaterial;
+}
 
 export function getVertexToonMaterial() {
   if (!vertexToonMaterial) {

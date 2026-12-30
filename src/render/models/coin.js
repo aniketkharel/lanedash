@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { COLORS } from '../../core/config.js';
-import { getVertexToonMaterial, mergeColoredParts } from './shared.js';
+import { getPickupMaterial, mergeColoredParts } from './shared.js';
 import { createInkMesh } from '../ink.js';
 
 export function createCoinAssets() {
@@ -31,7 +31,7 @@ export function createCoinAssets() {
   return {
     geometry,
     edgeGeometry,
-    fillMaterial: getVertexToonMaterial(),
+    fillMaterial: getPickupMaterial(),
   };
 }
 

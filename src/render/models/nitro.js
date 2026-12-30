@@ -4,7 +4,7 @@ import {
   createGlowMaterial,
   getShadowGeometry,
   getShadowMaterial,
-  getVertexToonMaterial,
+  getPickupMaterial,
   mergeColoredParts,
 } from './shared.js';
 import { createInkMesh } from '../ink.js';
@@ -42,7 +42,7 @@ export function createNitroAssets() {
     [
       { geometry: base, color: 0x151b28 },
       { geometry: body, color: COLORS.nitroBody },
-      { geometry: band, color: COLORS.gold },
+      { geometry: band, color: 0xd2faff },
       { geometry: shoulder, color: COLORS.nitroBody },
       { geometry: neck, color: 0x9aa7ba },
       { geometry: valve, color: 0x9aa7ba },
@@ -55,7 +55,7 @@ export function createNitroAssets() {
   return {
     geometry,
     edgeGeometry,
-    fillMaterial: getVertexToonMaterial(),
+    fillMaterial: getPickupMaterial(),
     shadowGeometry: getShadowGeometry(),
     shadowMaterial: getShadowMaterial(),
     glowMaterial: createGlowMaterial(COLORS.nitroBody, 0.26),

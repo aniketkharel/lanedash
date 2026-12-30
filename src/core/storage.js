@@ -21,7 +21,7 @@ export function loadTouchSteering() {
     if (Object.hasOwn(TOUCH_STEERING, raw)) return raw;
     const value = Number(raw);
     if (!Number.isFinite(value) || value <= 0) return 'balanced';
-    return value < 0.85 ? 'gentle' : value >= 1.65 ? 'quick' : 'balanced';
+    return value < 0.85 ? 'gentle' : value >= 2.25 ? 'rapid' : value >= 1.65 ? 'quick' : 'balanced';
   } catch { return 'balanced'; }
 }
 
@@ -44,6 +44,19 @@ export function saveBest(value) {
   } catch {
     return;
   }
+}
+
+// Raid records have a fixed extraction objective and different scoring rules.
+// Keep the original endless records on the device for older builds.
+export function loadRaidBest() {
+  try {
+    const value = Number(window.localStorage.getItem('scattershift.raidBest'));
+    return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+  } catch { return 0; }
+}
+
+export function saveRaidBest(value) {
+  try { window.localStorage.setItem('scattershift.raidBest', String(value)); } catch {}
 }
 
 export function loadMuted() {
@@ -140,6 +153,15 @@ export function saveBestRun(profile) {
   saveJson(BEST_RUN_KEY, profile);
 }
 
+export function loadRaidBestRun() {
+  const value = loadJson('scattershift.raidBestRun', null);
+  return value && Array.isArray(value.samples) && Number.isFinite(value.score) ? value : null;
+}
+
+export function saveRaidBestRun(profile) {
+  saveJson('scattershift.raidBestRun', profile);
+}
+
 export function loadDailyState() {
   return loadJson(DAILY_KEY, null);
 }
@@ -149,7 +171,7 @@ export function saveDailyState(state) {
 }
 
 export function defaultProfile() {
-  return { closeCalls: 0, smashed: 0, boostsUsed: 0, bestStyleRank: 0, runs: 0, objectiveRuns: 0, objectivesCompleted: 0, masteryRuns: 0, unlocked: [], medals: { endless: {} } };
+  return { closeCalls: 0, smashed: 0, boostsUsed: 0, bestStyleRank: 0, runs: 0, objectiveRuns: 0, objectivesCompleted: 0, masteryRuns: 0, unlocked: [], medals: { endless: {}, raid: {} } };
 }
 
 export function loadProfile() {
@@ -168,6 +190,7 @@ export function loadProfile() {
     unlocked: Array.isArray(saved.unlocked) ? saved.unlocked.filter((id) => typeof id === 'string') : [],
     medals: {
       endless: saved.medals && typeof saved.medals.endless === 'object' && saved.medals.endless ? { ...saved.medals.endless } : {},
+      raid: saved.medals && typeof saved.medals.raid === 'object' && saved.medals.raid ? { ...saved.medals.raid } : {},
     },
   };
 }

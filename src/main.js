@@ -1,11 +1,12 @@
 import { Sfx } from './audio/sfx.js';
-import { TOUCH_STEERING, VIEW, horizonForAspect } from './core/config.js';
+import { VIEW, horizonForAspect } from './core/config.js';
 import { Game } from './game/game.js';
 import { Backdrop } from './render/backdrop.js';
 import { GameScene } from './render/scene.js';
 import { Hud } from './ui/hud.js';
 import { bindActionButton, Input } from './ui/input.js';
 import { Menus } from './ui/menus.js';
+import { setupSteeringSettings } from './ui/steeringSettings.js';
 import { registerOffline, setupInstall } from './ui/install.js';
 
 function showFatal(message) {
@@ -91,21 +92,7 @@ function init() {
   if (window.screen?.orientation?.addEventListener) window.screen.orientation.addEventListener('change', onOrientationChange);
   else window.addEventListener('orientationchange', onOrientationChange);
 
-  const steeringButtons = Array.from(stage.querySelectorAll('[data-touch-steering]'));
-  const steeringHint = document.getElementById('touchSteeringHint');
-  const syncSteering = () => {
-    for (const button of steeringButtons) {
-      button.setAttribute('aria-pressed', String(button.dataset.touchSteering === input.touchSteering));
-    }
-    steeringHint.textContent = TOUCH_STEERING[input.touchSteering].description;
-  };
-  for (const button of steeringButtons) {
-    button.addEventListener('click', () => {
-      input.setTouchSteering(button.dataset.touchSteering);
-      syncSteering();
-    });
-  }
-  syncSteering();
+  setupSteeringSettings(stage, input);
 
   const bindClick = (id, action, immediateTouch = false) => {
     bindActionButton(document.getElementById(id), action, immediateTouch);

@@ -6,7 +6,7 @@ export function createChevronGeometry(direction) {
   const ink = COLORS.barrierDark;
   const right = direction === 'right';
   const sign = right ? 1 : -1;
-  const color = right ? COLORS.barrierBlue : COLORS.barrierRed;
+  const color = COLORS.barrierRed;
   const points = [[-0.55, 0.443], [0.09, 0.443], [0.55, 0], [0.09, -0.443], [-0.55, -0.443], [-0.09, 0]];
 
   // Keep the existing road mount beneath the supplied low-poly sign face.

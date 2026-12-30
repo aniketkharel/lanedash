@@ -25,9 +25,12 @@ export class ChainReaction {
     this.onRelease = onRelease;
     this.onRamp = onRamp;
     this.slots = Array.from({ length: CHAIN_RULES.poolSize }, () => ({ carrier: null, target: null }));
+    this.reset();
   }
 
   reset() {
+    this.maxHits = CHAIN_RULES.maxHits;
+    this.fuelRange = 7;
     for (const slot of this.slots) {
       slot.carrier = null;
       slot.target = null;
@@ -35,12 +38,12 @@ export class ChainReaction {
   }
 
   findTarget(source, direction) {
-    const range = MOTION[source.type].range;
+    const range = source.type === 'fuel' ? Math.max(MOTION.fuel.range, this.fuelRange) : MOTION[source.type].range;
     let target = null;
     let best = Infinity;
     for (const barrier of this.barriers) {
-      if (barrier === source || !intact(barrier) || barrier.z > -8) continue;
-      const dx = barrier.x - source.x;
+      if (barrier === source || !intact(barrier) || barrier.health > 0 || barrier.z > -8) continue;
+      const dx = (barrier.homeX ?? barrier.x) - (source.homeX ?? source.x);
       const dz = source.z - barrier.z;
       if (dz < -3 || dz > range) continue;
       const duration = Math.min(0.72, 0.22 + Math.abs(dz) / 80);
@@ -58,7 +61,7 @@ export class ChainReaction {
   }
 
   strike(source, steer = 0) {
-    if (!intact(source)) return;
+    if (!intact(source) || !MOTION[source.type]) return;
     const slot = this.slots.find((item) => item.carrier === null);
     if (!slot) {
       this.onHit(source, 1, false);
@@ -72,7 +75,7 @@ export class ChainReaction {
   begin(slot, source, steer) {
     const motion = MOTION[source.type];
     slot.hits += 1;
-    const moving = slot.hits < CHAIN_RULES.maxHits;
+    const moving = slot.hits < this.maxHits;
     this.onHit(source, slot.hits, moving);
     if (source.type === 'barricade') this.onRamp(source);
     if (!moving) {
@@ -81,9 +84,10 @@ export class ChainReaction {
       return;
     }
 
-    let direction = source.x < -0.1 ? 1 : source.x > 0.1 ? -1 : Math.sign(steer) || 1;
+    const laneX = source.homeX ?? source.x;
+    let direction = laneX < -0.1 ? 1 : laneX > 0.1 ? -1 : Math.sign(steer) || 1;
     let target = this.findTarget(source, direction);
-    if (source.x === 0 && (!steer || source.type === 'fuel')) {
+    if (laneX === 0 && (!steer || source.type === 'fuel')) {
       const other = this.findTarget(source, -direction);
       if (other && (!target || Math.abs(other.z - source.z) < Math.abs(target.z - source.z))) {
         target = other;
@@ -93,11 +97,16 @@ export class ChainReaction {
 
     if (source.type === 'fuel') {
       for (const barrier of this.barriers) {
-        if (slot.hits >= CHAIN_RULES.maxHits - (target ? 1 : 0) || barrier === target || !intact(barrier)) continue;
-        if (barrier.z > -8 || Math.abs(barrier.z - source.z) > 7) continue;
-        if (Math.abs(barrier.x - source.x) > WORLD.laneStep + 0.1) continue;
+        if (slot.hits >= this.maxHits - (target ? 1 : 0) || barrier === target || !intact(barrier) || barrier.health > 0) continue;
+        if (barrier.z > -8 || Math.abs(barrier.z - source.z) > this.fuelRange) continue;
+        if (Math.abs(barrier.x - source.x) > WORLD.laneStep * (this.fuelRange > 7 ? 2 : 1) + 0.1) continue;
         slot.hits += 1;
         this.onHit(barrier, slot.hits, false);
+        if (this.fuelRange > 7) {
+          barrier.vx = (source.x - barrier.x) * 4;
+          barrier.vz = (source.z - barrier.z) * 3;
+          barrier.vy = 3;
+        }
         if (barrier.type === 'barricade') this.onRamp(barrier);
       }
     }

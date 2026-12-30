@@ -609,6 +609,8 @@
 .toast.pink {
   color: #ff8fbd;
 }
+.toast.ammo-tone { color: #8ff3a6; }
+.toast.nitro-tone { color: #78dfff; }
 
 .toast.show {
   animation: toast-rise 0.95s cubic-bezier(0.2, 0.75, 0.25, 1) both;
@@ -783,3 +785,36 @@
 .contract-tag[hidden] { display: none; }
 .contract-tag[data-tone="gold"] { color: var(--gold); border-color: rgba(255, 211, 92, 0.35); }
 .contract-tag[data-tone="pink"] { color: #ff9ac4; border-color: rgba(255, 95, 158, 0.38); }
+
+/* Compact raid HUD: one colour per action, segmented charges and stable controls. */
+.hud-bottom { grid-template-columns: 1fr auto 1fr; align-items: center; gap: 8px; }
+.hud-bottom .boost-btn, .hud-bottom .fire-btn {
+  display: flex; flex-wrap: wrap; align-content: center; justify-content: center;
+  gap: 4px 6px; min-height: 52px; min-width: 86px; max-width: 118px;
+  padding: 6px 9px; border-radius: 9px; background: #121a22ed;
+}
+.hud-bottom .boost-btn { color: #62e9e3; grid-column: 1; grid-row: 1; justify-self: start; }
+.hud-bottom .fire-btn { color: #8fe8a1; grid-column: 3; grid-row: 1; justify-self: end; }
+.hud-bottom .speed-chip { grid-column: 2; grid-row: 1; justify-self: center; }
+.hud-bottom .action-icon { width: 18px; height: 18px; flex: none; }
+.hud-bottom .nitro-charges { order: 3; width: 100%; min-height: 4px; gap: 3px; }
+.hud-bottom .nitro-slot { display: block; flex: 1; height: 4px; width: auto; border-radius: 2px; background: #3c4c55; filter: none; }
+.hud-bottom .nitro-slot.on { background: #60f5eb; animation: none; }
+.hud-bottom .boost-btn.active { background: #16484a; border-color: #60f5eb; }
+.hud-bottom .boost-btn.active .nitro-slot.on { animation: none; }
+.hud-bottom .boost-hint, .hud-bottom .boost-state { font-size: 9px; letter-spacing: 0.04em; }
+.hud-bottom .fire-btn.has-ammo { border-color: #7cda91; background: #18392b; }
+.hud-bottom .fire-count b { font-size: 16px; }
+.hud-bottom .fire-btn:not(.has-ammo) { opacity: .75; }
+.hud-bottom .auto-fire-badge { width: 100%; font-size: 9px; color: #aff7bd; letter-spacing: .08em; }
+.hud-bottom .auto-fire-badge[hidden] { display: none; }
+.raid-status { display: grid; justify-items: center; gap: 3px; font-size: 11px; font-weight: 700; color: #f1f4e7; white-space: nowrap; text-shadow: 0 1px 3px #05070b; }
+.raid-status[hidden], .raid-status [hidden] { display: none; }
+#raidUpgrade { color: #a3e8c9; font-size: 10px; letter-spacing: .06em; }
+#raidThreat { color: #ff9a75; font-size: 11px; }
+.stage[data-state="draft"] .hud { opacity: .45; visibility: visible; }
+.stage[data-state="draft"] .hud button { pointer-events: none; }
+.raid-result { color: #a6f1b9; font-size: 12px; line-height: 1.4; padding: 8px; background: #152b23; border: 1px solid #426b4d; border-radius: 6px; }
+.raid-result[hidden] { display: none; }
+.raid-garage-btn[hidden] { display: none; }
+.touch-coach { font-size: 11px; letter-spacing: .035em; padding: 8px 10px; }

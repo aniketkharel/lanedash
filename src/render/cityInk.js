@@ -1,7 +1,7 @@
 const WINDOW_TINTS = {
   warm: [255, 214, 150, 0.86],
-  pink: [255, 137, 177, 0.8],
-  teal: [92, 233, 218, 0.8],
+  pink: [244, 196, 145, 0.8],
+  teal: [166, 208, 224, 0.8],
 };
 
 export function backdropCanvas(width, height, dpr) {

@@ -34,7 +34,8 @@ export function pickupOverlapsCar(pickup, carX) {
 }
 
 export function roundHitsBarrier(round, barrier) {
-  if (Math.abs(barrier.x - round.x) > 0.05) return false;
+  const tolerance = barrier.type === 'tyre' || barrier.health > 0 ? 0.45 : 0.05;
+  if (Math.abs(barrier.x - round.x) > tolerance) return false;
   const halfDepth = barrier.halfDepth ?? WORLD.barrierHalfDepth;
   const previousRelative = round.prevZ - barrier.prevZ - halfDepth;
   const relative = round.z - barrier.z - halfDepth;

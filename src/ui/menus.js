@@ -1,6 +1,7 @@
 import { CAR_PAINTS } from '../core/config.js';
 import { masteryRank, masteryTarget } from '../game/objectives.js';
 import { medalForScore } from '../game/medals.js';
+import { VEHICLES } from '../game/roguelite.js';
 
 const ROOT_SCREENS = ['title', 'pause', 'over'];
 const NAVIGATION = {
@@ -37,6 +38,35 @@ export class Menus {
     this.dailyBest = document.getElementById('dailyBest');
     this.dailyMedalTarget = document.getElementById('dailyMedalTarget');
     this.dailyGoals = document.getElementById('dailyGoals');
+    this.autoFireSwitch = document.getElementById('settingsAutoFire');
+    this.autoFireValue = document.getElementById('autoFireValue');
+    this.vehicleOptions = document.getElementById('vehicleOptions');
+    this.vehicleHint = document.getElementById('vehicleHint');
+    this.autoFireSwitch.addEventListener('click', () => {
+      this.game.setAutoFire(!this.game.autoFire);
+      this.syncAutoFire();
+    });
+    for (const [id, vehicle] of Object.entries(VEHICLES)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'vehicle-choice';
+      button.dataset.vehicle = id;
+      const name = document.createElement('strong');
+      name.textContent = vehicle.name;
+      const ability = document.createElement('small');
+      ability.textContent = vehicle.ability;
+      const cost = document.createElement('span');
+      cost.className = 'vehicle-cost';
+      button.append(name, ability, cost);
+      button.addEventListener('click', () => {
+        const selected = this.game.selectVehicle(id);
+        this.syncVehicles();
+        this.vehicleHint.textContent = selected ? vehicle.ability : this.game.state !== 'title'
+          ? 'Choose your vehicle before starting a raid.' : `Need ${vehicle.cost - this.game.garage.coins} more coins.`;
+        this.syncPaint();
+      });
+      this.vehicleOptions.append(button);
+    }
     for (const button of stage.querySelectorAll('[data-menu-target]')) {
       button.addEventListener('click', () => this.open(button.dataset.menuTarget));
     }
@@ -93,6 +123,8 @@ export class Menus {
       this.paintOptions.append(button);
     }
     this.syncAudio();
+    this.syncAutoFire();
+    this.syncVehicles();
     this.syncHaptics();
     this.syncPaint();
     this.syncDaily();
@@ -112,8 +144,12 @@ export class Menus {
     if (screen === 'settings') {
       this.syncAudio();
       this.syncHaptics();
+      this.syncAutoFire();
     }
-    if (screen === 'garage') this.syncPaint();
+    if (screen === 'garage') {
+      this.syncPaint();
+      this.syncVehicles();
+    }
     if (screen === 'daily') this.syncDaily();
     if (screen === 'exit') this.game.exit();
     this.game.hud.setOverlay(screen);
@@ -145,6 +181,24 @@ export class Menus {
     this.volumeValue.textContent = `${percent}%`;
     this.soundSwitch.setAttribute('aria-checked', String(!this.game.muted));
     this.soundValue.textContent = this.game.muted ? 'Off' : 'On';
+  }
+
+  syncAutoFire() {
+    this.autoFireSwitch.setAttribute('aria-checked', String(this.game.autoFire));
+    this.autoFireValue.textContent = this.game.autoFire ? 'On' : 'Off';
+  }
+
+  syncVehicles() {
+    const garage = this.game.garage;
+    this.game.hud.updateGarage(garage);
+    for (const button of this.vehicleOptions.querySelectorAll('button')) {
+      const id = button.dataset.vehicle;
+      const owned = garage.owned.has(id);
+      const selected = garage.selected === id;
+      button.setAttribute('aria-pressed', String(selected));
+      button.querySelector('.vehicle-cost').textContent = selected ? 'EQUIPPED' : owned ? 'EQUIP' : `${VEHICLES[id].cost} COINS`;
+    }
+    this.vehicleHint.textContent = VEHICLES[garage.selected].ability;
   }
 
   syncHaptics() {
@@ -247,6 +301,7 @@ export class Menus {
     if (code === 'Escape') {
       event.preventDefault();
       if (event.repeat) return true;
+      if (screen === 'draft') return true;
       if (screen === 'pause') this.game.resume();
       else if (screen === 'over') this.home();
       else if (screen === 'title') this.open('exit');

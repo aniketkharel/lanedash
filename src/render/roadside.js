@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WORLD } from '../core/config.js';
 import { mergeColoredParts } from './models/shared.js';
 
 const SECTION_LENGTH = 38;
@@ -38,19 +39,19 @@ function grass(parts, x, z, scale) {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geometry.computeVertexNormals();
-  parts.push({ geometry, color: 0x687b62 });
+  parts.push({ geometry, color: 0x569e88 });
 }
 
 function rock(parts, x, z, scale) {
   const geometry = new THREE.DodecahedronGeometry(1, 0);
   geometry.scale(scale * 1.25, scale * 0.62, scale * 0.85);
   geometry.rotateY(x * 0.6).translate(x, scale * 0.34, z);
-  parts.push({ geometry, color: 0x55565c });
+  parts.push({ geometry, color: 0x77698f });
 }
 
 function shrub(parts, x, z, scale) {
   for (const [offset, rise, color] of [
-    [-0.5, 0.44, 0x344a43], [0.25, 0.58, 0x526456], [0.65, 0.36, 0x3d5248],
+    [-0.5, 0.44, 0x26685e], [0.25, 0.58, 0x479b79], [0.65, 0.36, 0x317c70],
   ]) {
     const geometry = new THREE.IcosahedronGeometry(scale, 0);
     geometry.scale(0.72, rise, 0.67).translate(x + offset * scale, rise * scale * 0.6, z);
@@ -64,7 +65,7 @@ function palm(parts, x, z, height, lean) {
   const trunkLength = Math.hypot(height, lean);
   const trunk = new THREE.CylinderGeometry(0.11, 0.21, trunkLength, 7, 1);
   trunk.rotateZ(trunkAngle).translate(x + lean * 0.5, height * 0.5, z);
-  parts.push({ geometry: trunk, color: 0x796253 });
+  parts.push({ geometry: trunk, color: 0x9b795e });
   for (let i = 1; i < 7; i += 1) {
     const t = i / 7;
     const radius = 0.21 - t * 0.1 + 0.008;
@@ -106,7 +107,7 @@ function palm(parts, x, z, height, lean) {
       for (const point of [b, c, e, c, f, e]) dark.push(point.x, point.y, point.z);
     }
   }
-  for (const [positions, color] of [[light, 0x71826b], [dark, 0x38564b]]) {
+  for (const [positions, color] of [[light, 0x65b68d], [dark, 0x25746c]]) {
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
     geometry.computeVertexNormals();
@@ -137,12 +138,12 @@ function serviceStop(parts, x, z) {
   const front = x - side * 2.2;
   const canopy = front - side * 1.15;
   shadow(parts, x, z, 4.5, 3.4);
-  addBox(parts, x, 1.25, z, 4.3, 2.5, 5.7, 0x69636a);
+  addBox(parts, x, 1.25, z, 4.3, 2.5, 5.7, 0x64587f);
   addBox(parts, x, 2.58, z, 4.65, 0.25, 6.1, INK);
-  addBox(parts, front, 1.28, z - 1.4, 0.055, 1.3, 1.9, 0xb6a489);
+  addBox(parts, front, 1.28, z - 1.4, 0.055, 1.3, 1.9, 0xe0b98b);
   addBox(parts, front, 1.06, z + 1.35, 0.06, 1.95, 1.2, 0x383c49);
-  addBox(parts, canopy, 2.93, z, 2.8, 0.28, 6.3, 0x454a53);
-  addBox(parts, canopy - side * 1.38, 2.91, z, 0.12, 0.13, 6.3, 0x879f91);
+  addBox(parts, canopy, 2.93, z, 2.8, 0.28, 6.3, 0x373451);
+  addBox(parts, canopy - side * 1.38, 2.91, z, 0.12, 0.13, 6.3, 0x75bcb1);
   for (const offset of [-2.1, 2.1]) {
     addBox(parts, canopy - side * 0.95, 1.4, z + offset, 0.15, 2.8, 0.15, INK);
     addBox(parts, canopy, 0.68, z + offset * 0.68, 0.36, 1.36, 0.48, 0x81776a);
@@ -152,7 +153,7 @@ function serviceStop(parts, x, z) {
   const signZ = z + 5;
   addBox(parts, signX, 1.23, signZ, 0.15, 2.46, 0.15, INK);
   addBox(parts, signX, 2.6, signZ, 0.95, 0.92, 0.13, INK);
-  addBox(parts, signX, 2.6, signZ + 0.075, 0.82, 0.79, 0.025, 0x637c75);
+  addBox(parts, signX, 2.6, signZ + 0.075, 0.82, 0.79, 0.025, 0x6d6897);
   addBox(parts, signX - 0.09, 2.54, signZ + 0.1, 0.32, 0.43, 0.025, 0xe3ca9c);
   addBox(parts, signX - 0.09, 2.65, signZ + 0.12, 0.21, 0.14, 0.02, INK);
   addBox(parts, signX + 0.15, 2.53, signZ + 0.1, 0.09, 0.31, 0.025, 0xe3ca9c);
@@ -162,8 +163,8 @@ function serviceStop(parts, x, z) {
 function sectionGeometry(variant) {
   const parts = [];
   if (variant === 0) {
-    groundPatch(parts, -9.0, -5, 2.7, 6.0, 0x4d5047);
-    groundPatch(parts, 10.5, -12, 3.3, 5.5, 0x49534a);
+    groundPatch(parts, -9.0, -5, 2.7, 6.0, 0x494568);
+    groundPatch(parts, 10.5, -12, 3.3, 5.5, 0x40546a);
     palm(parts, -7.4, -9, 6.6, 0.72);
     streetlamp(parts, 6.3, 11);
     shrub(parts, 10.5, -13, 0.88);
@@ -172,16 +173,16 @@ function sectionGeometry(variant) {
     rock(parts, -10.2, 8, 0.8);
     rock(parts, -12.1, 11, 0.48);
   } else if (variant === 1) {
-    groundPatch(parts, 10, 3, 4.3, 7.0, 0x465648);
-    groundPatch(parts, -13.4, -9, 6.3, 6.2, 0x56504b);
+    groundPatch(parts, 10, 3, 4.3, 7.0, 0x45566a);
+    groundPatch(parts, -13.4, -9, 6.3, 6.2, 0x594966);
     palm(parts, 8.4, 3, 7.1, -0.7);
     streetlamp(parts, -6.4, 12);
     serviceStop(parts, -13.4, -9);
     shrub(parts, 12.5, -13, 1.05);
     grass(parts, 6.9, 11, 1.0);
   } else {
-    groundPatch(parts, -10.2, 10, 4.8, 5.5, 0x49554b);
-    groundPatch(parts, 10.7, 7, 3.8, 5.7, 0x53524b);
+    groundPatch(parts, -10.2, 10, 4.8, 5.5, 0x44546c);
+    groundPatch(parts, 10.7, 7, 3.8, 5.7, 0x514969);
     streetlamp(parts, 6.5, -9);
     palm(parts, -9.3, 12, 5.8, -0.45);
     rock(parts, 9.4, 6, 1.15);
@@ -191,6 +192,14 @@ function sectionGeometry(variant) {
     grass(parts, 7.5, 12, 0.88);
   }
 
+  // The compositions were authored beside a 5.1-unit shoulder. Move each
+  // side outward with the road while preserving the prop dimensions and spacing.
+  const shoulderOffset = WORLD.shoulderOuterX - 5.1;
+  for (const part of parts) {
+    part.geometry.computeBoundingBox();
+    const { min, max } = part.geometry.boundingBox;
+    part.geometry.translate(Math.sign(min.x + max.x) * shoulderOffset, 0, 0);
+  }
   const { geometry } = mergeColoredParts(parts, { outline: false });
   // Bake subtle face shading once, so props can use a single unlit material.
   const colors = geometry.attributes.color;

@@ -34,7 +34,7 @@ globalThis.document = {
 const THREE = await import('three');
 const { Backdrop } = await import('../src/render/backdrop.js');
 const { Road } = await import('../src/render/road.js');
-const { createCar, setCarPaint, updateBoostExhaust, createBarrierAssets, createBarrierInstance, setBarrierVariant, createCoinAssets, createCoinInstance, createNitroAssets, createNitroInstance, createAmmoAssets, createAmmoInstance } = await import('../src/render/models/index.js');
+const { createCar, setCarPaint, updateBoostExhaust, createBarrierAssets, createBarrierInstance, setBarrierVariant, createCoinAssets, createCoinInstance, createNitroAssets, createNitroInstance, createAmmoAssets, createAmmoInstance, createRampAssets } = await import('../src/render/models/index.js');
 const { ChainBlast } = await import('../src/render/chainBlast.js');
 const { GameScene } = await import('../src/render/scene.js');
 const { barrierOverlapsCar } = await import('../src/game/collision.js');
@@ -76,9 +76,17 @@ const barrierAssets = createBarrierAssets();
 const carBounds = car.userData.paintGeometry.boundingBox ?? (car.userData.paintGeometry.computeBoundingBox(), car.userData.paintGeometry.boundingBox);
 const renderedCarHeight = (carBounds.max.y - carBounds.min.y) * WORLD.carScale;
 const renderedCarWidth = (carBounds.max.x - carBounds.min.x) * WORLD.carScale;
-assert(renderedCarWidth < WORLD.laneStep * 0.8);
+assert(renderedCarWidth >= WORLD.laneStep * 0.48 && renderedCarWidth <= WORLD.laneStep * 0.56, 'Buggy should occupy roughly half a lane');
+assert(renderedCarWidth / 2 <= WORLD.carCollisionHalfWidth + 0.12, 'Exposed tyres must stay close to the collision envelope');
+assert(carBounds.min.z * WORLD.carScale >= WORLD.carFrontZ - 0.12);
+assert(carBounds.max.z * WORLD.carScale <= WORLD.carRearZ + 0.18);
 assert.deepEqual(WORLD.laneDividers, [-WORLD.laneStep / 2, WORLD.laneStep / 2]);
 assert.equal(WORLD.edgeLineX, WORLD.laneStep * 1.5);
+assert(WORLD.carMaxX + renderedCarWidth / 2 < WORLD.edgeLineX, 'The outer steering limit must leave room for the tyres');
+const rampGeometry = createRampAssets().geometry;
+rampGeometry.computeBoundingBox();
+assert(Math.abs(rampGeometry.boundingBox.max.x - rampGeometry.boundingBox.min.x - WORLD.rampWidth) < 0.001);
+assert(WORLD.laneRampWidth < WORLD.laneStep);
 for (const variant of Object.values(barrierAssets.variants)) {
   const bounds = variant.geometry.boundingBox;
   const rule = OBSTACLES[variant.type];
@@ -86,10 +94,16 @@ for (const variant of Object.values(barrierAssets.variants)) {
   assert(Math.abs(bounds.min.y) < 0.001);
   assert(Math.abs(variant.halfWidth * 2 - rule.width) < 0.001);
   assert(Math.abs(variant.halfDepth * 2 - rule.depth) < 0.001);
-  assert(rule.height < renderedCarHeight);
+  if (['pursuer', 'truck', 'boss'].includes(variant.type)) {
+    assert(rule.width < WORLD.laneStep);
+    assert(rule.height <= renderedCarHeight * 1.8);
+    assert(rule.depth >= (carBounds.max.z - carBounds.min.z) * WORLD.carScale * 0.9, 'Enemy cars must have comparable proportions');
+  } else {
+    assert(rule.height < renderedCarHeight);
+  }
   for (const lane of [0, 2]) {
     const barrier = { x: WORLD.lanes[lane], z: 0, halfWidth: variant.halfWidth, halfDepth: variant.halfDepth };
-    assert(!barrierOverlapsCar(barrier, Math.sign(barrier.x) * 0.5), 'Middle lane must have steering tolerance');
+    assert(!barrierOverlapsCar(barrier, Math.sign(barrier.x) * 0.9), 'Middle lane must have generous steering tolerance');
     assert(barrierOverlapsCar(barrier, barrier.x));
   }
 }
@@ -109,11 +123,15 @@ for (const [width, height] of [[320, 568], [390, 844], [430, 932], [564, 846], [
   cameraScene.resize(width, height, 1, horizonForAspect(width / height));
   const left = cameraScene.projectPoint(-WORLD.roadHalf, 0, 0);
   const right = cameraScene.projectPoint(WORLD.roadHalf, 0, 0);
-  assert(right.left - left.left > 82 && right.left - left.left < 88);
+  assert(right.left - left.left > 87 && right.left - left.left < 92);
   const bumper = cameraScene.projectPoint(0, 0, WORLD.carRearZ);
   assert(bumper.top >= 73 && bumper.top <= 80);
   const side = cameraScene.projectPoint(WORLD.carMaxX + renderedCarWidth / 2, 0.6, 0);
   assert(side.left < 95);
+  const rearWheelZ = 1.39 * WORLD.carScale;
+  const playerLeft = cameraScene.projectPoint(-renderedCarWidth / 2, 0.42 * WORLD.carScale, rearWheelZ);
+  const playerRight = cameraScene.projectPoint(renderedCarWidth / 2, 0.42 * WORLD.carScale, rearWheelZ);
+  assert(playerRight.left - playerLeft.left > 14 && playerRight.left - playerLeft.left < 18, 'The car stays readable while leaving room in the lane');
 }
 
 const pooled = [
@@ -123,7 +141,7 @@ const pooled = [
   createAmmoInstance(createAmmoAssets()),
 ];
 assert.deepEqual(pooled.map(calls), [3, 2, 4, 4]);
-for (const kind of ['cargo', 'tyre', 'fuel']) {
+for (const kind of ['cargo', 'tyre', 'fuel', 'pursuer', 'truck', 'boss']) {
   const variant = setBarrierVariant(pooled[0], barrierAssets, kind);
   assert.equal(calls(pooled[0]), 3);
   assert(variant.halfWidth > 0 && variant.halfDepth > 0);
@@ -162,7 +180,19 @@ assert.equal(roadside.length, 3);
 assert(roadside.every((mesh) => mesh.isInstancedMesh && mesh.count === 3));
 const roadsideGeometries = roadside.map((mesh) => mesh.geometry);
 const before = roadside[0].instanceMatrix.array.slice();
+const daylight = sampleDayCycle(75);
+assert.equal(daylight.sky1, 0x1d5fc9);
+assert.equal(daylight.groundColor, 0x487e79);
+for (const time of [0, 37.5, 75, 112.5, 149]) {
+  const theme = sampleDayCycle(time);
+  assert.equal(theme.sunStripes, 0);
+  assert((theme.sky1 & 255) > ((theme.sky1 >> 16) & 255), 'Every phase keeps a blue sky base');
+  assert(((theme.groundColor >> 8) & 255) >= (theme.groundColor & 255), 'The ground stays in the jade palette');
+}
+road.applyTheme(sampleDayCycle(0));
+const nightPosts = road.postMesh.instanceColor.array.slice();
 road.applyTheme(sampleDayCycle(75));
+assert.notDeepEqual(road.postMesh.instanceColor.array, nightPosts, 'Night reflectors use their own muted colours');
 const offset = road.asphaltTexture.offset.y;
 road.update(30);
 assert.notEqual(road.asphaltTexture.offset.y, offset);

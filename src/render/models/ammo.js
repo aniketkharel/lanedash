@@ -4,53 +4,36 @@ import {
   createGlowMaterial,
   getShadowGeometry,
   getShadowMaterial,
-  getVertexToonMaterial,
+  getPickupMaterial,
   mergeColoredParts,
 } from './shared.js';
 import { createInkMesh } from '../ink.js';
 
-function makeBulletParts(x, z) {
-  const rim = new THREE.CylinderGeometry(0.094, 0.098, 0.06, 8, 1, false);
-  rim.translate(x, 0.03, z);
-
-  const casing = new THREE.CylinderGeometry(0.086, 0.086, 0.28, 8, 1, true);
-  casing.translate(x, 0.19, z);
-
-  const profile = [
-    new THREE.Vector2(0, 0),
-    new THREE.Vector2(0.086, 0),
-    new THREE.Vector2(0.086, 0.03),
-    new THREE.Vector2(0.078, 0.085),
-    new THREE.Vector2(0.062, 0.135),
-    new THREE.Vector2(0.042, 0.185),
-    new THREE.Vector2(0, 0.24),
-  ];
-  const tip = new THREE.LatheGeometry(profile, 8);
-  tip.rotateY(Math.PI / 8);
-  tip.translate(x, 0.33, z);
-
-  return [
-    { geometry: rim, color: 0xd5a13a },
-    { geometry: casing, color: COLORS.brass },
-    { geometry: tip, color: COLORS.olive },
-  ];
-}
-
 export function createAmmoAssets() {
-  const parts = [...makeBulletParts(-0.17, 0), ...makeBulletParts(0, 0.04), ...makeBulletParts(0.17, 0)];
-  for (const part of parts) part.geometry.scale(1.18, 1.18, 1.18);
-  const { geometry, edgeGeometry } = mergeColoredParts(
-    parts,
-    { edgeThreshold: 28, inkWeight: 0.72 },
-  );
-
+  const parts = [];
+  const box = (color, w, h, d, x, y, z) => {
+    const geometry = new THREE.BoxGeometry(w, h, d);
+    geometry.translate(x, y, z);
+    parts.push({ geometry, color });
+  };
+  // A green supply case is distinct from the circular gold coin and blue nitro.
+  box(COLORS.ammoCase, 0.84, 0.58, 0.36, 0, 0.31, 0);
+  box(COLORS.ammoDark, 0.92, 0.14, 0.41, 0, 0.62, 0);
+  box(COLORS.ammoMark, 0.22, 0.07, 0.16, 0, 0.75, 0);
+  for (const side of [-1, 1]) {
+    box(COLORS.ammoDark, 0.63, 0.38, 0.025, 0, 0.30, side * 0.19);
+    for (const x of [-0.18, 0, 0.18]) {
+      box(COLORS.ammoMark, 0.075, 0.25, 0.025, x, 0.30, side * 0.21);
+    }
+  }
+  const { geometry, edgeGeometry } = mergeColoredParts(parts, { edgeThreshold: 28, inkWeight: 0.72 });
   return {
     geometry,
     edgeGeometry,
-    fillMaterial: getVertexToonMaterial(),
+    fillMaterial: getPickupMaterial(),
     shadowGeometry: getShadowGeometry(),
     shadowMaterial: getShadowMaterial(),
-    glowMaterial: createGlowMaterial(COLORS.gold, 0.24),
+    glowMaterial: createGlowMaterial(COLORS.ammoCase, 0.38),
   };
 }
 
@@ -70,7 +53,6 @@ export function createAmmoInstance(assets) {
   fill.add(createInkMesh(assets.edgeGeometry));
   spinner.add(fill);
   spinner.position.y = 0.34;
-
   root.add(shadow, glow, spinner);
   root.userData.spinner = spinner;
   root.userData.baseY = 0.34;

@@ -1,6 +1,7 @@
 import { CONTRACTS } from '../core/config.js';
 import { clamp } from '../core/utils.js';
 import { PERK_TRACK } from '../game/perks.js';
+import { RAID_SECONDS, UPGRADES, VEHICLES } from '../game/roguelite.js';
 
 const round = (value, digits = 3) => {
   const factor = 10 ** digits;
@@ -31,6 +32,16 @@ export class Hud {
     this.perkProgress = document.getElementById('perkProgress');
     this.perkFill = document.getElementById('perkFill');
     this.perkNodes = Array.from(this.perkTrack.querySelectorAll('.perk-nodes i'));
+    this.raidStatus = document.getElementById('raidStatus');
+    this.raidTime = document.getElementById('raidTime');
+    this.raidUpgrade = document.getElementById('raidUpgrade');
+    this.raidThreat = document.getElementById('raidThreat');
+    this.autoFireBadge = document.getElementById('autoFireBadge');
+    this.draftOptions = document.getElementById('draftOptions');
+    this.draftBuild = document.getElementById('draftBuild');
+    this.raidResult = document.getElementById('raidResult');
+    this.raidGarageBtn = document.getElementById('raidGarageBtn');
+    this.resultTitle = document.getElementById('resultTitle');
 
     this.boostBtn = document.getElementById('boostBtn');
     this.boostIcons = Array.from(document.querySelectorAll('#boostIcons .nitro-slot'));
@@ -134,8 +145,8 @@ export class Hud {
       coin: { count: 5, colors: ['#ffd35c', '#fff1b8', '#ffb84d'], spread: 60, size: 5 },
       tier: { count: 14, colors: ['#ff7fb2', '#ffd35c', '#7ff7e7'], spread: 130, size: 7 },
       close: { count: 9, colors: ['#3ef2d6', '#c7fff8'], spread: 105, size: 6 },
-      nitro: { count: 9, colors: ['#3ef2d6', '#8ffbf0', '#ffd35c'], spread: 95, size: 6 },
-      ammo: { count: 7, colors: ['#ffd35c', '#d9e58a'], spread: 75, size: 5 },
+      nitro: { count: 9, colors: ['#28bbff', '#8de5ff', '#e4faff'], spread: 95, size: 6 },
+      ammo: { count: 7, colors: ['#64ed8b', '#c7ffd6'], spread: 75, size: 5 },
       boost: { count: 16, colors: ['#ffd35c', '#fff2b8', '#3ef2d6'], spread: 150, size: 7 },
       smash: { count: 12, colors: ['#ff8a5c', '#ffd35c', '#ff5661'], spread: 125, size: 7 },
       hit: { count: 10, colors: ['#ff5661', '#ffb0a8'], spread: 110, size: 7 },
@@ -243,6 +254,7 @@ export class Hud {
     this.bestDeltaEl.hidden = true;
     this.contractTag.hidden = true;
     this.perkTrack.hidden = true;
+    this.raidStatus.hidden = true;
     this.runPerks.hidden = true;
     this.runObjective.hidden = true;
     this.pausedObjective.hidden = true;
@@ -256,7 +268,7 @@ export class Hud {
     window.clearTimeout(this.toastTimer);
     this.toastQueue.length = 0;
     this.toastBusy = false;
-    this.toastEl.classList.remove('show', 'teal', 'gold', 'pink');
+    this.toastEl.classList.remove('show', 'teal', 'gold', 'pink', 'ammo-tone', 'nitro-tone');
     this.toastEl.textContent = '';
   }
 
@@ -294,7 +306,7 @@ export class Hud {
 
   showToast({ text, tone, icon }) {
     this.toastBusy = true;
-    this.toastEl.classList.remove('show', 'teal', 'gold', 'pink');
+    this.toastEl.classList.remove('show', 'teal', 'gold', 'pink', 'ammo-tone', 'nitro-tone');
     void this.toastEl.offsetWidth;
     this.toastEl.textContent = '';
     if (icon) {
@@ -304,10 +316,10 @@ export class Hud {
       this.toastEl.append(image);
     }
     this.toastEl.append(text);
-    this.toastEl.classList.add('show', tone);
+    this.toastEl.classList.add('show', icon === 'ammo' ? 'ammo-tone' : icon === 'nitro' ? 'nitro-tone' : tone);
     window.clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => {
-      this.toastEl.classList.remove('show', 'teal', 'gold', 'pink');
+      this.toastEl.classList.remove('show', 'teal', 'gold', 'pink', 'ammo-tone', 'nitro-tone');
       this.toastBusy = false;
       if (this.toastQueue.length) this.showToast(this.toastQueue.shift());
     }, 880);
@@ -508,6 +520,68 @@ export class Hud {
     }
   }
 
+  updateGarage(garage) {
+    document.getElementById('garageCoins').textContent = String(garage.coins);
+  }
+
+  showDraft(run, choose) {
+    this.draftOptions.replaceChildren();
+    for (const id of run.offers) {
+      const upgrade = UPGRADES[id];
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'draft-choice';
+      button.dataset.upgrade = id;
+      const symbol = document.createElement('span');
+      symbol.className = 'upgrade-symbol';
+      symbol.textContent = upgrade.symbol;
+      symbol.setAttribute('aria-hidden', 'true');
+      const text = document.createElement('span');
+      const title = document.createElement('strong');
+      title.textContent = `${upgrade.name} · LV ${run.level(id) + 1}`;
+      const detail = document.createElement('small');
+      detail.textContent = upgrade.detail;
+      text.append(title, detail);
+      button.append(symbol, text);
+      button.addEventListener('click', () => choose(id), { once: true });
+      this.draftOptions.append(button);
+    }
+    this.draftBuild.textContent = Object.entries(run.levels)
+      .filter(([, level]) => level > 0).map(([id, level]) => `${UPGRADES[id].name} ×${level}`).join(' · ');
+  }
+
+  updateRaid(run, time, barriers, autoFire) {
+    this.raidStatus.hidden = !run.enabled;
+    const fireLabel = run.enabled && autoFire ? 'AUTO FIRE' : 'FIRE';
+    if (this.cache.fireLabel !== fireLabel) {
+      this.autoFireBadge.textContent = fireLabel;
+      this.cache.fireLabel = fireLabel;
+    }
+    if (!run.enabled) return;
+    const remaining = Math.max(0, Math.ceil(RAID_SECONDS - time));
+    const timer = remaining ? `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}` : 'FINAL BOSS';
+    const next = Math.max(0, Math.ceil(run.nextDraft - time));
+    const status = `${timer}  ·  ${run.wallet} COINS`;
+    const upgrade = run.phaseTimer > 0 ? 'PHASING' : `UPGRADE IN ${next}s`;
+    const boss = barriers.find(barrier => barrier.active && !barrier.hit && !barrier.passed && barrier.type === 'boss');
+    const pursuer = barriers.find(barrier => barrier.active && barrier.pursuit);
+    const threat = run.warningLane >= 0 ? `DODGE · ${['LEFT', 'MIDDLE', 'RIGHT'][run.warningLane]} LANE`
+      : boss ? `ARMOURED BOSS  ${boss.health}/${boss.maxHealth} HP` : pursuer ? 'PURSUER BEHIND YOU' : '';
+    if (this.cache.raidStatus !== status) {
+      this.raidTime.textContent = status;
+      this.cache.raidStatus = status;
+    }
+    if (this.cache.raidUpgrade !== upgrade) {
+      this.raidUpgrade.textContent = upgrade;
+      this.cache.raidUpgrade = upgrade;
+    }
+    if (this.cache.raidThreat !== threat) {
+      this.raidThreat.textContent = threat;
+      this.raidThreat.hidden = !threat;
+      this.cache.raidThreat = threat;
+    }
+  }
+
   showTitle(best) {
     this.setBest(best);
     this.setOverlay('title');
@@ -543,7 +617,21 @@ export class Hud {
     unlocks = [],
     perks = null,
     objective = null,
+    rogue = null,
+    garageEarned = 0,
+    garage = null,
   }) {
+    this.resultTitle.textContent = rogue?.victory ? 'RAID CLEARED' : 'WIPEOUT';
+    this.raidResult.hidden = !rogue;
+    this.raidGarageBtn.hidden = !rogue;
+    if (rogue) {
+      const build = Object.entries(rogue.levels).filter(([, level]) => level > 0)
+        .map(([id, level]) => `${UPGRADES[id].name} ×${level}`).join(' · ');
+      const next = Object.entries(VEHICLES).find(([id]) => !garage.owned.has(id))?.[1];
+      const progression = next ? garage.coins >= next.cost ? `${next.name} ready to unlock` : `${next.name} ${garage.coins}/${next.cost} coins` : 'All vehicles unlocked';
+      this.raidResult.textContent = `${VEHICLES[rogue.vehicle].name} · +${garageEarned} coins · ${rogue.bosses} bosses${build ? ` | ${build}` : ''}`;
+      this.raidGarageBtn.textContent = progression;
+    }
     this.finalScore.textContent = String(score);
     this.finalBest.textContent = String(best);
     this.newBest.classList.toggle('show', isNewBest);
@@ -557,7 +645,7 @@ export class Hud {
     this.runHighlights.hidden = highlights.length === 0;
     this.runHighlights.textContent = highlights.join(' · ');
 
-    this.runPerks.hidden = !perks?.enabled;
+    this.runPerks.hidden = Boolean(rogue) || !perks?.enabled;
     if (perks?.enabled) {
       const next = perks.next;
       this.runPerkName.textContent = next ? `Next perk · ${next.name}` : 'All perks unlocked';

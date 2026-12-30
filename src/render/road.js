@@ -12,7 +12,7 @@ function makeGroundTexture() {
   canvas.width = 256;
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#d5d5d5';
+  ctx.fillStyle = '#e0e0e0';
   ctx.fillRect(0, 0, 256, 256);
   const rng = mulberry32(0x4703);
   for (let i = 0; i < 100; i += 1) {
@@ -20,6 +20,20 @@ function makeGroundTexture() {
     const y = rng() * 256;
     ctx.fillStyle = rng() < 0.5 ? '#c8c8c8' : '#e0e0e0';
     ctx.fillRect(x, y, 3 + rng() * 16, 1 + rng() * 2);
+  }
+  // Sparse pen hatching gives the shoulder texture motion without another mesh.
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(30, 24, 45, 0.16)';
+  ctx.lineWidth = 0.85;
+  for (let i = 0; i < 28; i += 1) {
+    const x = rng() * 256;
+    const y = rng() * 256;
+    ctx.beginPath();
+    for (let line = 0; line < 3; line += 1) {
+      ctx.moveTo(x + line * 4, y);
+      ctx.lineTo(x + line * 4 + 8 + rng() * 12, y - 5 - rng() * 4);
+    }
+    ctx.stroke();
   }
   const texture = new THREE.CanvasTexture(canvas);
   texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
@@ -33,7 +47,7 @@ function makeAsphaltTexture() {
   canvas.width = 256;
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#151a26';
+  ctx.fillStyle = '#192039';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
 
   const rng = mulberry32(0xa55fa17);
@@ -155,8 +169,8 @@ export class Road {
     for (const side of [-1, 1]) {
       const edgeX = side * WORLD.edgeLineX;
       const guardX = side * WORLD.guardX;
-      strip(1.12, 0.022, side * 4.57, -0.012, 0x42404b, 'shoulder');
-      strip(0.07, 0.028, side * 5.10, -0.002, INK_COLOR);
+      strip(1.12, 0.022, side * (WORLD.shoulderOuterX - 0.53), -0.012, 0x42404b, 'shoulder');
+      strip(0.07, 0.028, side * WORLD.shoulderOuterX, -0.002, INK_COLOR);
       strip(0.30, 0.008, edgeX, 0.006, 0x164441, 'glow');
       strip(0.18, 0.032, edgeX, 0.023, INK_COLOR);
       strip(0.095, 0.035, edgeX, 0.042, COLORS.teal, 'edge');
@@ -197,17 +211,21 @@ export class Road {
     this.postMesh = new THREE.InstancedMesh(geometry, material, 2 * WORLD.postCount);
     this.postMesh.frustumCulled = false;
 
-    const color = new THREE.Color();
+    this.postColor = new THREE.Color(COLORS.teal);
+    this.postAccentColor = new THREE.Color(COLORS.pink);
+    this.updatePostColors();
+    scene.add(this.postMesh);
+  }
+
+  updatePostColors() {
     for (let sideIndex = 0; sideIndex < 2; sideIndex += 1) {
       for (let j = 0; j < WORLD.postCount; j += 1) {
         const index = sideIndex * WORLD.postCount + j;
         const accent = (j + sideIndex * 2) % 5 === 4;
-        color.set(accent ? COLORS.pink : COLORS.teal);
-        this.postMesh.setColorAt(index, color);
+        this.postMesh.setColorAt(index, accent ? this.postAccentColor : this.postColor);
       }
     }
     this.postMesh.instanceColor.needsUpdate = true;
-    scene.add(this.postMesh);
   }
 
   applyTheme(theme) {
@@ -216,9 +234,12 @@ export class Road {
     const glow = new THREE.Color(theme.edgeColor).lerp(new THREE.Color(theme.guardColor), 0.78);
     applyPartColors(this.railGeometry, this.railPaintRanges, {
       glow, edge: theme.edgeColor, guard: theme.guardColor, cap: theme.capColor,
-      shoulder: new THREE.Color(theme.groundColor).lerp(new THREE.Color(0x7c7775), 0.22),
+      shoulder: new THREE.Color(theme.groundColor).lerp(new THREE.Color(0x383850), 0.32),
     });
     this.dashMaterial.color.setHex(theme.dashColor);
+    this.postColor.setHex(theme.postColor);
+    this.postAccentColor.setHex(theme.postAccentColor);
+    this.updatePostColors();
     this.roadside.applyTheme(theme);
   }
 

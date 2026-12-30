@@ -5,6 +5,7 @@ import { createConeGeometry } from './cone.js';
 import { createChevronGeometry } from './chevron.js';
 import { createRoadblockGeometry } from './roadblock.js';
 import { createCargoGeometry, createFuelGeometry, createTyreGeometry } from './chainProps.js';
+import { createRaiderGeometry } from './raider.js';
 import { getShadowGeometry, getShadowMaterial, getVertexToonMaterial } from './shared.js';
 import { createInkGeometry, createInkMesh } from '../ink.js';
 
@@ -37,6 +38,9 @@ export function createBarrierAssets() {
       cargo: prepareVariant(createCargoGeometry(), 'cargo'),
       tyre: prepareVariant(createTyreGeometry(), 'tyre'),
       fuel: prepareVariant(createFuelGeometry(), 'fuel'),
+      pursuer: prepareVariant(createRaiderGeometry('pursuer'), 'pursuer'),
+      truck: prepareVariant(createRaiderGeometry('truck'), 'truck'),
+      boss: prepareVariant(createRaiderGeometry('boss'), 'boss'),
     },
     fillMaterial: getVertexToonMaterial(),
     shadowGeometry: getShadowGeometry(),

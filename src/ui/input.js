@@ -1,4 +1,4 @@
-import { TOUCH_STEERING, WORLD } from '../core/config.js';
+import { TOUCH_STEERING, WORLD, touchLanePixels } from '../core/config.js';
 import { loadTouchSteering, saveTouchSteering } from '../core/storage.js';
 import { clamp } from '../core/utils.js';
 
@@ -228,7 +228,7 @@ export class Input {
       delta = dx;
     }
     if (this.heldLeft || this.heldRight || delta === 0) return;
-    const pixelsPerLane = Math.max(22, width * TOUCH_STEERING[this.touchSteering].laneDrag);
+    const pixelsPerLane = touchLanePixels(width, this.touchSteering);
     this.handlers.moveTouch?.(delta * WORLD.laneStep / pixelsPerLane);
   }
 

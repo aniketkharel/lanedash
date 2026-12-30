@@ -1,17 +1,19 @@
 import { CAR_PAINTS, CONTRACTS, CONTRACT_ORDER, WORLD } from '../core/config.js';
 import { DAY_CYCLE_SECONDS, sampleDayCycle } from '../core/dayCycle.js';
 import { ChainBlast } from '../render/chainBlast.js';
+import { VehicleKit } from '../render/models/vehicleKit.js';
+import { BUGGY_RIG } from '../render/models/buggy.js';
 import { clamp, damp, easeOutCubic, mulberry32 } from '../core/utils.js';
 import {
-  loadBest,
-  loadBestRun,
+  loadRaidBest,
+  loadRaidBestRun,
   loadContract,
   loadMuted,
   loadPaint,
   loadProfile,
   loadVolume,
-  saveBest,
-  saveBestRun,
+  saveRaidBest,
+  saveRaidBestRun,
   saveContract,
   saveMuted,
   savePaint,
@@ -54,6 +56,8 @@ import { DriftSteering } from './steering.js';
 import { StyleSystem } from './style.js';
 import { WaveDirector } from './waveDirector.js';
 import { Haptics } from '../ui/haptics.js';
+import { GarageProgress, RAID_SECONDS, RogueRun, UPGRADES, VEHICLES } from './roguelite.js';
+import { advanceBossAttack, planRaidEncounter, RAIDER_REWARD, resetRaidBarrier, updatePursuer } from './raidThreats.js';
 
 export class Game {
   constructor({ scene, hud, sfx, backdrop = null }) {
@@ -62,7 +66,7 @@ export class Game {
     this.sfx = sfx;
     this.backdrop = backdrop;
 
-    this.best = loadBest();
+    this.best = loadRaidBest();
     this.profile = loadProfile();
     this.muted = loadMuted();
     this.volume = loadVolume();
@@ -79,8 +83,11 @@ export class Game {
     this.runRewardUnlocks = [];
     this.haptics = new Haptics();
     this.daily = new DailyChallenges();
+    this.garage = new GarageProgress();
+    this.rogue = new RogueRun();
+    this.autoFire = this.garage.autoFire ?? ((globalThis.navigator?.maxTouchPoints || 0) > 0);
     this.waves = new WaveDirector();
-    this.bestProfile = loadBestRun();
+    this.bestProfile = loadRaidBestRun();
     const savedContract = loadContract();
     this.contractId = Object.hasOwn(CONTRACTS, savedContract) ? savedContract : 'standard';
     if (savedContract !== this.contractId) saveContract(this.contractId);
@@ -94,6 +101,7 @@ export class Game {
     this.coinTrailSeq = 0;
     this.coinTrails = new Map();
     this.runTime = 0;
+    this.runFinished = false;
     this.sampleTimer = 0;
     this.runSamples = [];
     this.bestDelta = null;
@@ -106,7 +114,7 @@ export class Game {
     this.speed = 0;
     this.ammo = 0;
     this.nextWaveTravel = 0;
-    this.cycleTime = DAY_CYCLE_SECONDS * 0.75;
+    this.cycleTime = DAY_CYCLE_SECONDS * 0.5;
     this.cycleBucket = -1;
     this.cycleTheme = null;
     this.coachShown = false;
@@ -115,6 +123,8 @@ export class Game {
     this.idleRenderTime = 0;
 
     this.car = createCar();
+    this.muzzlePoint = this.car.position.clone();
+    this.vehicleKit = new VehicleKit(this.car);
     const savedPaint = loadPaint();
     this.paint = Object.hasOwn(CAR_PAINTS, savedPaint) && this.isPaintUnlocked(savedPaint) ? savedPaint : 'cyan';
     setCarPaint(this.car, CAR_PAINTS[this.paint]);
@@ -153,6 +163,7 @@ export class Game {
     this.coinAssets = createCoinAssets();
     this.coins = Array.from({ length: WORLD.coinPool }, () => {
       const root = createCoinInstance(this.coinAssets);
+      root.scale.setScalar(WORLD.pickupScale);
       root.visible = false;
       this.scene.scene.add(root);
       return {
@@ -171,6 +182,7 @@ export class Game {
     this.nitroAssets = createNitroAssets();
     this.nitros = Array.from({ length: WORLD.nitroPool }, () => {
       const root = createNitroInstance(this.nitroAssets);
+      root.scale.setScalar(WORLD.pickupScale);
       root.visible = false;
       this.scene.scene.add(root);
       return { root, active: false, x: 0, z: 0, prevZ: 0, count: 1, phase: 0 };
@@ -179,6 +191,7 @@ export class Game {
     this.ammoAssets = createAmmoAssets();
     this.ammos = Array.from({ length: WORLD.ammoPool }, () => {
       const root = createAmmoInstance(this.ammoAssets);
+      root.scale.setScalar(WORLD.pickupScale);
       root.visible = false;
       this.scene.scene.add(root);
       return { root, active: false, x: 0, z: 0, prevZ: 0, count: 2, phase: 0 };
@@ -247,7 +260,7 @@ export class Game {
   }
 
   contractMedalTier(contractId) {
-    return this.profile.medals.endless[contractId] || 'none';
+    return this.profile.medals.raid[contractId] || 'none';
   }
 
   isPaintUnlocked(id) {
@@ -318,11 +331,13 @@ export class Game {
   }
 
   enterTitle() {
-    if (this.state === 'paused') {
+    if (this.state === 'over' && !this.runFinished) this.finishRun();
+    if (this.state === 'paused' || this.state === 'draft') {
       const score = Math.floor(this.scoring.score);
       this.recordRunGoals(score);
       this.recordBest(score);
       this.recordLifetimeRun();
+      this.rogue.bank(this.garage);
     }
     this.sfx.stopMusic();
     this.resetRunSystems();
@@ -332,6 +347,8 @@ export class Game {
     this.hud.showTitle(this.best);
     this.hud.clearToasts();
     this.hud.setContract(CONTRACTS[this.contractId], this.contractMedalTier(this.contractId));
+    this.hud.updateGarage(this.garage);
+    this.vehicleKit.select(this.garage.selected);
     this.resetWorld();
     this.clearSceneState();
     this.travel = 0;
@@ -381,6 +398,8 @@ export class Game {
     this.state = 'playing';
     this.overlayShown = false;
     this.dailyRun = daily;
+    this.rogue.reset(!daily, this.garage.selected);
+    this.vehicleKit.select(daily ? null : this.garage.selected);
     this.dailyRunDate = dailyState?.date ?? null;
     this.dailyBestAtStart = dailyState?.bestScore ?? 0;
     this.travel = 0;
@@ -394,8 +413,8 @@ export class Game {
       coinValueMult: contract.coinValueMult ?? 1,
       scoreMult: contract.scoreMult ?? 1,
     });
-    this.nitro.reset(WORLD.startingNitro, {
-      durationMult: contract.durationMult ?? 1,
+    this.nitro.reset(!daily && this.rogue.vehicle === 'volt' ? 2 : WORLD.startingNitro, {
+      durationMult: (contract.durationMult ?? 1) * (!daily && this.rogue.vehicle === 'volt' ? 1.4 : 1),
       cooldownMult: contract.cooldownMult ?? 1,
     });
     this.style.reset();
@@ -405,7 +424,7 @@ export class Game {
       this.profile.objectiveRuns += 1;
       saveProfile(this.profile);
     }
-    this.ammo = 0;
+    this.ammo = daily ? 0 : this.rogue.vehicle === 'outlaw' ? 3 : 2;
     this.boostsUsed = 0;
     this.nextWaveTravel = WORLD.firstWaveAt;
     this.nextSetPieceTravel = WORLD.firstSetPieceAt;
@@ -414,6 +433,7 @@ export class Game {
     this.coinTrailSeq = 0;
     this.coinTrails.clear();
     this.runTime = 0;
+    this.runFinished = false;
     this.sampleTimer = 0;
     this.runSamples = [{ t: 0, s: 0 }];
     this.bestDelta = null;
@@ -444,7 +464,7 @@ export class Game {
       this.hud.toast(contract.name, contract.tone);
       this.hud.flashEdge(contract.tone);
     }
-    if (this.objective.goal) this.hud.toast(`RUN GOAL · ${this.objective.goal.label.toUpperCase()}`, 'teal');
+    if (this.objective.goal && !this.rogue.enabled) this.hud.toast(`RUN GOAL · ${this.objective.goal.label.toUpperCase()}`, 'teal');
   }
 
   resetRunSystems() {
@@ -454,9 +474,11 @@ export class Game {
     this.runRewardUnlocks = [];
     this.dailyRun = false;
     this.dailyRunDate = null;
+    this.rogue.reset();
   }
 
   restartCurrent() {
+    if (this.state === 'over' && !this.runFinished) this.finishRun();
     if (this.dailyRun) this.startDailyRun();
     else this.startRun();
   }
@@ -482,6 +504,11 @@ export class Game {
   }
 
   deactivateBarrier(barrier) {
+    if (barrier.active && barrier.type === 'boss' && this.rogue.enabled) {
+      this.rogue.bossActive = false;
+      this.rogue.warningLane = -1;
+      if (!barrier.hit) this.rogue.nextBoss = Math.min(this.rogue.nextBoss, this.runTime + 12);
+    }
     barrier.active = false;
     barrier.hit = false;
     barrier.hitKind = '';
@@ -540,12 +567,14 @@ export class Game {
     barrier.type = variant.type;
     barrier.halfWidth = variant.halfWidth;
     barrier.halfDepth = variant.halfDepth;
+    resetRaidBarrier(barrier, this.rogue);
     barrier.tumbleAge = 0;
     barrier.root.visible = true;
     barrier.root.position.set(barrier.x, 0, z);
     barrier.root.rotation.set(0, 0, 0);
     barrier.root.scale.setScalar(1);
     barrier.root.userData.shadow.visible = true;
+    return barrier;
   }
 
   spawnCoin(lane, z, trailId = 0) {
@@ -606,7 +635,7 @@ export class Game {
     ramp.prevZ = z;
     ramp.root.visible = true;
     ramp.root.position.set(ramp.x, 0, z);
-    ramp.root.scale.set(temporary ? 0.3 : 1, 1, 1);
+    ramp.root.scale.set(temporary ? WORLD.laneRampWidth / WORLD.rampWidth : 1, 1, 1);
   }
 
   spawnCoinGroup(coins, offset = 0) {
@@ -646,8 +675,16 @@ export class Game {
       });
     }
 
+    if (this.rogue.enabled) {
+      planRaidEncounter(this.rogue, plan, this.runTime);
+      if (this.waves.wavesSpawned === 1) offset += 42;
+    }
     for (const barrier of plan.barriers) {
-      this.spawnBarrier(barrier.lane, barrier.z + offset, barrier.kind, barrier.ghost === true);
+      const spawned = this.spawnBarrier(barrier.lane, barrier.z + offset, barrier.kind, barrier.ghost === true);
+      if (!spawned && barrier.kind === 'boss') {
+        this.rogue.bossActive = false;
+        this.rogue.nextBoss = this.runTime + 2;
+      }
     }
     const groups = plan.coinGroups ?? [plan.coins];
     for (const group of groups) this.spawnCoinGroup(group, offset);
@@ -722,6 +759,115 @@ export class Game {
     savePaint(name);
   }
 
+  selectVehicle(id) {
+    if (this.state !== 'title' && this.state !== 'over') return false;
+    if (!this.garage.select(id)) return false;
+    this.vehicleKit.select(id);
+    const paint = VEHICLES[id].paint;
+    if (this.isPaintUnlocked(paint)) this.setPaint(paint);
+    this.hud.updateGarage(this.garage);
+    return true;
+  }
+
+  setAutoFire(enabled) {
+    this.autoFire = Boolean(enabled);
+    this.garage.autoFire = this.autoFire;
+    this.garage.save();
+  }
+
+  openDraft() {
+    this.state = 'draft';
+    this.cancelTouch();
+    this.setSteer(0);
+    this.sfx.setEngine(0, false);
+    this.sfx.stopMusic();
+    this.hud.hideCoach();
+    this.updateHud();
+    this.hud.showDraft(this.rogue, (id) => this.chooseUpgrade(id));
+    this.hud.setState('draft');
+    this.hud.setOverlay('draft');
+  }
+
+  chooseUpgrade(id) {
+    if (this.state !== 'draft' || !this.rogue.choose(id)) return false;
+    this.chains.maxHits = this.rogue.chainLimit;
+    this.chains.fuelRange = this.rogue.fuelRange;
+    this.state = 'playing';
+    this.hud.setState('playing');
+    this.hud.setOverlay('none');
+    this.sfx.unlock();
+    this.sfx.startMusic();
+    this.hud.toast(UPGRADES[id].name.toUpperCase(), 'gold');
+    this.hud.flashEdge('teal');
+    this.sfx.setPiece();
+    this.updateHud();
+    return true;
+  }
+
+  damageRaider(barrier) {
+    barrier.health -= 1;
+    if (barrier.health > 0) {
+      this.hud.scorePop(`${barrier.health} HP`, 'teal');
+      this.sfx.smash(1);
+      return;
+    }
+    this.rogue.wallet += RAIDER_REWARD[barrier.type] || 0;
+    if (barrier.type === 'boss') {
+      this.rogue.bosses += 1;
+      this.rogue.bossActive = false;
+      this.rogue.warningLane = -1;
+      if (barrier.finalBoss) this.rogue.finalBoss = true;
+    }
+    this.smashBarrier(barrier);
+    this.chainBlast.trigger(barrier.x, barrier.z);
+    this.hud.toast(`${barrier.type.toUpperCase()} DOWN · +${RAIDER_REWARD[barrier.type]} COINS`, 'gold');
+  }
+
+  ricochetTarget(hit) {
+    let target = null;
+    for (const barrier of this.barriers) {
+      if (barrier === hit || !barrier.active || barrier.hit || barrier.passed || barrier.ghost) continue;
+      const gap = hit.z - barrier.z;
+      if (Math.abs(barrier.homeX - hit.homeX) < WORLD.laneStep * 0.75 || gap < 4 || gap > 28) continue;
+      if (!target || barrier.z > target.z) target = barrier;
+    }
+    return target;
+  }
+
+  updateRaidCombat() {
+    const run = this.rogue;
+    const laneX = WORLD.lanes[this.steering.laneIndex()];
+    const range = 6 + run.level('afterburn') * 4;
+    let target = false;
+    for (const barrier of this.barriers) {
+      if (!barrier.active || barrier.hit || barrier.ghost || barrier.pursuit) continue;
+      if (this.nitro.active && run.level('afterburn') && barrier.health <= 0
+        && Math.abs(barrier.x - this.steering.x) < 0.82 + run.level('afterburn') * 0.16
+        && barrier.z > -range && barrier.z < range) {
+        if (barrier.passed) this.smashBarrier(barrier);
+        else this.chains.strike(barrier, this.steering.input);
+      } else if (!barrier.passed && Math.abs(barrier.x - laneX) < 0.4
+        && barrier.z < -3 && barrier.z > (barrier.health > 0 ? -70 : -32)) {
+        target = true;
+      }
+    }
+    if (this.autoFire && target && (this.ammo > 0 || this.perks.feverActive)) this.fireRound(true);
+  }
+
+  completeRaid() {
+    this.rogue.victory = true;
+    this.state = 'over';
+    this.overlayShown = true;
+    this.cancelTouch();
+    this.nitro.abort();
+    this.sfx.stopMusic();
+    this.sfx.setEngine(0, false);
+    this.hud.setBoostFx(false);
+    this.hud.setState('over');
+    this.finishRun();
+    this.speed = 0;
+  }
+
   activateBoost() {
     if (this.state !== 'playing') return;
     if (!this.nitro.tryActivate()) return;
@@ -736,26 +882,30 @@ export class Game {
     this.updateHud();
   }
 
-  fireRound() {
+  fireRound(automatic = false) {
     if (this.state !== 'playing') return;
     this.sfx.unlock();
     const freeAmmo = this.perks.feverActive;
+    if (this.rogue.enabled && this.rogue.fireCooldown > 0) return;
     if (freeAmmo && this.perks.shotCooldown > 0) return;
     if (!freeAmmo && this.ammo <= 0) {
-      this.sfx.emptyClick();
-      this.hud.pulseFire();
+      if (!automatic) {
+        this.sfx.emptyClick();
+        this.hud.pulseFire();
+      }
       return;
     }
     const round = this.rounds.find((item) => !item.active);
     if (!round) return;
 
     const lane = this.steering.laneIndex();
+    const twin = this.perks.has('twinShot') ? this.rounds.find((item) => item !== round && !item.active) : null;
+    const adjacent = twin ? this.adjacentShotLane(lane) : lane;
     if (!freeAmmo) this.ammo -= 1;
-    this.launchRound(round, WORLD.lanes[lane]);
-    if (this.perks.has('twinShot')) {
-      const twin = this.rounds.find((item) => !item.active);
-      if (twin) this.launchRound(twin, WORLD.lanes[this.adjacentShotLane(lane)]);
-    }
+    const side = twin ? Math.sign(lane - adjacent) : 0;
+    this.launchTurretRound(round, WORLD.lanes[lane], side);
+    if (this.rogue.enabled) this.rogue.fireCooldown = 0.28;
+    if (twin) this.launchTurretRound(twin, WORLD.lanes[adjacent], -side);
     this.perks.recordShot();
     this.sfx.shoot();
     this.updateHud();
@@ -775,15 +925,25 @@ export class Game {
     return target;
   }
 
-  launchRound(round, laneX) {
+  launchTurretRound(round, laneX, side) {
+    const { x, y, z } = BUGGY_RIG.muzzle;
+    const muzzle = this.car.localToWorld(this.muzzlePoint.set(x * side, y, z));
+    this.launchRound(round, laneX, WORLD.roundStartZ, 0, muzzle.x, muzzle.y, muzzle.z);
+  }
+
+  launchRound(round, laneX, startZ = WORLD.roundStartZ, ricochets = 0, originX = laneX, originY = WORLD.roundHeight, originZ = startZ) {
     round.active = true;
     round.x = laneX;
-    round.z = WORLD.roundStartZ;
+    round.z = startZ;
     round.prevZ = round.z;
     round.age = 0;
+    round.ricochets = ricochets;
+    round.originX = originX;
+    round.originY = originY;
+    round.originZOffset = originZ - startZ;
     round.direction = this.steering.input || Math.sign(this.steering.velocity);
     round.root.visible = true;
-    round.root.position.set(laneX, WORLD.roundHeight, round.z);
+    round.root.position.set(originX, originY, originZ);
     round.root.rotation.set(0, 0, 0);
   }
 
@@ -822,6 +982,7 @@ export class Game {
   }
 
   rewardCoin() {
+    if (this.rogue.enabled) this.rogue.wallet += 1;
     const { points, tierUp } = this.scoring.addCoin(this.perks.feverActive ? PERK_RULES.feverCoinMult : 1);
     this.hud.bumpScore();
     this.hud.coinPop(points);
@@ -889,7 +1050,7 @@ export class Game {
 
   rewardAmmo(ammoPickup) {
     const before = this.ammo;
-    this.ammo = Math.min(WORLD.ammoMagazine, before + ammoPickup.count);
+    this.ammo = Math.min(WORLD.ammoMagazine, before + ammoPickup.count + (this.rogue.enabled && this.rogue.vehicle === 'outlaw' ? 1 : 0));
     const added = this.ammo - before;
     this.hud.burst('ammo');
     this.sfx.ammo();
@@ -927,6 +1088,10 @@ export class Game {
 
     let points = this.scoring.addSmash(barrier.type, this.nitro.active);
     if (chainHits > 1) points += this.scoring.addBonus(CHAIN_RULES.bonusPerLink * (chainHits - 1));
+    if (this.rogue.enabled && chainHits > 1 && this.rogue.level('jackpot')) {
+      this.rogue.wallet += this.rogue.level('jackpot') * 2;
+      points += this.scoring.addBonus(10 * this.rogue.level('jackpot'));
+    }
     this.updateObjective('smashes', this.scoring.smashed);
     this.hud.bumpScore();
     const label = chainHits > 1 ? `CHAIN ×${chainHits}` : moving && barrier.type === 'fuel' ? 'FUEL BLAST' : 'SMASH';
@@ -1059,14 +1224,16 @@ export class Game {
     }
     if (score <= this.best) return false;
     this.best = score;
-    saveBest(score);
+    saveRaidBest(score);
     this.appendFinalSample(score);
     this.bestProfile = { score, samples: this.runSamples.slice() };
-    saveBestRun(this.bestProfile);
+    saveRaidBestRun(this.bestProfile);
     return true;
   }
 
   finishRun() {
+    if (this.runFinished) return;
+    this.runFinished = true;
     const finalScore = Math.floor(this.scoring.score);
     const previousBest = this.best;
     let isNewBest = false;
@@ -1080,15 +1247,16 @@ export class Game {
     const medal = medalForScore(finalScore, medalContract);
     let newMedal = false;
     if (!this.dailyRun) {
-      const previousMedal = this.profile.medals.endless[medalContract] || 'none';
+      const previousMedal = this.profile.medals.raid[medalContract] || 'none';
       if (medal.index > MEDAL_ORDER.indexOf(previousMedal)) {
-        this.profile.medals.endless[medalContract] = medal.tier;
+        this.profile.medals.raid[medalContract] = medal.tier;
         saveProfile(this.profile);
         newMedal = true;
       }
     }
 
     const highlights = [];
+    const earned = this.rogue.bank(this.garage);
     if (this.dailyRun) {
       if (dailyInfo.expired) highlights.push('DAILY CHALLENGE ENDED');
       else if (dailyInfo.isNewBest) highlights.push('NEW DAILY BEST');
@@ -1125,6 +1293,9 @@ export class Game {
       unlocks: unlocks.map((unlock) => unlock.name),
       perks: this.perks,
       objective: this.objective,
+      rogue: this.rogue.enabled ? this.rogue : null,
+      garageEarned: earned,
+      garage: this.garage,
     });
     this.hud.setBest(this.best);
   }
@@ -1146,7 +1317,9 @@ export class Game {
 
     const boosting = this.nitro.active;
     const glow = this.car.userData.underglow;
-    glow.material.opacity = boosting ? 0.4 + Math.sin(this.time * 22) * 0.06 : 0.22;
+    const phasing = this.rogue.enabled && this.rogue.phaseTimer > 0;
+    glow.material.color.setHex(phasing ? 0xb69aff : 0x2fe6d4);
+    glow.material.opacity = phasing ? 0.72 : boosting ? 0.4 + Math.sin(this.time * 22) * 0.06 : 0.22;
     glow.scale.set(boosting ? 4.0 : 3.5, 1, boosting ? 6.0 : 5.4);
     const exhaustIntensity = boosting ? this.nitro.fx : this.nitro.fx * this.nitro.fx;
     updateBoostExhaust(this.car, exhaustIntensity, this.time);
@@ -1177,7 +1350,7 @@ export class Game {
       ramp.root.position.set(ramp.x, 0, ramp.z);
       if (hazards && !ramp.triggered && ramp.prevZ < 0 && ramp.z >= 0) {
         ramp.triggered = true;
-        if (!ramp.temporary || (Math.abs(this.steering.x - ramp.x) < 0.85 && this.jumpTime <= 0)) {
+        if (!ramp.temporary || (Math.abs(this.steering.x - ramp.x) < WORLD.laneRampWidth * 0.4 && this.jumpTime <= 0)) {
           this.triggerJump(ramp.temporary);
         }
       }
@@ -1200,7 +1373,7 @@ export class Game {
         barrier.root.rotation.z += barrier.rollSpin * dt;
 
         if (barrier.hitKind === 'smash') {
-          barrier.z += dx;
+          barrier.z += dx + barrier.vz * dt;
           barrier.x += barrier.vx * dt;
           barrier.vy -= 20 * dt;
           barrier.y += barrier.vy * dt;
@@ -1224,7 +1397,16 @@ export class Game {
         continue;
       }
 
-      barrier.z += dx;
+      if (hazards && this.rogue.enabled && barrier.type === 'pursuer' && !barrier.ghost && updatePursuer(barrier, this.barriers, dt, carX)) {
+        barrier.root.position.set(barrier.x, 0, barrier.z);
+        if (barrier.z > WORLD.despawnZ) this.deactivateBarrier(barrier);
+        continue;
+      }
+      barrier.z += this.rogue.enabled && barrier.type === 'boss' && !barrier.passed ? dx * 0.55 : dx;
+      if (this.rogue.enabled && barrier.type === 'tyre' && !barrier.passed) {
+        barrier.x = barrier.homeX + Math.sin(this.time * 3 + barrier.generation) * 0.24;
+        barrier.root.rotation.z = Math.sin(this.time * 3 + barrier.generation) * 0.12;
+      }
       barrier.root.position.set(barrier.x, 0, barrier.z);
 
       if (hazards && !crashed) {
@@ -1233,6 +1415,17 @@ export class Game {
         } else {
           if (!barrier.threat && barrierThreatensCar(barrier, carX, this.speed)) barrier.threat = true;
           if (barrierOverlapsCar(barrier, carX)) {
+            if (this.rogue.enabled && this.rogue.phaseTimer > 0) {
+              barrier.passed = true;
+              barrier.ghost = true;
+              this.hud.scorePop('PHASE', 'teal');
+              continue;
+            }
+            if (this.rogue.consumeArmor()) {
+              this.smashBarrier(barrier);
+              this.hud.toast('ARMOUR SAVED YOU', 'teal');
+              continue;
+            }
             if (this.nitro.active && this.perks.has('nitroOvercharge') && (barrier.type === 'cone' || barrier.type === 'conePair')) {
               this.smashBarrier(barrier);
               continue;
@@ -1264,10 +1457,10 @@ export class Game {
 
       if (
         hazards &&
-        (this.nitro.active || this.perks.magnetActive) &&
+        (this.nitro.active || this.perks.magnetActive || (this.rogue.enabled && this.rogue.vehicle === 'magnet')) &&
         coin.z > -13 &&
         coin.z < 3.2 &&
-        Math.abs(coin.x - carX) < WORLD.pickupMagnetRange
+        Math.abs(coin.x - carX) < this.rogue.magnetRange
       ) {
         coin.x = damp(coin.x, carX, 8, dt);
       }
@@ -1352,7 +1545,11 @@ export class Game {
       round.prevZ = round.z;
       round.z -= WORLD.roundSpeed * dt;
       round.age += dt;
-      round.root.position.set(round.x, WORLD.roundHeight, round.z);
+      const launchBlend = Math.min(1, round.age / 0.12);
+      const visualX = round.originX + (round.x - round.originX) * launchBlend;
+      const visualY = round.originY + (WORLD.roundHeight - round.originY) * launchBlend;
+      const visualZ = round.z + round.originZOffset * (1 - launchBlend);
+      round.root.position.set(visualX, visualY, visualZ);
       round.root.rotation.z = round.age * 9;
 
       if (hazards) {
@@ -1362,8 +1559,17 @@ export class Game {
           if (roundHitsBarrier(round, barrier) && (!hit || barrier.z > hit.z)) hit = barrier;
         }
         if (hit) {
-          if (this.dailyRun || hit.ghost || hit.passed) this.smashBarrier(hit);
+          if (hit.health > 0) this.damageRaider(hit);
+          else if (this.dailyRun || hit.ghost || hit.passed) this.smashBarrier(hit);
           else this.chains.strike(hit, round.direction);
+          const bounce = this.rogue.enabled ? this.rogue.level('ricochet') : 0;
+          if (bounce > round.ricochets) {
+            const target = this.ricochetTarget(hit);
+            if (target) {
+              this.launchRound(round, target.homeX, hit.z + 1, round.ricochets + 1, hit.x);
+              continue;
+            }
+          }
           this.deactivateRound(round);
           continue;
         }
@@ -1410,7 +1616,8 @@ export class Game {
       freeAmmo: this.perks.feverActive,
       speedKmh: this.speed * WORLD.kmhPerUnit,
     });
-    this.hud.updatePerks(this.perks);
+    if (!this.rogue.enabled) this.hud.updatePerks(this.perks);
+    this.hud.updateRaid(this.rogue, this.runTime, this.barriers, this.autoFire);
   }
 
   updateTitle(dt) {
@@ -1436,6 +1643,10 @@ export class Game {
 
   updatePlaying(dt) {
     this.runTime += dt;
+    if (this.rogue.advance(dt, this.runTime)) {
+      this.openDraft();
+      return;
+    }
     this.sampleTimer += dt;
     if (this.sampleTimer >= 0.5) {
       this.sampleTimer -= 0.5;
@@ -1476,15 +1687,19 @@ export class Game {
     }
 
     this.nextWaveTravel -= dx;
-    if (this.nextWaveTravel <= 0) {
+    if (this.nextWaveTravel <= 0 && !this.rogue.bossActive) {
       const spawnTravel = this.dailyRun ? Number((this.travel + this.nextWaveTravel).toFixed(6)) : this.travel;
       const waveDifficulty = this.dailyRun ? clamp(spawnTravel / WORLD.difficultyTravel, 0, 1) : difficulty;
       const offset = this.dailyRun ? this.travel - spawnTravel - dx : 0;
       const gap = this.spawnWave(waveDifficulty, spawnTravel, offset);
-      this.nextWaveTravel += gap;
+      this.nextWaveTravel = this.rogue.enabled ? gap : this.nextWaveTravel + gap;
     }
 
     this.updateCar(dt);
+    if (this.rogue.enabled) {
+      advanceBossAttack(this.rogue, this.barriers, dt, this.steering.laneIndex(), (lane, z, kind) => this.spawnBarrier(lane, z, kind));
+      this.updateRaidCombat();
+    }
     this.updateRamps(dt, dx, true);
     const crashed = this.updateBarriers(dt, dx, true);
     this.chains.advance(dt, dx, !crashed);
@@ -1503,9 +1718,11 @@ export class Game {
     this.updateHud();
     this.sfx.setEngine(this.speed / WORLD.maxSpeed, this.state === 'playing');
     this.sfx.updateMusic(Math.min(1, (this.style.rankIndex / 3) * 0.8 + this.style.progress * 0.2), this.nitro.active ? 1 : 0);
+    if (this.state === 'playing' && this.rogue.enabled && this.rogue.finalBoss && this.runTime >= RAID_SECONDS) this.completeRaid();
   }
 
   updateOver(dt) {
+    if (this.rogue.victory) return;
     this.crashT += dt;
     this.speed = damp(this.speed, 0, 4.2, dt);
     this.nitro.update(dt);
@@ -1548,7 +1765,7 @@ export class Game {
     if (this.state === 'exited') return;
     this.advanceCycle(dt);
     const titleMenu = this.state === 'title' && typeof this.hud.overlay === 'string' && !['title', 'garage'].includes(this.hud.overlay);
-    if (this.state === 'paused' || titleMenu) {
+    if (this.state === 'paused' || this.state === 'draft' || titleMenu) {
       this.idleRenderTime += dt;
       if (this.idleRenderTime >= 1 / 15) {
         this.idleRenderTime = 0;

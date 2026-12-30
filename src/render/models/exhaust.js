@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { clamp } from '../../core/utils.js';
+import { BUGGY_RIG } from './buggy.js';
 
 let flameTexture;
 let flameGeometry;
@@ -71,7 +72,7 @@ function getFlameGeometry() {
   const uvs = [];
   const indices = [];
   for (const side of [-1, 1]) {
-    const x = side * 0.53;
+    const x = side * BUGGY_RIG.exhaust.x;
     const width = 0.68;
     const length = side < 0 ? 1.92 : 1.78;
     const base = positions.length / 3;
@@ -98,7 +99,7 @@ export function createBoostExhaust() {
     forceSinglePass: true,
   });
   const exhaust = new THREE.Mesh(getFlameGeometry(), material);
-  exhaust.position.set(0, 0.27, 2.294);
+  exhaust.position.set(0, BUGGY_RIG.exhaust.y, BUGGY_RIG.exhaust.z);
   exhaust.visible = false;
   exhaust.renderOrder = 3;
   return exhaust;

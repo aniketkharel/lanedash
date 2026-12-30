@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WORLD } from '../core/config.js';
 import { CHAIN_RULES } from '../game/chainReaction.js';
 
 export class ChainBlast {
@@ -36,7 +37,7 @@ export class ChainBlast {
       effect.age += dt;
       const t = Math.min(1, effect.age / 0.44);
       effect.mesh.position.z += dx;
-      effect.mesh.scale.set(0.6 + t * 2.8, 1, 0.6 + t * 6.4);
+      effect.mesh.scale.set(0.6 + t * (WORLD.laneStep + 0.2), 1, 0.6 + t * 6.4);
       effect.mesh.material.opacity = 0.9 * (1 - t);
       if (t === 1) effect.mesh.visible = false;
     }

@@ -18,7 +18,7 @@ Scattershift is evolving into an arcade game built around chain reactions that r
 shots. Both the web and Godot desktop editions share that direction. The web version runs on desktop and phones,
 installs as a PWA, and works offline after the first visit. There's no bundler or build step.
 Three.js and the fonts are vendored in the repo.
-Play with keyboard or touch and chase your best score in Endless or the Daily Run.
+Play with keyboard or touch, build a different vehicle loadout each raid, and chase your best score in the Daily Run.
 
 The live version is at [playlanedash.vercel.app](https://playlanedash.vercel.app/).
 
@@ -37,32 +37,68 @@ has finished caching the app shell, Scattershift will keep working without a con
 
 ## Web gameplay
 
-### Endless
+### Raid (Play)
 
-The main mode. Speed and obstacle density ramp up over the first 1,750 metres, with a wave
-generator that always leaves a reachable route through each row.
+The main mode is a roughly 150-second arcade driving roguelite. Speed and obstacle density ramp up
+over the first 1,750 metres. Fight the convoy, choose upgrades and survive until the final boss is
+destroyed. If the final boss escapes, another encounter follows. Coins collected during the run
+and bonuses from enemies are deposited in the garage at the end of the run, including when you
+return to the menu from a paused run.
+
+After eight seconds, the road freezes and you choose one of three random upgrades. New choices
+appear every 30 seconds. Upgrades can reach level three and combine with each other.
+
+| Upgrade | Effect |
+| --- | --- |
+| Ricochet | A hit redirects the projectile toward a hazard in an adjacent lane. |
+| Domino | Each level adds two links to destruction chains. |
+| Black Hole | Fuel blasts pull in hazards from farther away. |
+| Ghost Drive | Phase through hazards periodically, with longer phases at higher levels. |
+| Afterburn | Nitro destroys hazards in your path and exhaust trail. |
+| Jackpot | Linked destruction pays extra garage coins and score. |
+
+Pursuers can chase from behind and overtake, supply trucks pay extra garage coins, and bosses
+need multiple hits to destroy. The boss convoy slows down and temporarily holds ordinary wave
+spawning so there is space to fight. Rolling tyre attacks announce their lane before spawning.
+Ammo pickups appear ahead of the larger encounters. Touch players have optional auto fire,
+enabled by default, and can drag to steer with one thumb.
+
+The garage offers five vehicles with distinct kits and abilities. Outlaw is free and starts with
+three rounds. Wraith (65 coins) phases periodically, Volt (90) has longer boosts and an extra
+starting charge, Magnet (110) attracts coins from neighbouring lanes, and Juggernaut (140)
+absorbs a collision every 25 seconds. Purchases and the equipped vehicle are saved locally.
+The five vehicles use an open-frame wasteland buggy with interchangeable equipment batches.
+The pursuer, supply truck and boss share the same exposed-wheel chassis language, with lighter
+enemy meshes, distinct paint, cargo or gun silhouettes, and collision dimensions matched to the
+visible models. The two small roof-mounted barrels launch the player's shots, and the paired
+rear exhausts remain aligned with the nitro flames. The shared chassis geometry lives in
+`src/render/models/buggy.js`.
+
+The original score, streak and style mechanics still contribute to the raid. Raid best scores and
+medals have their own records because the scoring and extraction rules have changed. Earlier
+Endless records, paints and Daily Run results are kept in local storage.
 
 - **Coin streak:** every four coins in a row bumps the multiplier up to `x5`. A missed coin only
   drops it one tier, and clearing a whole coin trail gives you a one-use **Shield** that absorbs
   the next miss. Score from every source uses the current multiplier.
 - **Nitro:** collect floating nitro cans for a three-second burn with a pickup magnet, wider FOV,
   speed lines and blue-white exhaust flames, followed by a short rest. You can stack up to three
-  charges, shown as nitro-can icons instead of a charge bar. A pity timer makes sure one shows up
+  charges, shown as three compact HUD segments. A pity timer makes sure one shows up
   if you've gone five rows without a can.
-- **Ammo and firing:** an ammo crate appears on the third wave and more show up as the run gets
+- **Ammo and firing:** a green ammo crate appears on the third wave and more show up as the run gets
   harder. Fire a tracer down your lane to smash the first barrier ahead.
-- **Chain reactions (Endless):** shoot cones to send them sideways, cargo to tumble into other
+- **Chain reactions (Raid):** shoot cones to send them sideways, cargo to tumble into other
   hazards, tyres to roll ahead, fuel barrels to trigger a nearby blast, or barricades to uncover a
-  lane-wide jump ramp. Each shot can link up to four hazards with increasing score bonuses.
+  lane-wide jump ramp. Each shot can link up to four hazards with increasing score bonuses before Domino upgrades.
   Debris is safe to pass through. Daily Run uses the original encounter rules.
 - **Close calls and smashes:** close calls use a time-based danger window so they feel the same at
   any speed. Both close calls and barrier smashes pay 25% more while nitro is active.
 - **Style rank:** a C → B → A → S meter builds from close calls, streaks, pickups, smashes,
   boosts and set pieces, and decays if you play too safely. Rank-ups give an instant score bonus.
-- **Perks:** each Endless run has a small progression track — Trail Magnet at 150 m, Extended
+- **Distance perks:** each Raid also retains the original progression — Trail Magnet at 150 m, Extended
   Shield at 350 m, Nitro Overcharge at 600 m, Twin Shot at 900 m, Style Surge at 1,300 m and
   Fever Horizon at 1,800 m. Progress resets every run.
-- **Run goals and mastery:** Endless rotates through six small objectives (coins, close calls,
+- **Run goals and mastery:** Raid rotates through six small objectives (coins, close calls,
   distance, smashes, boosts, style). Finish five to unlock **Aurora** paint. Reaching 1,800 m
   earns a mastery clear and unlocks **Overdrive** paint; further clears earn Overdrive ranks.
 - **Set pieces:** roughly every 460 m you'll hit a named event — Coin Rush, Slalom, Ramp Row,
@@ -76,14 +112,18 @@ generator that always leaves a reachable route through each row.
 ### Daily Run
 
 Each UTC date has a deterministic highway seed, three rotating solo goals and a personal daily best.
-Both Endless and Daily Run can complete the goals. The Daily Run uses a standard contract and medal targets.
+Both Raid and Daily Run can complete the goals. Daily Run uses the original endless encounter rules,
+standard contract, medal targets and identical starting equipment for every player.
 
 ## Mobile, offline and install
 
 - **Touch controls:** drag on the road to move the car. It follows the distance your thumb moves,
-  including quick swipes, and settles when you stop. Use a second finger for nitro or fire.
-  Choose **Gentle**, **Balanced** or **Quick** steering in Settings. Gentle offers finer control,
-  while Quick needs shorter swipes. Your selection is saved on the device.
+  including quick swipes, and settles when you stop. Optional auto fire lets you steer and shoot
+  with one thumb. Swipe up for nitro or tap the compact boost and fire buttons.
+  **Steering sensitivity** is visible under the title and directly on the pause screen.
+  Choose **Low**, **Medium**, **High** or **Max**. Higher levels need shorter swipes for a lane change.
+  The draggable test car in Settings uses the same steering response as the game, and the
+  selected level is saved on the device.
 - **Haptics:** supported phones get short vibration pulses for coins, close calls, hits and
   crashes, with longer pulses for the big hits. You can toggle haptics in Settings; turning them
   on gives you a test buzz. iPhones and some browsers don't expose the vibration API, so the
@@ -96,8 +136,9 @@ Both Endless and Daily Run can complete the goals. The Daily Run uses a standard
   where it explains Share → Add to Home Screen). Settings keeps the audio, haptics and touch
   steering controls.
 - **Offline:** `sw.js` precaches the app shell, scripts, models, styles, fonts, icons and vendored
-  Three.js. After the first load you can play Endless and Daily Run with no
-  connection. All audio is generated with WebAudio, so there are no sound files to cache.
+  Three.js. After the first load you can play Raid and Daily Run with no
+  connection. Vehicle purchases, random upgrades and convoy encounters all work offline.
+  All audio is generated with WebAudio, so there are no sound files to cache.
 
 If you change anything under `src/`, `styles/`, `assets/` or `vendor/`, regenerate the service
 worker cache with:
@@ -111,17 +152,23 @@ reloaded.
 
 ## Art, audio and feel
 
-- **Comic look:** two-tone cel shading, thick ink outlines, rear-glass reflection slashes, hatch
-  marks on the car panels, layered inked ridges and skyline, and moving hand-lined asphalt.
+- **Comic look:** two-tone cel shading, thick ink outlines, exposed tubular vehicle frames,
+  visible suspension and painted metal panels, layered inked ridges and skyline, and moving hand-lined asphalt.
   The roadside has sparse palms, streetlamps, scrub and service stops inspired by the desktop
   edition. The title and menus use flat arcade panels and a restrained cream, cyan and ink palette.
-- **Day/night loop:** the first drive opens at dusk. The 2.5-minute cycle moves the sun, sky,
-  stars, clouds, skyline lights, fog, roadside colours and road tint together.
-- **Pickups vs obstacles:** coins are bright lemon-gold discs with a pale center, nitro bottles
-  are electric blue and ammo pickups are warm gold. Cones are red-orange with white bands and a
-  dark base, so they don't get confused with coins at speed.
-- **Scale:** the three lanes have equal widths. Hazard dimensions are set relative to the car,
-  and the camera keeps the same road proportions on compact and tall screens.
+- **Day/night loop:** the first drive opens in daylight. The 2.5-minute cycle retains the
+  blue skyline, jade ground and neutral road through a soft golden dawn and dusk and a cooler
+  moonlit night. Sky, fog, scenery lighting and roadside reflectors transition together.
+- **Pickups vs obstacles:** coins are bright gold discs, nitro bottles are electric blue and ammo
+  comes in bright green cases with a white cartridge mark. Pickups have consistent brightness in
+  every lighting phase. Hazards use dark bodies, orange/red markings and recognizable shapes
+  such as crossed cargo panels, circular tyre rims and red fuel barrels. Safe ramps are violet
+  with pale forward arrows. The scenery uses deeper indigo and jade tones so the moving objects
+  keep their colour contrast across the day/night cycle.
+- **Scale:** the three lanes are 3.2 world units wide, and the buggy occupies roughly half
+  of a lane. The wider road, smaller vehicle, matching enemy dimensions and forgiving collision
+  bounds leave room to squeeze between obstacles. Touch and keyboard steering retain comparable
+  lane-change timing, and the camera keeps consistent road proportions across phone sizes.
 - **Procedural sound:** engine pitch follows speed, UI and gameplay sounds are synthesized, the
   coin blip climbs a pentatonic ladder with your streak, and a lightweight bass/arpeggio bed
   follows your Style rank and opens up during nitro.
@@ -171,7 +218,7 @@ bun scripts/check-render.mjs      # car batching, ink, road instancing, cached a
 
 ## Manual testing notes
 
-Run a few Endless runs and retry the Daily Run. Try installing from the title screen on Android and iOS,
+Run a few raids with different upgrade combinations and retry the Daily Run. Try installing from the title screen on Android and iOS,
 then launch once with airplane mode on after the cache is ready. Switching tabs or locking the
 phone during a run should pause it and wait for you to resume. Real-phone frame pacing and touch
 comfort are still worth checking on older devices.

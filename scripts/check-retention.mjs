@@ -40,7 +40,8 @@ assert.equal(migrated.objectivesCompleted, 0);
 assert.equal(migrated.masteryRuns, 0);
 assert.deepEqual(migrated.unlocked, ['mint', 'ember']);
 assert.equal(migrated.medals.endless.standard, 'gold');
-assert.deepEqual(Object.keys(migrated.medals), ['endless']);
+assert.deepEqual(Object.keys(migrated.medals), ['endless', 'raid']);
+assert.deepEqual(migrated.medals.raid, {});
 
 const objective = new RunObjective();
 const types = new Set();
@@ -259,3 +260,229 @@ assert(game.unlockEligiblePaints().some((paint) => paint.id === 'ember'));
 
 console.log('Passed objective rotation, permanent rewards, profile migration, daily fairness and retries, haptics, and mobile interruption checks.');
 console.log('Passed Scattershift wave reachability, projectile chains, hit cap, lane ramps, pool reuse and session reset.');
+
+// Raid progression and mechanics through the real Game entry points.
+const { GarageProgress, RogueRun, VEHICLES, RAID_SECONDS } = await import('../src/game/roguelite.js');
+const { planRaidEncounter } = await import('../src/game/raidThreats.js');
+const garage = new GarageProgress(window.localStorage);
+const startingGarageCoins = garage.coins;
+garage.deposit(500);
+for (const id of Object.keys(VEHICLES)) assert(garage.select(id));
+const reloadedGarage = new GarageProgress(window.localStorage);
+assert.equal(reloadedGarage.selected, 'juggernaut');
+assert.equal(reloadedGarage.owned.size, 5);
+assert.equal(reloadedGarage.coins, startingGarageCoins + 500 - 65 - 90 - 110 - 140);
+assert(reloadedGarage.select('wraith'));
+assert.equal(reloadedGarage.coins, garage.coins, 'Equipping an owned vehicle is free');
+const run = new RogueRun(mulberry32(7));
+run.reset(true, 'wraith');
+assert(run.advance(8, 8));
+assert.equal(new Set(run.offers).size, 3);
+const firstUpgrade = run.offers[0];
+assert(run.choose(firstUpgrade));
+assert.equal(run.level(firstUpgrade), 1);
+assert(!run.choose(firstUpgrade));
+assert(run.phaseTimer > 0);
+
+game.enterTitle();
+game.garage = reloadedGarage;
+game.setAutoFire(false);
+game.selectVehicle('outlaw');
+game.startRun();
+game.nextWaveTravel = Infinity;
+assert.equal(game.ammo, 3);
+game.runTime = 7.99;
+game.updatePlaying(0.02);
+assert.equal(game.state, 'draft');
+const frozen = game.runTime;
+game.update(0.1);
+assert.equal(game.runTime, frozen, 'Draft pauses the run clock');
+for (const id of ['domino', 'blackHole', 'ricochet', 'jackpot', 'ghostDrive', 'afterburn']) {
+  game.rogue.offers = [id];
+  game.state = 'draft';
+  assert(game.chooseUpgrade(id));
+}
+assert.equal(game.chains.maxHits, 6);
+assert.equal(game.chains.fuelRange, 12);
+assert.equal(game.rogue.level('jackpot'), 1);
+game.rogue.offers = ['domino'];
+game.state = 'draft';
+game.chooseUpgrade('domino');
+assert.equal(game.chains.maxHits, 8);
+
+// Fuel can pull hazards from two lanes away and earn garage coins through Jackpot.
+const fuel = game.spawnBarrier(0, -70, 'fuel');
+const farCargo = game.spawnBarrier(2, -72, 'cargo');
+game.chains.strike(fuel);
+assert(farCargo.hit);
+assert(farCargo.vx < 0);
+assert(game.rogue.wallet > 0);
+
+// Ricochet travels to the next lane beyond a normal cone's chain reach.
+game.startRun();
+game.nextWaveTravel = Infinity;
+game.rogue.levels.ricochet = 1;
+game.spawnBarrier(1, -22, 'cone');
+game.spawnBarrier(2, -44, 'cargo');
+game.fireRound();
+for (let frame = 0; frame < 65; frame += 1) game.updatePlaying(1 / 60);
+assert.equal(game.scoring.smashed, 2);
+
+// Armour, phase, automatic fire and boost burn use the real collision paths.
+game.enterTitle();
+game.selectVehicle('juggernaut');
+game.startRun();
+game.nextWaveTravel = Infinity;
+game.spawnBarrier(1, 0, 'cone');
+assert(!game.updateBarriers(1 / 60, 0, true));
+assert(game.rogue.armorCooldown > 0);
+game.rogue.phaseTimer = 2;
+const phased = game.spawnBarrier(1, 0, 'roadblock');
+assert(!game.updateBarriers(1 / 60, 0, true));
+assert(phased.ghost);
+game.rogue.levels.afterburn = 1;
+game.nitro.tryActivate();
+const burning = game.spawnBarrier(1, -5, 'cargo');
+game.updateRaidCombat();
+assert(burning.hit);
+game.nitro.abort();
+game.setAutoFire(true);
+game.spawnBarrier(1, -24, 'cone');
+const beforeAmmo = game.ammo;
+game.updateRaidCombat();
+assert.equal(game.ammo, beforeAmmo - 1);
+game.setAutoFire(false);
+
+// All vehicle abilities apply at the run entry point.
+game.state = 'paused';
+game.enterTitle();
+game.selectVehicle('volt');
+game.startRun();
+assert.equal(game.nitro.charges, 2);
+assert.equal(game.nitro.duration, WORLD.boostDuration * 1.4);
+game.state = 'paused';
+game.enterTitle();
+game.selectVehicle('magnet');
+game.startRun();
+assert(game.rogue.magnetRange > WORLD.laneStep);
+game.spawnCoin(2, -4);
+const magnetCoin = game.coins.find(coin => coin.active);
+game.updateCoins(0.1, 0, true);
+assert(magnetCoin.x < WORLD.lanes[2]);
+
+// Convoy replacements preserve the original free-lane plan and grant ammo.
+const encounter = new RogueRun();
+encounter.reset(true);
+for (const [time, kind] of [[15, 'pursuer'], [25, 'truck'], [56, 'boss']]) {
+  const plan = { barriers: [{ lane: 0, z: -100, kind: 'cone' }], coinLane: 1, freeLanes: [1, 2] };
+  planRaidEncounter(encounter, plan, time);
+  assert.equal(plan.barriers[0].kind, kind);
+  assert.deepEqual(plan.freeLanes, [1, 2]);
+  assert.equal(plan.ammo.lane, 1);
+}
+game.startRun();
+game.nextWaveTravel = Infinity;
+game.rogue.nextBoss = 190;
+const boss = game.spawnBarrier(1, -40, 'boss');
+const hp = boss.health;
+for (let shot = 0; shot < hp; shot += 1) game.damageRaider(boss);
+assert.equal(game.rogue.bosses, 1);
+assert(game.rogue.finalBoss);
+assert(boss.hit);
+game.runTime = RAID_SECONDS;
+const oldWallet = game.garage.coins;
+game.completeRaid();
+assert.equal(game.state, 'over');
+assert(result.rogue.victory);
+assert(game.garage.coins > oldWallet);
+const banked = game.garage.coins;
+assert.equal(game.rogue.bank(game.garage), 0);
+assert.equal(game.garage.coins, banked);
+game.restartCurrent();
+assert.equal(game.rogue.wallet, 0);
+assert.equal(game.rogue.level('domino'), 0);
+game.startDailyRun();
+assert(!game.rogue.enabled);
+assert.equal(game.ammo, 0);
+assert(!game.vehicleKit.mesh.visible);
+assert.equal(scene.scene.children.length, initialObjects);
+console.log('Passed raid upgrade pause, stacking, all vehicle abilities, ricochet, fuel pull, armour, phase, afterburn, auto fire, encounters, extraction and persistent garage wallet.');
+
+// Long-run smoke test: a lane-following test driver uses the same steering,
+// pickups, weapon cooldowns, collision and draft choices as a normal run.
+game.enterTitle();
+game.selectVehicle('outlaw');
+game.setAutoFire(true);
+const runResults = [];
+for (const seed of [19, 48, 91]) {
+  game.startRun();
+  game.waves.rng = mulberry32(seed);
+  game.rogue.rng = mulberry32(seed + 1);
+  const seen = new Set();
+  let choices = 0;
+  let attacks = 0;
+  let previousWarning = -1;
+  for (let frame = 0; frame < 30 * 245; frame += 1) {
+    if (game.state === 'draft') {
+      choices += 1;
+      game.chooseUpgrade(game.rogue.offers.find(id => id === 'domino' || id === 'ricochet') || game.rogue.offers[0]);
+    }
+    if (game.state !== 'playing') break;
+    for (const barrier of game.barriers) {
+      if (barrier.active && ['pursuer', 'truck', 'boss'].includes(barrier.type)) seen.add(barrier.type);
+    }
+    if (previousWarning < 0 && game.rogue.warningLane >= 0) attacks += 1;
+    previousWarning = game.rogue.warningLane;
+    const boss = game.barriers.find(barrier => barrier.active && !barrier.hit && !barrier.passed && barrier.type === 'boss');
+    const scores = WORLD.lanes.map(x => -Math.abs(x - game.steering.x) * 0.3);
+    for (let lane = 0; lane < WORLD.lanes.length; lane += 1) {
+      const x = WORLD.lanes[lane];
+      for (const barrier of game.barriers) {
+        if (!barrier.active || barrier.hit || barrier.ghost || barrier.pursuit || barrier.passed || Math.abs(barrier.x - x) > 1.15) continue;
+        if (barrier.z > -Math.max(14, game.speed * 0.59) && barrier.z < 4) scores[lane] -= 1000;
+        else if (barrier.z > -45 && barrier.z < 0) scores[lane] -= 3;
+      }
+      for (const pickup of game.ammos) {
+        if (pickup.active && Math.abs(pickup.x - x) < 0.5 && pickup.z > -40 && pickup.z < 2) scores[lane] += game.ammo < 4 ? 20 : 4;
+      }
+      for (const coin of game.coins) {
+        if (coin.active && !coin.missed && Math.abs(coin.x - x) < 0.5 && coin.z > -35 && coin.z < 2) scores[lane] += 2;
+      }
+      if (boss && boss.z < -20 && boss.z > -90 && Math.abs(boss.x - x) < 0.5 && game.ammo > 0) scores[lane] += 28;
+      if (game.rogue.warningLane === lane) scores[lane] -= 20;
+    }
+    const lane = scores.indexOf(Math.max(...scores));
+    game.steering.touchTarget = WORLD.lanes[lane];
+    game.time += 1 / 30;
+    game.updatePlaying(1 / 30);
+  }
+  if (game.state === 'over' && !game.overlayShown) game.finishRun();
+  runResults.push({ seed, seconds: Math.floor(game.runTime), choices, enemies: [...seen], bosses: game.rogue.bosses, attacks, victory: game.rogue.victory });
+}
+console.log('Seeded raid driver results:', JSON.stringify(runResults));
+assert(runResults.some(run => run.choices >= 4 && run.enemies.length === 3 && run.bosses > 0), 'Expected the driver to reach repeated upgrades and convoy encounters');
+assert(runResults.some(run => run.victory), 'Expected at least one full raid extraction through the normal frame loop');
+
+// The two visible barrels share a forward muzzle plane and the same collision path.
+const { BUGGY_RIG } = await import('../src/render/models/buggy.js');
+game.startRun();
+game.setAutoFire(false);
+game.perks.unlocked = 4;
+game.ammo = 2;
+game.fireRound();
+const fired = game.rounds.filter(round => round.active);
+assert.equal(fired.length, 2);
+const muzzleXs = fired.map(round => round.root.position.x).sort((a, b) => a - b);
+assert(Math.abs(muzzleXs[0] + BUGGY_RIG.muzzle.x * WORLD.carScale) < 0.001);
+assert(Math.abs(muzzleXs[1] - BUGGY_RIG.muzzle.x * WORLD.carScale) < 0.001);
+for (const round of fired) {
+  assert(Math.abs(round.root.position.y - BUGGY_RIG.muzzle.y * WORLD.carScale) < 0.001);
+  assert(Math.abs(round.root.position.z - BUGGY_RIG.muzzle.z * WORLD.carScale) < 0.001);
+  assert.equal(round.z, WORLD.roundStartZ);
+}
+game.updateRounds(0.12, false);
+for (const round of fired) {
+  assert(Math.abs(round.root.position.y - WORLD.roundHeight) < 0.001);
+  assert(Math.abs(round.root.position.z - round.z) < 0.001);
+}
+console.log('Passed paired roof turret origins and visual-to-gameplay projectile alignment.');

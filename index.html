@@ -115,6 +115,11 @@
               <span class="score" id="score">0</span>
               <span class="best-delta" id="bestDelta" hidden></span>
               <span class="contract-tag" id="contractTag" hidden></span>
+              <div class="raid-status" id="raidStatus" hidden>
+                <span id="raidTime"></span>
+                <span id="raidUpgrade"></span>
+                <span id="raidThreat" hidden></span>
+              </div>
               <div class="perk-track" id="perkTrack" hidden>
                 <div class="perk-caption">
                   <span id="perkNextName"></span>
@@ -148,13 +153,12 @@
               title="Boost (Space)"
             >
               <span class="nitro-charges" id="boostIcons" aria-hidden="true">
-                <img class="nitro-slot" src="./assets/icons/nitro.svg" alt="" />
-                <img class="nitro-slot" src="./assets/icons/nitro.svg" alt="" />
-                <img class="nitro-slot" src="./assets/icons/nitro.svg" alt="" />
+                <i class="nitro-slot"></i><i class="nitro-slot"></i><i class="nitro-slot"></i>
               </span>
+              <svg class="action-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m13 2-9 12h7l-1 8 10-13h-7z" fill="currentColor"/></svg>
               <span class="boost-hint">
                 <span class="desktop-only">SPACE</span>
-                <span class="touch-only">TAP</span>
+                <span class="touch-only">BOOST</span>
               </span>
               <span class="boost-state" id="boostState"></span>
             </button>
@@ -166,15 +170,15 @@
               aria-label="Fire round, empty magazine"
               title="Fire (F)"
             >
-              <img class="fire-icon" src="./assets/icons/ammo.svg" alt="" />
+              <svg class="action-icon fire-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h11l7 4-7 4H3zM8 8v8" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
               <span class="fire-count"
                 ><b id="ammoCount">0</b><small>/ 6</small></span
               >
               <kbd class="desktop-only">F</kbd>
+              <span id="autoFireBadge" class="auto-fire-badge">FIRE</span>
             </button>
 
             <div class="speed-chip" role="img" aria-label="Speed">
-              <img src="./assets/icons/speed.svg" alt="" />
               <span class="speed-readout"
                 ><b id="speedValue">0</b><small>KM/H</small></span
               >
@@ -218,7 +222,7 @@
         <div id="burstLayer" class="burst-layer" aria-hidden="true"></div>
         <div id="scorePops" class="score-pops" aria-hidden="true"></div>
         <div id="touchCoach" class="touch-coach touch-only" aria-hidden="true">
-          DRAG TO MOVE YOUR CAR
+          Drag to steer · Pause to adjust sensitivity
         </div>
 
         <section
@@ -231,11 +235,16 @@
             <h1 class="logo" aria-label="Scattershift">
               <span class="logo-a">SCATTER</span><span class="logo-b">SHIFT</span>
             </h1>
+            <button type="button" class="title-settings" data-menu-target="settings">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 3-.6 2.6-2 .9-2.4-1.3-2.1 3.6 2.1 1.8v2.8l-2.1 1.8L5 19l2.4-1.3 2 .9.6 2.4h4l.6-2.4 2-.9 2.4 1.3 2.1-3.8-2.1-1.8v-2.8l2.1-1.8L19 5.2l-2.4 1.3-2-.9L14 3z"/><circle cx="12" cy="12" r="3.2"/></svg>
+              <span><strong>Settings</strong><small>Steering sensitivity · Sound</small></span>
+              <b data-steering-current>Medium</b>
+            </button>
           </div>
 
           <div class="title-dock">
             <div class="title-record">
-              <span>BEST RUN</span>
+              <span>BEST RAID</span>
               <b id="titleBest">0</b>
               <button
                 type="button"
@@ -264,10 +273,14 @@
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path fill="currentColor" d="M8 4.5v15l12-7.5z" />
               </svg>
-              <span>PLAY</span>
+              <span>PLAY RAID</span>
               <kbd class="desktop-only">↵</kbd>
             </button>
             <div class="menu-grid title-menu-grid">
+              <button type="button" class="menu-button" data-menu-target="garage">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10 12 4l9 6v10H3zM7 20v-7h10v7"/></svg>
+                <span>Garage</span>
+              </button>
               <button
                 type="button"
                 class="menu-button"
@@ -278,19 +291,6 @@
                   <path d="M8 3v4m8-4v4M4 10h16m-11 4h2m4 0h2m-8 3h2m4 0h2" />
                 </svg>
                 <span>Daily</span>
-              </button>
-              <button
-                type="button"
-                class="menu-button"
-                data-menu-target="settings"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M4 6h16M4 12h16M4 18h16" />
-                  <circle cx="8" cy="6" r="2" fill="currentColor" />
-                  <circle cx="16" cy="12" r="2" fill="currentColor" />
-                  <circle cx="10" cy="18" r="2" fill="currentColor" />
-                </svg>
-                <span>Settings</span>
               </button>
             </div>
             <div class="title-footer">
@@ -346,6 +346,29 @@
                 </svg>
               </a>
             </header>
+            <div class="menu-card steering-card">
+              <div class="setting-label" id="touchSteeringLabel">
+                <span>Steering sensitivity</span><strong data-steering-current>Medium</strong>
+              </div>
+              <div class="steering-presets" role="group" aria-labelledby="touchSteeringLabel" aria-describedby="touchSteeringHint">
+                <button type="button" class="menu-button" data-touch-steering="gentle" aria-pressed="false">Low</button>
+                <button type="button" class="menu-button" data-touch-steering="balanced" aria-pressed="true" data-initial-focus>Medium</button>
+                <button type="button" class="menu-button" data-touch-steering="quick" aria-pressed="false">High</button>
+                <button type="button" class="menu-button" data-touch-steering="rapid" aria-pressed="false">Max</button>
+              </div>
+              <p class="steering-hint" id="touchSteeringHint" data-steering-hint aria-live="polite">A comfortable balance of speed and control.</p>
+              <div class="steering-preview" id="steeringPreview" aria-hidden="true">
+                <i class="preview-lane"></i><i class="preview-lane"></i>
+                <span class="preview-car"><i></i></span>
+              </div>
+              <p class="preview-label">← Drag the car to test your sensitivity →</p>
+              <div class="setting-row sound-row auto-fire-row">
+                <span id="autoFireLabel">Auto fire (raid)</span>
+                <button type="button" class="sound-switch" id="settingsAutoFire" role="switch" aria-checked="false" aria-labelledby="autoFireLabel">
+                  <span id="autoFireValue">Off</span><span class="switch-track" aria-hidden="true"><i></i></span>
+                </button>
+              </div>
+            </div>
             <div class="menu-card settings-card">
               <div class="setting-row volume-row">
                 <div class="setting-label">
@@ -360,7 +383,6 @@
                   max="100"
                   step="5"
                   value="55"
-                  data-initial-focus
                 />
               </div>
               <div class="setting-row sound-row">
@@ -390,15 +412,6 @@
                   <span id="hapticsValue">On</span
                   ><span class="switch-track" aria-hidden="true"><i></i></span>
                 </button>
-              </div>
-              <div class="setting-row touch-steering-setting">
-                <div class="setting-label" id="touchSteeringLabel">Touch steering</div>
-                <div class="steering-presets" role="group" aria-labelledby="touchSteeringLabel" aria-describedby="touchSteeringHint">
-                  <button type="button" class="menu-button" data-touch-steering="gentle" aria-pressed="false">Gentle</button>
-                  <button type="button" class="menu-button" data-touch-steering="balanced" aria-pressed="true">Balanced</button>
-                  <button type="button" class="menu-button" data-touch-steering="quick" aria-pressed="false">Quick</button>
-                </div>
-                <p class="steering-hint" id="touchSteeringHint" aria-live="polite">Comfortable, responsive steering.</p>
               </div>
             </div>
             <div class="menu-grid">
@@ -434,6 +447,11 @@
               </button>
               <h2>Garage</h2>
             </header>
+            <div class="menu-card vehicle-card">
+              <div class="setting-label"><span>Garage coins</span><strong id="garageCoins">0</strong></div>
+              <div id="vehicleOptions" class="vehicle-options" role="group" aria-label="Vehicle selection"></div>
+              <p id="vehicleHint" class="paint-hint" aria-live="polite"></p>
+            </div>
             <div class="menu-card garage-card">
               <div class="setting-label">
                 <span>Car paint</span><strong id="paintName">Ion Blue</strong>
@@ -483,7 +501,7 @@
               <p class="daily-note" id="dailyMedalTarget"></p>
               <p class="daily-note">
                 Daily Run uses today's shared seed and a standard contract.
-                Resets at 00:00 UTC. Goals can be completed in Endless or Daily Run.
+                Resets at 00:00 UTC. Goals can be completed in Raid or Daily Run.
               </p>
               <button
                 type="button"
@@ -534,7 +552,7 @@
               <div class="control-row">
                 <span>Fire</span>
                 <div class="control-binding">
-                  <kbd>F</kbd><small>Tap ammo · chain nearby hazards in Endless</small>
+                  <kbd>F</kbd><small>Tap ammo or enable Auto fire in Settings</small>
                 </div>
               </div>
               <div class="control-row">
@@ -596,7 +614,7 @@
           inert
         >
           <div class="panel over-panel">
-            <h2 class="over-title">WIPEOUT</h2>
+            <h2 class="over-title" id="resultTitle">WIPEOUT</h2>
             <div class="final-score" id="finalScore">0</div>
             <p class="newbest" id="newBest">NEW BEST</p>
             <p class="run-daily" id="runDaily" hidden></p>
@@ -618,6 +636,8 @@
               <div><span>SMASHED</span><b id="statSmashed">0</b></div>
             </div>
             <p class="run-highlights" id="runHighlights" hidden></p>
+            <div id="raidResult" class="raid-result" hidden></div>
+            <button type="button" id="raidGarageBtn" class="menu-button raid-garage-btn" data-menu-target="garage" hidden>Garage</button>
             <ul class="daily-done" id="runDailyGoals" hidden></ul>
             <div class="run-perks" id="runPerks" hidden>
               <div class="perk-caption">
@@ -645,6 +665,22 @@
         </section>
 
         <section
+          id="draftScreen"
+          class="overlay overlay-dark"
+          data-menu-screen="draft"
+          aria-label="Choose a run upgrade"
+          inert
+        >
+          <div class="panel draft-panel">
+            <h2>BUILD YOUR RUN</h2>
+            <p>Choose an upgrade to keep for this run.</p>
+            <div id="draftOptions" class="draft-options"></div>
+            <p id="draftBuild" class="draft-build"></p>
+            <button class="menu-text-button" type="button" data-menu-home>End run</button>
+          </div>
+        </section>
+
+        <section
           id="pauseScreen"
           class="overlay overlay-dark"
           data-menu-screen="pause"
@@ -654,6 +690,16 @@
           <div class="panel pause-panel">
             <h2 class="pause-title">PAUSED</h2>
             <p class="run-objective" id="pausedObjective" hidden></p>
+            <div class="pause-steering">
+              <div class="setting-label" id="pauseSteeringLabel"><span>Steering sensitivity</span><strong data-steering-current>Medium</strong></div>
+              <div class="steering-presets" role="group" aria-labelledby="pauseSteeringLabel" aria-describedby="pauseSteeringHint">
+                <button type="button" class="menu-button" data-touch-steering="gentle" aria-pressed="false">Low</button>
+                <button type="button" class="menu-button" data-touch-steering="balanced" aria-pressed="true">Medium</button>
+                <button type="button" class="menu-button" data-touch-steering="quick" aria-pressed="false">High</button>
+                <button type="button" class="menu-button" data-touch-steering="rapid" aria-pressed="false">Max</button>
+              </div>
+              <p id="pauseSteeringHint" class="steering-hint" data-steering-hint aria-live="polite">A comfortable balance of speed and control.</p>
+            </div>
             <button type="button" class="cta" id="resumeBtn" data-initial-focus>
               <span>RESUME</span>
               <kbd>P</kbd>
@@ -663,7 +709,8 @@
               class="menu-button"
               data-menu-target="settings"
             >
-              Settings
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 3-.6 2.6-2 .9-2.4-1.3-2.1 3.6 2.1 1.8v2.8l-2.1 1.8L5 19l2.4-1.3 2 .9.6 2.4h4l.6-2.4 2-.9 2.4 1.3 2.1-3.8-2.1-1.8v-2.8l2.1-1.8L19 5.2l-2.4 1.3-2-.9L14 3z"/><circle cx="12" cy="12" r="3.2"/></svg>
+              All settings
             </button>
             <button type="button" class="menu-button" data-menu-home>
               End run · Main menu

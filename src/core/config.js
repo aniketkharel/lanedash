@@ -1,8 +1,8 @@
 export const VIEW = {
   aspect: 2 / 3,
   horizon: 0.335,
-  baseFov: 52,
-  baseDz: 14.0,
+  baseFov: 55,
+  baseDz: 15.2,
   camY: 6.2,
   near: 0.1,
   far: 420,
@@ -18,31 +18,39 @@ export function horizonForAspect(aspect) {
   return Math.min(0.38, VIEW.horizon + (VIEW.aspect - aspect) * 0.22);
 }
 
-const CAR_SCALE = 0.88;
-const LANE_WIDTH = 2.6;
+const CAR_SCALE = 0.78;
+const LANE_WIDTH = 3.2;
+const LANE_SPEED_SCALE = LANE_WIDTH / 2.6;
 
 export const TOUCH_STEERING = {
-  gentle: { laneDrag: 0.19, description: 'More thumb movement for finer control.' },
-  balanced: { laneDrag: 0.125, description: 'Comfortable, responsive steering.' },
-  quick: { laneDrag: 0.085, description: 'Short thumb movements for rapid dodges.' },
+  gentle: { label: 'Low', laneDrag: 0.19, minDrag: 22, description: 'Longer swipes for precise steering.' },
+  balanced: { label: 'Medium', laneDrag: 0.125, minDrag: 22, description: 'A comfortable balance of speed and control.' },
+  quick: { label: 'High', laneDrag: 0.085, minDrag: 22, description: 'Short swipes move the car farther.' },
+  rapid: { label: 'Max', laneDrag: 0.055, minDrag: 16, description: 'Tiny thumb movements for very fast lane changes.' },
 };
+
+export function touchLanePixels(width, preset) {
+  const steering = TOUCH_STEERING[preset] ?? TOUCH_STEERING.balanced;
+  return Math.max(steering.minDrag, width * steering.laneDrag);
+}
 
 export const WORLD = {
   lanes: [-LANE_WIDTH, 0, LANE_WIDTH],
   laneStep: LANE_WIDTH,
   startLane: 1,
   laneDividers: [-LANE_WIDTH / 2, LANE_WIDTH / 2],
-  roadHalf: 4.05,
+  roadHalf: LANE_WIDTH * 1.5 + 0.15,
   edgeLineX: LANE_WIDTH * 1.5,
-  guardX: 4.42,
-  carMaxX: LANE_WIDTH + 0.26,
-  lateralSpeed: 8.2,
+  guardX: LANE_WIDTH * 1.5 + 0.52,
+  shoulderOuterX: LANE_WIDTH * 1.5 + 1.2,
+  carMaxX: LANE_WIDTH + 0.4,
+  lateralSpeed: 8.2 * LANE_SPEED_SCALE,
   lateralAccel: 13,
   lateralBrake: 16,
-  touchLateralSpeed: 12,
+  touchLateralSpeed: 12 * LANE_SPEED_SCALE,
   touchFollowRate: 22,
-  steerRoll: 0.032,
-  steerYaw: 0.02,
+  steerRoll: 0.032 / LANE_SPEED_SCALE,
+  steerYaw: 0.02 / LANE_SPEED_SCALE,
   maxRoll: 0.26,
   maxYaw: 0.16,
   steerLeanRate: 13,
@@ -58,8 +66,9 @@ export const WORLD = {
   pickupFarZ: 1.95,
   coinMissZ: 2.3,
   pickupHalfWidth: 1.32,
-  pickupMagnetRange: 2.65,
-  coinHeight: 0.78,
+  pickupMagnetRange: LANE_WIDTH + 0.05,
+  pickupScale: 0.92,
+  coinHeight: 0.72,
   closeCallWindowSeconds: 0.3,
   closeCallThreatPad: 0.12,
   boostScoreBonus: 1.25,
@@ -72,8 +81,10 @@ export const WORLD = {
   jumpDuration: 0.95,
   jumpHeight: 1.85,
   rampBonus: 150,
-  roundStartZ: -1.95,
-  roundHeight: 0.7,
+  rampWidth: LANE_WIDTH * 3 - 0.6,
+  laneRampWidth: LANE_WIDTH - 0.44,
+  roundStartZ: -2.16 * CAR_SCALE - 0.04,
+  roundHeight: 0.62,
 
   dashNearZ: 8,
   dashSpacing: 7.6,
@@ -152,6 +163,9 @@ export const OBSTACLES = {
   cargo: { width: 1.5, height: 0.98, depth: 1.18, unlock: 0.08, weightStart: 7, weightEnd: 10, pass: 6, closeCall: 18, smash: 30 },
   tyre: { width: 0.95, height: 0.95, depth: 0.48, unlock: 0.16, weightStart: 5, weightEnd: 9, pass: 4, closeCall: 14, smash: 20 },
   fuel: { width: 0.88, height: 1.04, depth: 0.88, unlock: 0.24, weightStart: 4, weightEnd: 9, pass: 6, closeCall: 20, smash: 35 },
+  pursuer: { width: 1.68, height: 1.38, depth: 3.35, unlock: Infinity, pass: 12, closeCall: 30, smash: 90 },
+  truck: { width: 1.9, height: 1.64, depth: 3.9, unlock: Infinity, pass: 15, closeCall: 35, smash: 150 },
+  boss: { width: 2.05, height: 1.98, depth: 4.35, unlock: Infinity, pass: 20, closeCall: 45, smash: 300 },
 };
 
 export const STYLE = {
@@ -185,12 +199,12 @@ export const CONTRACTS = {
   },
   highStakes: {
     id: 'highStakes', name: 'HIGH STAKES', tone: 'gold',
-    desc: 'Endless: 12% faster pace, coins worth +50%.',
+    desc: 'Raid: 12% faster pace, coins worth +50%.',
     speedMult: 1.12, coinValueMult: 1.5,
   },
   noRest: {
     id: 'noRest', name: 'NO REST', tone: 'teal',
-    desc: 'Endless: no nitro cooldown, 28% shorter boost, +10% score.',
+    desc: 'Raid: no nitro cooldown, 28% shorter boost, +10% score.',
     cooldownMult: 0, durationMult: 0.72, scoreMult: 1.1,
   },
 };
@@ -198,8 +212,8 @@ export const CONTRACTS = {
 export const CONTRACT_ORDER = ['standard', 'highStakes', 'noRest'];
 
 export const COLORS = {
-  body: 0x55d7ee,
-  bodyTop: 0x6ae2f4,
+  body: 0x20bfc5,
+  bodyTop: 0x48e9dc,
   glass: 0x161b26,
   rearPanel: 0x111722,
   bumper: 0x1c2332,
@@ -222,7 +236,15 @@ export const COLORS = {
   coinHighlight: 0xfffbe6,
   coinEmissive: 0x6f3c00,
   coinInnerEmissive: 0xa06a00,
-  nitroBody: 0x39c5ff,
+  nitroBody: 0x28bbff,
+  ammoCase: 0x64ed8b,
+  ammoDark: 0x145c3c,
+  ammoMark: 0xf0fff0,
+  cargoMark: 0xff874d,
+  tyreMark: 0xff9254,
+  fuelBody: 0xe74736,
+  rampLight: 0xd6b1ff,
+  rampBase: 0x885de3,
   nitroEmissive: 0x0a5878,
   brass: 0xffd570,
   olive: 0xa5cf68,

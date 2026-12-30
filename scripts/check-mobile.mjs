@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { AdaptiveQuality } from '../src/render/quality.js';
 import { Input, bindActionButton } from '../src/ui/input.js';
 import { loadTouchSteering, TOUCH_KEY } from '../src/core/storage.js';
-import { TOUCH_STEERING, WORLD } from '../src/core/config.js';
+import { TOUCH_STEERING, WORLD, touchLanePixels } from '../src/core/config.js';
 import { DriftSteering } from '../src/game/steering.js';
 import { registerOffline, setupInstall } from '../src/ui/install.js';
 
@@ -57,16 +57,21 @@ const balanced = drag('balanced', 25);
 const quick = drag('quick', 25);
 assert(gentle < balanced && balanced < quick);
 assert.equal(storage.get(TOUCH_KEY), 'quick');
+const rapid = drag('rapid', 25);
+assert(quick < rapid);
+assert.equal(storage.get(TOUCH_KEY), 'rapid');
 input.setTouchSteering('invalid');
-assert.equal(input.touchSteering, 'quick');
-for (const [old, expected] of [['0.5', 'gentle'], ['1', 'balanced'], ['1.5', 'balanced'], ['2.5', 'quick'], ['oops', 'balanced']]) {
+assert.equal(input.touchSteering, 'rapid');
+for (const [old, expected] of [['0.5', 'gentle'], ['1', 'balanced'], ['1.5', 'balanced'], ['1.9', 'quick'], ['2.5', 'rapid'], ['oops', 'balanced']]) {
   storage.set(TOUCH_KEY, old);
   assert.equal(loadTouchSteering(), expected);
 }
 for (const width of [320, 390, 430, 650]) {
   stage.clientWidth = width;
-  const position = drag('balanced', width * TOUCH_STEERING.balanced.laneDrag);
-  assert(Math.abs(position - WORLD.laneStep) < 0.02, 'One lane uses the same portion of every screen');
+  for (const preset of Object.keys(TOUCH_STEERING)) {
+    const position = drag(preset, touchLanePixels(width, preset));
+    assert(Math.abs(position - WORLD.laneStep) < 0.02, 'The preview and actual steering use the same drag distance');
+  }
 }
 stage.clientWidth = 360;
 motion.reset();
