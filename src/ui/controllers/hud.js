@@ -77,6 +77,16 @@ export class Hud {
     this.ui.shell.patch({ best });
   }
 
+  setEndlessBest(endlessBest) {
+    this.ui.shell.patch({ endlessBest });
+  }
+
+  setMutator(mutator, id) {
+    this.ui.mutator.patch({
+      id, name: mutator.name, tone: mutator.tone, desc: mutator.desc, active: id !== 'standard',
+    });
+  }
+
   setMuted(muted) {
     this.ui.shell.patch({ muted });
   }
@@ -175,8 +185,9 @@ export class Hud {
     this.ui.raid.patch({ time: status, upgrade, threat });
   }
 
-  showTitle(best) {
+  showTitle(best, endlessBest = 0) {
     this.setBest(best);
+    this.setEndlessBest(endlessBest);
     this.setOverlay('title');
   }
 
@@ -201,6 +212,10 @@ export class Hud {
     highlights = [],
     dailyRun = false,
     dailyBest = 0,
+    weekly = '',
+    endless = false,
+    mutator = null,
+    runMode = 'raid',
     goalsCompleted = [],
     medal = null,
     newMedal = false,
@@ -219,14 +234,16 @@ export class Hud {
         .map(([id, level]) => `${UPGRADES[id].name} ×${level}`).join(' · ');
       const next = Object.entries(VEHICLES).find(([id]) => !garage.owned.has(id))?.[1];
       progression = next ? garage.coins >= next.cost ? `${next.name} ready to unlock` : `${next.name} ${garage.coins}/${next.cost} coins` : 'All vehicles unlocked';
-      raid = `${VEHICLES[rogue.vehicle].name} · +${garageEarned} coins · ${rogue.bosses} bosses${build ? ` | ${build}` : ''}`;
+      const modeTag = endless ? 'ENDLESS · ' : runMode === 'weekly' ? 'WEEKLY · ' : '';
+      raid = `${modeTag}${VEHICLES[rogue.vehicle].name} · +${garageEarned} coins · ${rogue.bosses} bosses${build ? ` | ${build}` : ''}`;
     }
     const next = perks?.next;
     const contractDef = contract || CONTRACTS.standard;
     this.ui.result.patch({
-      title: rogue?.victory ? 'RAID CLEARED' : 'WIPEOUT',
+      title: rogue?.victory ? 'RAID CLEARED' : endless ? 'ENDLESS END' : 'WIPEOUT',
       score, best, isNewBest, distance, coins, closeCalls, nitros, smashed,
       daily: dailyRun ? `DAILY BEST ${dailyBest}` : '',
+      weekly,
       highlights: highlights.join(' · '), raid, progression,
       perk: !rogue && perks?.enabled ? {
         name: next ? `Next perk · ${next.name}` : 'All perks unlocked',
@@ -236,6 +253,7 @@ export class Hud {
       objective: this.objectiveView(objective),
       medal: medal ? { tier: medal.tier, isNew: newMedal, label: newMedal ? `NEW ${medal.label || 'BEST'}` : medal.label || 'NO MEDAL', hint: medal.hint } : null,
       contract: contractDef.id === 'standard' ? null : { name: `${contractDef.name} CONTRACT`, tone: contractDef.tone },
+      mutator,
       rewards: [...goalsCompleted.map(label => `DAILY GOAL · ${label}`), ...unlocks.map(name => `PAINT UNLOCKED · ${name}`)],
     });
     this.setOverlay('over');

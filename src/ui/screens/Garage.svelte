@@ -70,6 +70,41 @@
       </div>
       {#key $garage.denial}<p class={["paint-hint", { locked: !!$garage.lockedPaint, denied: !!$garage.lockedPaint }]} id="paintHint">{$garage.paintHint}</p>{/key}
       <p class="mastery-status" id="masteryStatus">{$garage.mastery}</p>
+      <p class="mastery-status" id="vehicleMastery">{$garage.vehicleMasteryLine}</p>
     </div>
+    {#if $garage.garageGoal}
+      <div class="menu-card garage-goal-card">
+        <div class="setting-label"><span>Weekly garage goal</span><strong>{$garage.garageGoal.claimed ? "CLAIMED" : `+${$garage.garageGoal.reward} COINS`}</strong></div>
+        <p class="garage-goal-text">{$garage.garageGoal.label}</p>
+        <div class="perk-line"><i class="perk-fill" style:transform={`scaleX(${$garage.garageGoal.progress / $garage.garageGoal.target})`}></i></div>
+        <p class="mastery-status">{$garage.garageGoal.progress}/{$garage.garageGoal.target}</p>
+      </div>
+    {/if}
+    <details class="menu-card compendium-card" id="compendium">
+      <summary class="compendium-summary">
+        <span>Compendium</span>
+        <small>Intel {$garage.intelCount} · Synergies {$garage.synergyCount}</small>
+      </summary>
+      <div class="compendium-body">
+        <h3>Enemy intel</h3>
+        <ul class="compendium-list">
+          {#each $garage.enemies as enemy (enemy.id)}
+            <li class={["compendium-entry", { found: enemy.found }]}>
+              <strong>{enemy.found ? enemy.name : "???"}</strong>
+              <small>{enemy.found ? enemy.detail : "Not encountered yet"}</small>
+            </li>
+          {/each}
+        </ul>
+        <h3>Synergy lab</h3>
+        <ul class="compendium-list">
+          {#each $garage.synergies as synergy (synergy.id)}
+            <li class={["compendium-entry", { found: synergy.found }]}>
+              <strong>{synergy.found ? synergy.name : "???"}</strong>
+              <small>{synergy.found ? `${synergy.pair} - ${synergy.detail}` : `Pair: ${synergy.pair}`}</small>
+            </li>
+          {/each}
+        </ul>
+      </div>
+    </details>
   </div>
 </section>

@@ -35,6 +35,14 @@
   line-height: 1.1;
 }
 
+.title-record .title-endless-best {
+  display: block;
+  margin-top: 2px;
+  font-size: max(calc(var(--u) * 1.05), 8px);
+  letter-spacing: 0.08em;
+  color: rgba(247, 242, 232, 0.58);
+}
+.title-record .title-endless-best b { display: inline; margin: 0; font-size: inherit; color: var(--cyan-soft); }
 .title-record b {
   color: var(--gold);
   font-family: var(--font-display);
@@ -1033,3 +1041,54 @@
   line-height: 1.05;
 }
 .loadout-options .loadout-choice .vehicle-cost { flex: none; }
+
+/* Mutator badge shares the contract badge language. */
+.mutator-badge[data-tone="gold"] { color: var(--gold); border-color: rgba(255, 200, 80, 0.4); }
+.mutator-badge[data-tone="pink"] { color: #ff9ac4; border-color: rgba(255, 130, 180, 0.4); }
+.mutator-button[data-tone="gold"] b { color: var(--gold); }
+.mutator-button[data-tone="pink"] b { color: #ff9ac4; }
+.run-weekly { color: #ffc7e0; }
+
+/* Garage compendium keeps enemy intel and synergy hints compact. */
+.compendium-card { padding: 0; overflow: hidden; }
+.compendium-summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  padding: 10px 12px;
+  cursor: pointer;
+  list-style: none;
+}
+.compendium-summary::-webkit-details-marker { display: none; }
+.compendium-summary span { font-weight: 800; font-size: max(calc(var(--u) * 1.45), 11px); letter-spacing: 0.08em; }
+.compendium-summary small { font-size: max(calc(var(--u) * 1.1), 9px); color: var(--cyan-soft); }
+.compendium-body { border-top: 1px solid rgba(255, 255, 255, 0.08); padding: 8px 12px 12px; }
+.compendium-body h3 { margin: 6px 0 4px; font-size: max(calc(var(--u) * 1.1), 9px); letter-spacing: 0.1em; color: rgba(247, 242, 232, 0.58); text-transform: uppercase; }
+.compendium-list { display: grid; gap: 4px; margin: 0 0 8px; padding: 0; list-style: none; }
+.compendium-entry { display: flex; gap: 8px; justify-content: space-between; align-items: baseline; padding: 4px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.025); opacity: 0.55; }
+.compendium-entry.found { opacity: 1; background: rgba(62, 242, 214, 0.07); }
+.compendium-entry strong { flex: none; font-size: max(calc(var(--u) * 1.15), 9.5px); color: #ffd073; letter-spacing: 0.05em; }
+.compendium-entry small { font-size: max(calc(var(--u) * 1.05), 8.5px); text-align: right; color: rgba(247, 242, 232, 0.68); line-height: 1.25; }
+
+.garage-goal-card { gap: 6px; }
+.garage-goal-text { margin: 0; font-size: max(calc(var(--u) * 1.2), 10px); color: rgba(247, 242, 232, 0.78); }
+
+/* Rebind buttons in the Controls screen. */
+.rebind-group { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.rebind-btn {
+  min-width: 44px;
+  min-height: 26px;
+  padding: 2px 7px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 5px;
+  background: rgba(10, 18, 32, 0.72);
+  color: var(--paper);
+  font: inherit;
+  font-size: max(calc(var(--u) * 1.1), 9px);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+}
+.rebind-btn.listening { border-color: var(--gold); color: var(--gold); animation: rebind-pulse 0.8s ease-in-out infinite alternate; }
+@keyframes rebind-pulse { from { opacity: 0.65; } to { opacity: 1; } }

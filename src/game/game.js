@@ -3,7 +3,8 @@ import { DAY_CYCLE_SECONDS, sampleDayCycle } from '../core/dayCycle.js';
 import { ChainBlast } from '../render/chainBlast.js';
 import { VehicleKit } from '../render/models/vehicleKit.js';
 import { EnvironmentFx } from '../render/environmentFx.js';
-import { applyBiomeTheme, BIOMES, biomeForSeed } from './biomes.js';
+import { applyBiomeBlendTheme, applyBiomeTheme, BIOME_ORDER, BIOMES, biomeForSeed } from './biomes.js';
+import { ENEMY_INTEL } from './compendium.js';
 import { BUGGY_RIG } from '../render/models/buggy.js';
 import { clamp, damp, easeOutCubic, mulberry32 } from '../core/utils.js';
 import {
@@ -15,6 +16,22 @@ import {
   loadProfile,
   loadMusicVolume,
   loadEffectsVolume,
+  loadMutator,
+  saveMutator,
+  loadWeeklyState,
+  saveWeeklyState,
+  loadEndlessBest,
+  saveEndlessBest,
+  loadEndlessBestRun,
+  saveEndlessBestRun,
+  loadCoachSeen,
+  saveCoachSeen,
+  loadReducedMotion,
+  saveReducedMotion,
+  loadColorblind,
+  saveColorblind,
+  loadLeftHanded,
+  saveLeftHanded,
   saveRaidBest,
   saveRaidBestRun,
   saveContract,
@@ -61,6 +78,8 @@ import { StyleSystem } from './style.js';
 import { WaveDirector } from './waveDirector.js';
 import { Haptics } from '../ui/controllers/haptics.js';
 import { GarageProgress, RAID_SECONDS, RogueRun, UPGRADES, VEHICLES, WEAPONS } from './roguelite.js';
+import { MUTATORS, MUTATOR_ORDER } from './mutators.js';
+import { WeeklyChallenge } from './weekly.js';
 import { advanceBossAttack, BOSS_INFO, isBossType, planRaidEncounter, RAIDER_REWARD, resetRaidBarrier, updatePursuer, updateRavager, updateSeeker, updateWeaver } from './raidThreats.js';
 
 export class Game {
@@ -71,6 +90,8 @@ export class Game {
     this.backdrop = backdrop;
 
     this.best = loadRaidBest();
+    this.endlessBest = loadEndlessBest();
+    this.endlessBestProfile = loadEndlessBestRun();
     this.profile = loadProfile();
     this.muted = loadMuted();
     this.musicVolume = loadMusicVolume();
@@ -80,6 +101,9 @@ export class Game {
     this.sfx.setEffectsVolume(this.effectsVolume);
     this.sfx.setMuted(this.muted);
     this.hud.setMuted(this.muted);
+    this.reducedMotion = loadReducedMotion();
+    this.colorblind = loadColorblind();
+    this.leftHanded = loadLeftHanded();
 
     this.steering = new DriftSteering();
     this.scoring = new RunScore();
@@ -90,17 +114,27 @@ export class Game {
     this.runRewardUnlocks = [];
     this.haptics = new Haptics();
     this.daily = new DailyChallenges();
+    this.weekly = new WeeklyChallenge();
     this.garage = new GarageProgress();
     this.rogue = new RogueRun();
     this.autoFire = this.garage.autoFire ?? ((globalThis.navigator?.maxTouchPoints || 0) > 0);
     this.waves = new WaveDirector();
     this.bestProfile = loadRaidBestRun();
+    const savedMutator = loadMutator();
+    this.mutatorId = Object.hasOwn(MUTATORS, savedMutator) ? savedMutator : 'standard';
+    if (savedMutator !== this.mutatorId) saveMutator(this.mutatorId);
+    this.mutator = MUTATORS[this.mutatorId];
     const savedContract = loadContract();
     this.contractId = Object.hasOwn(CONTRACTS, savedContract) ? savedContract : 'standard';
     if (savedContract !== this.contractId) saveContract(this.contractId);
     this.activeContract = 'standard';
+    this.runMode = 'raid';
+    this.runMutator = MUTATORS.standard;
     this.dailyRun = false;
     this.dailyRunDate = null;
+    this.weeklyRun = false;
+    this.weeklyRunDate = null;
+    this.endlessRun = false;
     this.boostsUsed = 0;
     this.nextSetPieceTravel = WORLD.firstSetPieceAt;
     this.setPieceIndex = 0;
@@ -125,6 +159,10 @@ export class Game {
     this.cycleBucket = -1;
     this.cycleTheme = null;
     this.coachShown = false;
+    this.coachSchedule = [];
+    this.coachActive = false;
+    this.draftTipShown = false;
+    this.hitStop = 0;
     this.raf = 0;
     this.lastFrame = 0;
     this.idleRenderTime = 0;
@@ -232,9 +270,16 @@ export class Game {
       },
     );
 
+    this.scene.reduceMotion = this.reducedMotion;
     this.envFx = new EnvironmentFx(this.scene.scene);
     this.env = this.createEnvironmentState();
     this.biomeId = 'wasteland';
+    this.biomeFromId = 'wasteland';
+    this.biomeBlend = 1;
+    this.blendBucket = -1;
+    this.nextBiomeTravel = Infinity;
+    this.windPhase = 0;
+    this.gustActive = false;
     this.biomeRunIndex = -1;
     this.bindLifecycle();
     this.enterTitle();
@@ -243,12 +288,22 @@ export class Game {
 
   applyCycle(force = false) {
     const bucket = Math.floor(this.cycleTime / 0.25);
-    if (!force && bucket === this.cycleBucket) return;
+    const blendBucket = Math.round((this.biomeBlend ?? 1) * 20);
+    if (!force && bucket === this.cycleBucket && blendBucket === this.blendBucket) return;
     this.cycleBucket = bucket;
+    this.blendBucket = blendBucket;
     const baseTheme = sampleDayCycle(this.cycleTime);
-    const theme = applyBiomeTheme(baseTheme, this.biomeId);
+    const blend = this.biomeBlend ?? 1;
+    const theme = applyBiomeBlendTheme(baseTheme, this.biomeFromId ?? this.biomeId, this.biomeId, blend);
     this.cycleTheme = theme;
     this.scene.applyTheme(theme);
+    const visibility = id => id === 'ember' ? 0.7 : id === 'frost' ? 0.86 : 1;
+    const fogScale = visibility(this.biomeFromId ?? this.biomeId) * (1 - blend) + visibility(this.biomeId) * blend;
+    const fog = this.scene?.scene?.fog;
+    if (fog) {
+      fog.far = theme.fogFar * fogScale;
+      fog.near = theme.fogNear * (0.94 + fogScale * 0.06);
+    }
     this.backdrop?.setTheme(theme);
     this.hud.setCycle(theme.phase);
     this.hud.setEnvironment(this.biomeId, BIOMES[this.biomeId].weather);
@@ -266,9 +321,29 @@ export class Game {
 
   maybeShowCoach() {
     if (this.coachShown) return;
-    if (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) {
-      this.coachShown = true;
-      this.hud.showCoach(4200);
+    this.coachShown = true;
+    if (loadCoachSeen()) return;
+    saveCoachSeen(true);
+    this.coachActive = true;
+    const coarse = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+    this.coachSchedule = coarse ? [
+      { at: 0.15, text: 'Drag to steer · tap FIRE to shoot', ms: 4400 },
+      { at: 6.5, text: 'Swipe up or tap NITRO to boost', ms: 4200 },
+      { at: 13, text: 'Pair two upgrades to unlock a SYNERGY', ms: 4200 },
+    ] : [
+      { at: 0.15, text: 'A/D steer · F fire · Space nitro', ms: 4600 },
+      { at: 6.5, text: 'F shoots ahead · chain hits for combos', ms: 4200 },
+      { at: 13, text: 'Pair two upgrades to unlock a SYNERGY', ms: 4200 },
+    ];
+    const first = this.coachSchedule.shift();
+    this.hud.showCoach(first.text, first.ms);
+  }
+
+  updateFirstRunCoach() {
+    if (!this.coachSchedule?.length) return;
+    if (this.runTime >= this.coachSchedule[0].at) {
+      const tip = this.coachSchedule.shift();
+      this.hud.showCoach(tip.text, tip.ms);
     }
   }
 
@@ -348,17 +423,21 @@ export class Game {
     if (this.state === 'paused' || this.state === 'draft') {
       const score = Math.floor(this.scoring.score);
       this.recordRunGoals(score);
-      this.recordBest(score);
+      if (this.weeklyRun) this.weekly.recordScore(score, this.weeklyRunDate);
+      else this.recordBest(score);
       this.recordLifetimeRun();
       this.rogue.bank(this.garage);
     }
     this.sfx.stopMusic();
     this.biomeId = 'wasteland';
+    this.biomeFromId = 'wasteland';
+    this.biomeBlend = 1;
+    this.nextBiomeTravel = Infinity;
     this.resetRunSystems();
     this.state = 'title';
     this.overlayShown = true;
     this.hud.setState('title');
-    this.hud.showTitle(this.best);
+    this.hud.showTitle(this.best, this.endlessBest);
     this.hud.clearToasts();
     this.hud.setContract(CONTRACTS[this.contractId], this.contractMedalTier(this.contractId));
     this.hud.updateGarage(this.garage);
@@ -395,8 +474,26 @@ export class Game {
     return contract;
   }
 
+  cycleMutator() {
+    const index = MUTATOR_ORDER.indexOf(this.mutatorId);
+    const next = MUTATOR_ORDER[(index + 1) % MUTATOR_ORDER.length] || 'standard';
+    this.mutatorId = next;
+    this.mutator = MUTATORS[next];
+    saveMutator(next);
+    this.hud.setMutator?.(this.mutator, next);
+    return this.mutator;
+  }
+
   startDailyRun() {
     this.startRun({ daily: true });
+  }
+
+  startEndlessRun() {
+    this.startRun({ endless: true });
+  }
+
+  startWeeklyRun() {
+    this.startRun({ weekly: true });
   }
 
   startRun(options = {}) {
@@ -406,48 +503,79 @@ export class Game {
     this.clearSceneState();
 
     const daily = options.daily === true;
+    const weekly = options.weekly === true;
+    const endless = options.endless === true;
     const dailyState = daily ? this.daily.refresh() : null;
-    this.activeContract = daily ? 'standard' : this.contractId;
+    const weeklyState = weekly ? this.weekly.refresh() : null;
+    const seeded = daily || weekly;
+    const seed = daily ? (options.seed ?? dailyState.seed) : weekly ? (options.seed ?? weeklyState.seed) : null;
+    const mutatorId = daily ? 'standard' : weekly ? weeklyState.mutatorId
+      : (options.mutator && Object.hasOwn(MUTATORS, options.mutator) ? options.mutator : this.mutatorId);
+    this.runMutator = MUTATORS[mutatorId] || MUTATORS.standard;
+    this.runMutatorId = mutatorId;
+    this.activeContract = seeded ? 'standard' : this.contractId;
     const contract = CONTRACTS[this.activeContract];
     this.biomeRunIndex += 1;
-    this.biomeId = daily ? biomeForSeed(options.seed ?? dailyState.seed) : biomeForSeed(this.biomeRunIndex);
+    this.biomeId = seeded ? biomeForSeed(seed) : biomeForSeed(this.biomeRunIndex);
     this.applyCycle(true);
     const biome = BIOMES[this.biomeId];
+    this.runMode = daily ? 'daily' : weekly ? 'weekly' : endless ? 'endless' : 'raid';
+    this.biomeFromId = this.biomeId;
+    this.biomeBlend = 1;
+    this.nextBiomeTravel = daily ? Infinity : 1150;
+    this.windPhase = 0;
+    this.gustActive = false;
+    this.steering.wind = 0;
 
     this.state = 'playing';
     this.overlayShown = false;
     this.dailyRun = daily;
-    this.rogue.reset(!daily, this.garage.selected);
-    this.vehicleKit.select(daily ? null : this.garage.selected);
+    this.weeklyRun = weekly;
+    this.endlessRun = endless;
+    this.weeklyRunDate = weeklyState?.week ?? null;
+    this.weeklyBestAtStart = weeklyState?.bestScore ?? 0;
+    const standardLoadout = daily || weekly;
+    const vehicle = standardLoadout ? 'outlaw' : this.garage.selected;
+    this.rogue.rng = seeded ? mulberry32((seed ^ 0x9e3779b9) >>> 0) : Math.random;
+    this.rogue.reset(!daily, vehicle);
+    this.vehicleKit.select(daily ? null : vehicle);
     this.dailyRunDate = dailyState?.date ?? null;
     this.dailyBestAtStart = dailyState?.bestScore ?? 0;
     this.travel = 0;
     this.speed = WORLD.baseSpeed;
     this.steering.reset(WORLD.lanes[WORLD.startLane]);
-    this.waves = new WaveDirector(daily ? mulberry32(options.seed ?? dailyState.seed) : Math.random, {
+    this.waves = new WaveDirector(seeded ? mulberry32(seed) : Math.random, {
       fixedPickups: daily,
       chainReactions: !daily,
     });
-    this.scoring.reset(daily ? 0 : this.best, {
-      coinValueMult: contract.coinValueMult ?? 1,
-      scoreMult: contract.scoreMult ?? 1,
+    const priorBest = daily || weekly ? 0 : endless ? this.endlessBest : this.best;
+    const gear = !daily && !weekly;
+    const mastery = gear ? this.garage.vehicleMasteryStatus(vehicle) : { bonus: 0 };
+    this.scoring.reset(priorBest, {
+      coinValueMult: (contract.coinValueMult ?? 1) * (this.runMutator.coinValueMult ?? 1),
+      scoreMult: (contract.scoreMult ?? 1) * (this.runMutator.scoreMult ?? 1) * (1 + mastery.bonus),
     });
-    this.weapon = daily ? 'standard' : this.garage.selectedWeapon;
-    this.equipment = daily ? 'stock' : this.garage.selectedEquipment;
-    this.nitro.reset((!daily && this.rogue.vehicle === 'volt' ? 2 : WORLD.startingNitro)
-      + (!daily && this.equipment === 'auxNitro' ? 1 : 0), {
-      durationMult: (contract.durationMult ?? 1) * (!daily && this.rogue.vehicle === 'volt' ? 1.4 : 1),
+    this.weapon = standardLoadout ? 'standard' : this.garage.selectedWeapon;
+    this.equipment = standardLoadout ? 'stock' : this.garage.selectedEquipment;
+    this.nitro.reset((gear && vehicle === 'volt' ? 2 : WORLD.startingNitro)
+      + (gear && this.equipment === 'auxNitro' ? 1 : 0), {
+      durationMult: (contract.durationMult ?? 1)
+        * (this.runMutator.nitroDurationMult ?? 1)
+        * (gear && vehicle === 'volt' ? 1.4 : 1),
       cooldownMult: contract.cooldownMult ?? 1,
     });
-    if (!daily && this.equipment === 'shieldCell') this.scoring.grantShield(1);
+    if (gear && this.equipment === 'shieldCell' && !this.runMutator.noDefense) this.grantShield(1);
     this.style.reset();
     this.perks.reset(!daily);
-    if (!daily) {
+    if (!daily && !weekly) {
       this.objective.reset(this.profile.objectiveRuns);
       this.profile.objectiveRuns += 1;
       saveProfile(this.profile);
+    } else {
+      this.objective.reset();
     }
-    this.ammo = daily ? 0 : (this.rogue.vehicle === 'outlaw' ? 3 : 2) + (this.weapon === 'repeater' ? 1 : 0);
+    this.ammo = daily ? 0 : (vehicle === 'outlaw' ? 3 : 2) + (this.weapon === 'repeater' ? 1 : 0)
+      + (this.runMutator.bonusAmmo ?? 0);
     this.boostsUsed = 0;
     this.nextWaveTravel = WORLD.firstWaveAt;
     this.nextSetPieceTravel = WORLD.firstSetPieceAt;
@@ -461,6 +589,7 @@ export class Game {
     this.runSamples = [{ t: 0, s: 0 }];
     this.bestDelta = null;
     this.crashT = 0;
+    this.hitStop = 0;
     this.scene.shakeAmp = 0;
 
     this.car.position.set(this.steering.x, 0, 0);
@@ -483,6 +612,17 @@ export class Game {
     if (daily) {
       this.hud.toast(`DAILY RUN · ${this.daily.date}`, 'teal');
       this.hud.flashEdge('teal');
+    } else if (weekly) {
+      this.hud.toast(`WEEKLY CHALLENGE · ${this.weekly.week}`, 'pink');
+      this.hud.flashEdge('pink');
+      this.hud.toast(`MUTATOR · ${this.runMutator.name}`, this.runMutator.tone);
+    } else if (endless) {
+      this.hud.toast('ENDLESS MODE', 'teal');
+      this.hud.flashEdge('teal');
+      if (this.runMutatorId !== 'standard') this.hud.toast(`MUTATOR · ${this.runMutator.name}`, this.runMutator.tone);
+    } else if (this.runMutatorId !== 'standard') {
+      this.hud.toast(`MUTATOR · ${this.runMutator.name}`, this.runMutator.tone);
+      this.hud.flashEdge(this.runMutator.tone);
     } else if (contract.id !== 'standard') {
       this.hud.toast(contract.name, contract.tone);
       this.hud.flashEdge(contract.tone);
@@ -490,19 +630,43 @@ export class Game {
     if (this.objective.goal && !this.rogue.enabled) this.hud.toast(`RUN GOAL · ${this.objective.goal.label.toUpperCase()}`, 'teal');
   }
 
+  advanceBiome() {
+    if (this.dailyRun) return;
+    const from = this.biomeId;
+    const index = BIOME_ORDER.indexOf(from);
+    const to = BIOME_ORDER[(index + 1) % BIOME_ORDER.length];
+    this.biomeFromId = from;
+    this.biomeId = to;
+    this.biomeBlend = 0;
+    this.nextBiomeTravel = this.travel + 1150;
+    this.applyCycle(true);
+    this.hud.toast(`ENTERING ${BIOMES[to].name}`, 'teal');
+    this.hud.flashEdge('teal');
+    this.sfx.setPiece();
+  }
+
   resetRunSystems() {
     this.haptics.cancel();
+    this.coachSchedule = [];
+    this.coachActive = false;
+    this.draftTipShown = false;
+    this.hitStop = 0;
     this.perks.reset();
     this.objective.reset();
     this.runRewardUnlocks = [];
     this.dailyRun = false;
     this.dailyRunDate = null;
+    this.weeklyRun = false;
+    this.weeklyRunDate = null;
+    this.endlessRun = false;
     this.rogue.reset();
   }
 
   restartCurrent() {
     if (this.state === 'over' && !this.runFinished) this.finishRun();
     if (this.dailyRun) this.startDailyRun();
+    else if (this.weeklyRun) this.startWeeklyRun();
+    else if (this.endlessRun) this.startEndlessRun();
     else this.startRun();
   }
 
@@ -593,6 +757,10 @@ export class Game {
     barrier.type = variant.type;
     barrier.halfWidth = variant.halfWidth;
     barrier.halfDepth = variant.halfDepth;
+    if (RAIDER_REWARD[barrier.type] && this.garage.discover('enemy', barrier.type)) {
+      const intel = ENEMY_INTEL[barrier.type];
+      if (intel) this.hud.toast(`INTEL · ${intel.name}`, 'teal');
+    }
     resetRaidBarrier(barrier, this.rogue);
     barrier.tumbleAge = 0;
     barrier.root.visible = true;
@@ -702,7 +870,7 @@ export class Game {
     }
 
     if (this.rogue.enabled) {
-      planRaidEncounter(this.rogue, plan, this.runTime);
+      planRaidEncounter(this.rogue, plan, this.runTime, { bossInterval: this.runMutator?.bossInterval ?? 45 });
       if (this.waves.wavesSpawned === 1) offset += 42;
     }
     for (const barrier of plan.barriers) {
@@ -822,6 +990,25 @@ export class Game {
     return true;
   }
 
+  setReducedMotion(value) {
+    this.reducedMotion = Boolean(value);
+    saveReducedMotion(this.reducedMotion);
+    if (this.scene) this.scene.reduceMotion = this.reducedMotion;
+    return this.reducedMotion;
+  }
+
+  setColorblind(value) {
+    this.colorblind = Boolean(value);
+    saveColorblind(this.colorblind);
+    return this.colorblind;
+  }
+
+  setLeftHanded(value) {
+    this.leftHanded = Boolean(value);
+    saveLeftHanded(this.leftHanded);
+    return this.leftHanded;
+  }
+
   setAutoFire(enabled) {
     this.autoFire = Boolean(enabled);
     this.garage.autoFire = this.autoFire;
@@ -835,6 +1022,10 @@ export class Game {
     this.sfx.setEngine(0, false);
     this.sfx.stopMusic();
     this.hud.hideCoach();
+    if (this.coachActive && !this.draftTipShown) {
+      this.draftTipShown = true;
+      this.hud.toast('DRAFT · PAIR UPGRADES FOR SYNERGIES', 'teal');
+    }
     this.updateHud();
     this.hud.showDraft(this.rogue, (id) => this.chooseUpgrade(id));
     this.hud.setState('draft');
@@ -853,6 +1044,7 @@ export class Game {
     this.sfx.unlock();
     this.sfx.startMusic();
     this.hud.toast(UPGRADES[id].name.toUpperCase(), 'gold');
+    for (const synergy of newSynergies) this.garage.discover('synergy', synergy.id);
     if (newSynergies.length) {
       this.hud.toast(`SYNERGY · ${newSynergies.map(synergy => synergy.name.toUpperCase()).join(' + ')}`, 'teal');
       this.hud.flashEdge('pink');
@@ -880,10 +1072,14 @@ export class Game {
           this.hud.toast(`${BOSS_INFO[barrier.type].name} · PHASE 2`, 'pink');
           this.hud.flashEdge('pink');
           this.sfx.bossPhase();
+          this.scene.addShake(0.45);
+          this.haptics.pulse('hit');
+          this.hitStop = Math.max(this.hitStop, 0.1);
         }
       }
       this.hud.scorePop(`${barrier.health} HP`, 'teal');
       this.sfx.smash(1);
+      this.hitStop = Math.max(this.hitStop, isBossType(barrier.type) ? 0.05 : 0.032);
       return;
     }
     this.rogue.wallet += RAIDER_REWARD[barrier.type] || 0;
@@ -901,6 +1097,8 @@ export class Game {
     }
     this.smashBarrier(barrier);
     this.chainBlast.trigger(barrier.x, barrier.z);
+    this.hitStop = Math.max(this.hitStop, isBossType(barrier.type) ? 0.085 : 0.05);
+    this.haptics.pulse('hit');
     this.hud.toast(`${barrier.type.toUpperCase()} DOWN · +${RAIDER_REWARD[barrier.type]} COINS`, 'gold');
   }
 
@@ -941,6 +1139,16 @@ export class Game {
       }
     }
     if (this.autoFire && target && (this.ammo > 0 || this.freeAmmoActive())) this.fireRound(true);
+  }
+
+  grantShield(count = 1) {
+    if (this.runMutator?.noDefense) return false;
+    return this.scoring.grantShield(count);
+  }
+
+  tryConsumeArmor() {
+    if (this.runMutator?.noDefense) return false;
+    return this.rogue.consumeArmor();
   }
 
   completeRaid() {
@@ -1061,7 +1269,7 @@ export class Game {
     if (trail.resolved < trail.total) return;
     this.coinTrails.delete(coin.trailId);
     if (trail.missed) return;
-    const shield = this.scoring.grantShield(this.perks.has('extendedShield') ? 2 : 1);
+    const shield = this.grantShield(this.perks.has('extendedShield') ? 2 : 1);
     const magnet = this.perks.triggerTrail();
     if (shield || magnet) {
       this.hud.toast(magnet ? 'PERFECT TRAIL · MAGNET' : 'PERFECT TRAIL · SHIELD', 'teal');
@@ -1197,7 +1405,9 @@ export class Game {
       this.hud.toast(`${label} +${points}`, 'gold');
     }
     this.sfx.smash(chainHits);
-    this.scene.addShake(0.28);
+    this.scene.addShake(chainHits > 1 ? 0.22 : 0.3);
+    if (chainHits === 1) this.haptics.pulse('hit');
+    this.hitStop = Math.max(this.hitStop, chainHits > 1 ? 0.022 : 0.04);
     this.addStyle('smash');
   }
 
@@ -1317,6 +1527,16 @@ export class Game {
       this.daily.recordDailyScore(score, this.dailyRunDate);
       return false;
     }
+    if (this.weeklyRun) return false;
+    if (this.endlessRun) {
+      if (score <= this.endlessBest) return false;
+      this.endlessBest = score;
+      saveEndlessBest(score);
+      this.appendFinalSample(score);
+      this.endlessBestProfile = { score, samples: this.runSamples.slice() };
+      saveEndlessBestRun(this.endlessBestProfile);
+      return true;
+    }
     if (score <= this.best) return false;
     this.best = score;
     saveRaidBest(score);
@@ -1330,21 +1550,24 @@ export class Game {
     if (this.runFinished) return;
     this.runFinished = true;
     const finalScore = Math.floor(this.scoring.score);
-    const previousBest = this.best;
+    const previousBest = this.dailyRun || this.weeklyRun ? 0 : this.endlessRun ? this.endlessBest : this.best;
     let isNewBest = false;
     let dailyInfo = null;
+    let weeklyInfo = null;
     if (this.dailyRun) dailyInfo = this.daily.recordDailyScore(finalScore, this.dailyRunDate);
+    else if (this.weeklyRun) weeklyInfo = this.weekly.recordScore(finalScore, this.weeklyRunDate);
     else isNewBest = this.recordBest(finalScore);
     const goalsCompleted = this.recordRunGoals(finalScore);
     const unlocks = [...this.runRewardUnlocks, ...this.recordLifetimeRun()];
 
-    const medalContract = this.dailyRun ? 'standard' : this.activeContract;
+    const medalContract = this.dailyRun || this.weeklyRun ? 'standard' : this.activeContract;
     const medal = medalForScore(finalScore, medalContract);
     let newMedal = false;
-    if (!this.dailyRun) {
-      const previousMedal = this.profile.medals.raid[medalContract] || 'none';
+    if (!this.dailyRun && !this.weeklyRun) {
+      const ledger = this.endlessRun ? this.profile.medals.endless : this.profile.medals.raid;
+      const previousMedal = ledger[medalContract] || 'none';
       if (medal.index > MEDAL_ORDER.indexOf(previousMedal)) {
-        this.profile.medals.raid[medalContract] = medal.tier;
+        ledger[medalContract] = medal.tier;
         saveProfile(this.profile);
         newMedal = true;
       }
@@ -1356,29 +1579,61 @@ export class Game {
       streakInfo = this.daily.recordDailyRun(this.dailyRunDate);
       if (streakInfo.reward > 0) this.garage.deposit(streakInfo.reward);
     }
-    const earned = this.rogue.bank(this.garage) + (streakInfo?.reward ?? 0);
+    const dailyGoalReward = this.dailyRun && goalsCompleted.length ? goalsCompleted.length * 10 : 0;
+    if (dailyGoalReward > 0) this.garage.deposit(dailyGoalReward);
+    const weeklyGoalResult = this.garage.progressWeeklyGoal(this.weekly.refresh().week, {
+      smashes: this.scoring.smashed,
+      coins: this.scoring.coins,
+      distance: Math.floor(this.travel),
+      bosses: this.rogue.bosses || 0,
+    });
+    let masteryUnlock = null;
+    if (!this.dailyRun && !this.weeklyRun) {
+      const vehicleId = this.rogue.vehicle;
+      const points = Math.floor(this.travel / 400) + (this.rogue.bosses || 0) * 2;
+      if (points > 0) {
+        const before = this.garage.vehicleMasteryStatus(vehicleId).tier;
+        const after = this.garage.addVehicleMastery(vehicleId, points);
+        if (after.tier > before) masteryUnlock = { ...after, vehicle: VEHICLES[vehicleId].name };
+      }
+    }
+    const earned = this.rogue.bank(this.garage) + (streakInfo?.reward ?? 0) + dailyGoalReward + weeklyGoalResult.reward;
     if (this.dailyRun) {
       if (dailyInfo.expired) highlights.push('DAILY CHALLENGE ENDED');
       else if (dailyInfo.isNewBest) highlights.push('NEW DAILY BEST');
       else if (dailyInfo.previous > finalScore) highlights.push(`${dailyInfo.previous - finalScore} points from today's best`);
       if (!dailyInfo.expired) highlights.push(`Today's best ${this.daily.bestScore}`);
-      if (streakInfo?.increased) highlights.push(`DAILY STREAK · DAY ${streakInfo.streak}`);
-      if (streakInfo?.reward > 0) highlights.push(`STREAK REWARD · +${streakInfo.reward} COINS`);
+      if (streakInfo?.increased) highlights.push(`DAILY STREAK - DAY ${streakInfo.streak}`);
+      if (streakInfo?.reward > 0) highlights.push(`STREAK REWARD - +${streakInfo.reward} COINS`);
+      if (dailyGoalReward > 0) highlights.push(`DAILY GOALS - +${dailyGoalReward} COINS`);
+    } else if (this.weeklyRun) {
+      if (weeklyInfo.expired) highlights.push('WEEKLY CHALLENGE ENDED');
+      else if (weeklyInfo.isNewBest) highlights.push('NEW WEEKLY BEST');
+      else if (weeklyInfo.previous > finalScore) highlights.push(`${weeklyInfo.previous - finalScore} points from this week's best`);
+      highlights.push(`Mutator: ${this.runMutator.name}`);
     } else if (isNewBest) {
-      highlights.push(`New best · +${Math.max(1, finalScore - previousBest)}`);
+      highlights.push(`${this.endlessRun ? 'New endless best' : 'New best'} - +${Math.max(1, finalScore - previousBest)}`);
     } else if (previousBest > finalScore) {
-      highlights.push(`${previousBest - finalScore} points from your best`);
+      highlights.push(`${previousBest - finalScore} points from your ${this.endlessRun ? 'endless best' : 'best'}`);
     }
     if (this.scoring.multiplier < WORLD.maxMultiplier) {
       const coinsNeeded = this.scoring.coinsToNextTier;
       highlights.push(`${coinsNeeded} coin${coinsNeeded === 1 ? '' : 's'} from x${this.scoring.multiplier + 1}`);
     }
     if (newMedal && medal.tier !== 'none') highlights.push(`NEW ${medal.label}`);
-    for (const unlock of unlocks) highlights.push(`PAINT UNLOCKED · ${unlock.name}`);
+    if (weeklyGoalResult.reward > 0) highlights.push(`GARAGE GOAL - +${weeklyGoalResult.reward} COINS`);
+    if (masteryUnlock) highlights.push(`VEHICLE MASTERY - ${masteryUnlock.vehicle} ${masteryUnlock.name}`);
+    if (this.runMutatorId !== 'standard' && !this.weeklyRun) highlights.push(`Mutator: ${this.runMutator.name}`);
+    for (const unlock of unlocks) highlights.push(`PAINT UNLOCKED - ${unlock.name}`);
 
+    const displayBest = this.weeklyRun ? (weeklyInfo?.expired ? this.weeklyBestAtStart : this.weekly.bestScore)
+      : this.endlessRun ? this.endlessBest : this.best;
+    const weeklyLabel = this.weeklyRun
+      ? `WEEKLY BEST ${weeklyInfo?.expired ? this.weeklyBestAtStart : this.weekly.bestScore} · ${this.weekly.week}`
+      : '';
     this.hud.showGameOver({
       score: finalScore,
-      best: this.best,
+      best: displayBest,
       isNewBest,
       distance: Math.floor(this.travel),
       coins: this.scoring.coins,
@@ -1388,23 +1643,30 @@ export class Game {
       highlights,
       dailyRun: this.dailyRun,
       dailyBest: dailyInfo?.expired ? this.dailyBestAtStart : this.daily.bestScore,
+      weekly: weeklyLabel,
+      endless: this.endlessRun,
       goalsCompleted,
       medal,
       newMedal,
       contract: { id: medalContract, name: CONTRACTS[medalContract].name, tone: CONTRACTS[medalContract].tone },
+      mutator: this.runMutatorId !== 'standard'
+        ? { name: `${this.runMutator.name} MUTATOR`, tone: this.runMutator.tone } : null,
       unlocks: unlocks.map((unlock) => unlock.name),
       perks: this.perks,
       objective: this.objective,
       rogue: this.rogue.enabled ? this.rogue : null,
       garageEarned: earned,
       garage: this.garage,
+      runMode: this.runMode,
     });
     this.hud.setBest(this.best);
+    this.hud.setEndlessBest?.(this.endlessBest);
+    this.hud.updateGarage(this.garage);
   }
 
   updateCar(dt) {
     const steering = this.steering;
-    steering.traction = this.env?.slipTime > 0 ? 0.42 : 1;
+    steering.traction = (this.env?.slipTime > 0 ? 0.42 : 1) * (this.biomeId === 'frost' ? 0.93 : 1);
     steering.update(dt);
     let hop = 0;
     let pitch = 0;
@@ -1559,7 +1821,7 @@ export class Game {
         env.debris.timer = 0.95;
         this.hud.toast('FALLING DEBRIS · DODGE', 'gold');
       }
-      env.hazardAt = this.travel + 330;
+      env.hazardAt = this.travel + (biome.hazard === 'geyser' ? 280 : biome.hazard === 'ice' ? 360 : 330);
     }
 
     const rings = [];
@@ -1600,24 +1862,24 @@ export class Game {
           zone.hit = true;
           if (this.phasingActive() || this.jumpTime > 0) {
             this.hud.scorePop(this.jumpTime > 0 ? 'JUMP' : 'PHASE', 'teal');
-          } else if (this.rogue.consumeArmor()) {
+          } else if (this.tryConsumeArmor()) {
             this.hud.toast('ARMOUR SAVED YOU', 'teal');
             this.hud.flashEdge('teal');
           } else {
             this.crash({ root: null, x: laneX(zone.lane), z: zone.z, type: 'geyser' });
           }
         }
-        rings.push({ x: laneX(zone.lane), z: zone.z, color: 0xff5a2c, size: 1.35 });
+        rings.push({ x: laneX(zone.lane), z: zone.z, color: this.colorblind ? 0xffffff : 0xff5a2c, size: 1.35 });
         if (zone.erupt > 0) eruptions.push({ x: laneX(zone.lane), z: zone.z, size: 0.9 + Math.sin(this.time * 28) * 0.1 });
         if (zone.erupt <= 0) { zone.active = false; zone.erupting = false; }
       } else if (zone.active) {
-        rings.push({ x: laneX(zone.lane), z: zone.z, color: 0xffb15c, size: 0.85 + Math.sin(this.time * 9) * 0.08 });
+        rings.push({ x: laneX(zone.lane), z: zone.z, color: this.colorblind ? 0x63c7ff : 0xffb15c, size: 0.85 + Math.sin(this.time * 9) * 0.08 });
       }
     }
 
     if (env.debris.active) {
       env.debris.timer -= dt;
-      rings.push({ x: laneX(env.debris.lane), z: -28, color: 0xffb15c, size: 0.95 + Math.sin(this.time * 12) * 0.12 });
+      rings.push({ x: laneX(env.debris.lane), z: -28, color: this.colorblind ? 0x63c7ff : 0xffb15c, size: 0.95 + Math.sin(this.time * 12) * 0.12 });
       if (env.debris.timer <= 0) {
         env.debris.active = false;
         const debris = this.spawnBarrier(env.debris.lane, -28, 'debris');
@@ -1745,7 +2007,7 @@ export class Game {
               this.hud.scorePop('PHASE', 'teal');
               continue;
             }
-            if (this.rogue.consumeArmor()) {
+            if (this.tryConsumeArmor()) {
               this.smashBarrier(barrier);
               this.hud.toast('ARMOUR SAVED YOU', 'teal');
               continue;
@@ -1916,8 +2178,9 @@ export class Game {
     }
   }
 
-  bestScoreAtTime(t) {
-    const samples = this.bestProfile?.samples;
+  bestScoreAtTime(t, endless = false) {
+    const profile = endless ? this.endlessBestProfile : this.bestProfile;
+    const samples = profile?.samples;
     if (!samples || samples.length < 2) return null;
     if (t <= samples[0].t) return samples[0].s;
     for (let i = 1; i < samples.length; i += 1) {
@@ -1928,7 +2191,7 @@ export class Game {
         return a.s + (b.s - a.s) * f;
       }
     }
-    return this.bestProfile.score ?? samples[samples.length - 1].s;
+    return profile.score ?? samples[samples.length - 1].s;
   }
 
   updateHud() {
@@ -1985,6 +2248,7 @@ export class Game {
       this.openDraft();
       return;
     }
+    this.updateFirstRunCoach();
     this.sampleTimer += dt;
     if (this.sampleTimer >= 0.5) {
       this.sampleTimer -= 0.5;
@@ -1993,8 +2257,8 @@ export class Game {
         this.runSamples.splice(0, this.runSamples.length - WORLD.styleMaxHistory);
       }
     }
-    if (!this.dailyRun) {
-      const base = this.bestScoreAtTime(this.runTime);
+    if (!this.dailyRun && !this.weeklyRun) {
+      const base = this.bestScoreAtTime(this.runTime, this.endlessRun);
       this.bestDelta = base === null ? null : Math.floor(this.scoring.score - base);
     } else {
       this.bestDelta = null;
@@ -2006,14 +2270,32 @@ export class Game {
 
     const contract = CONTRACTS[this.activeContract];
     const difficulty = clamp(this.travel / WORLD.difficultyTravel, 0, 1);
-    const cruise = Math.min(WORLD.maxSpeed, WORLD.baseSpeed + this.travel * WORLD.speedRamp);
-    const targetSpeed = cruise * (contract.speedMult ?? 1) * this.nitro.speedMultiplier;
+    const cruiseCap = WORLD.maxSpeed * (this.endlessRun ? 1.2 : 1);
+    const cruise = Math.min(cruiseCap, WORLD.baseSpeed + this.travel * WORLD.speedRamp);
+    const targetSpeed = cruise * (contract.speedMult ?? 1) * (this.runMutator?.speedMult ?? 1) * this.nitro.speedMultiplier;
     this.speed = damp(this.speed, targetSpeed, this.nitro.active ? 4.5 : 2.6, dt);
 
     const dx = this.speed * dt;
     this.travel += dx;
     this.scoring.addDistance(dx);
     this.updateObjective('distance', this.travel);
+    if (this.biomeBlend < 1) this.biomeBlend = Math.min(1, this.biomeBlend + dt / 2.2);
+    if (this.travel >= this.nextBiomeTravel) this.advanceBiome();
+    const weatherPhysics = this.runMode !== 'daily' && this.runMode !== 'weekly';
+    if (weatherPhysics && this.biomeId === 'wasteland') {
+      this.windPhase += dt;
+      const gust = Math.pow(Math.max(0, Math.sin(this.windPhase * 0.62)), 8);
+      const direction = Math.sin(this.windPhase * 0.17) >= 0 ? 1 : -1;
+      this.steering.wind = gust * direction * 0.45;
+      if (gust > 0.5 && !this.gustActive) {
+        this.gustActive = true;
+        this.hud.toast('DUST CROSSWIND', 'gold');
+      } else if (gust < 0.2) {
+        this.gustActive = false;
+      }
+    } else {
+      this.steering.wind = 0;
+    }
     this.style.update(dt);
     const unlocked = this.perks.advance(dt, this.travel);
     if (unlocked) {
@@ -2030,7 +2312,7 @@ export class Game {
       const spawnTravel = this.dailyRun ? Number((this.travel + this.nextWaveTravel).toFixed(6)) : this.travel;
       const waveDifficulty = this.dailyRun ? clamp(spawnTravel / WORLD.difficultyTravel, 0, 1) : difficulty;
       const offset = this.dailyRun ? this.travel - spawnTravel - dx : 0;
-      const gap = this.spawnWave(waveDifficulty, spawnTravel, offset);
+      const gap = this.spawnWave(waveDifficulty, spawnTravel, offset) * (this.runMutator?.waveGapMult ?? 1);
       this.nextWaveTravel = this.rogue.enabled ? gap : this.nextWaveTravel + gap;
     }
 
@@ -2059,36 +2341,39 @@ export class Game {
     this.updateHud();
     this.sfx.setEngine(this.speed / WORLD.maxSpeed, this.state === 'playing');
     this.sfx.updateMusic(Math.min(1, (this.style.rankIndex / 3) * 0.8 + this.style.progress * 0.2), this.nitro.active ? 1 : 0);
-    if (this.state === 'playing' && this.rogue.enabled && this.rogue.finalBoss && this.runTime >= RAID_SECONDS) this.completeRaid();
+    if (this.state === 'playing' && this.runMode === 'raid' && this.rogue.enabled && this.rogue.finalBoss && this.runTime >= RAID_SECONDS) this.completeRaid();
   }
 
   updateOver(dt) {
     if (this.rogue.victory) return;
     this.crashT += dt;
-    this.speed = damp(this.speed, 0, 4.2, dt);
-    this.nitro.update(dt);
-    const dx = this.speed * dt;
+    // Short slow-motion beat right after impact, then return to normal crash motion.
+    const slow = this.crashT < 0.32 ? 0.42 : 1;
+    const step = dt * slow;
+    this.speed = damp(this.speed, 0, 4.2, step);
+    this.nitro.update(step);
+    const dx = this.speed * step;
     this.travel += dx;
 
     const hop = Math.sin(Math.min(1, this.crashT / 0.52) * Math.PI) * 0.62;
     this.car.position.y = hop;
     this.car.position.x = this.steering.x + this.crashSlide * easeOutCubic(this.crashT / 0.9);
-    this.crashSpinVel = damp(this.crashSpinVel, 0, 2.8, dt);
-    this.crashSpin += this.crashSpinVel * dt;
+    this.crashSpinVel = damp(this.crashSpinVel, 0, 2.8, step);
+    this.crashSpin += this.crashSpinVel * step;
     this.car.rotation.y = this.crashSpin;
     this.car.rotation.z =
       this.crashRoll + Math.sin(Math.min(1, this.crashT / 1.15) * Math.PI) * 0.32 * this.crashRollDir;
     this.car.rotation.x = Math.sin(this.crashT * 22) * 0.05 * Math.exp(-this.crashT * 5);
     this.car.userData.underglow.material.opacity = Math.max(0, 0.22 - this.crashT * 0.3);
 
-    this.updateRamps(dt, dx, false);
-    this.updateBarriers(dt, dx, false);
-    this.chains.advance(dt, dx, false);
-    this.chainBlast.update(dt, dx);
-    this.updateRounds(dt, false);
-    this.updatePickups(dt, dx, false);
-    this.updateCoins(dt, dx, false);
-    this.scene.update(dt, {
+    this.updateRamps(step, dx, false);
+    this.updateBarriers(step, dx, false);
+    this.chains.advance(step, dx, false);
+    this.chainBlast.update(step, dx);
+    this.updateRounds(step, false);
+    this.updatePickups(step, dx, false);
+    this.updateCoins(step, dx, false);
+    this.scene.update(step, {
       speed: this.speed,
       travel: this.travel,
       boost: this.nitro.fx,
@@ -2104,6 +2389,15 @@ export class Game {
 
   update(dt) {
     if (this.state === 'exited') return;
+    if (this.state === 'playing' && this.hitStop > 0) {
+      const used = Math.min(dt, this.hitStop);
+      this.hitStop -= used;
+      dt -= used;
+      if (dt <= 0.0001) {
+        this.scene.render(0);
+        return;
+      }
+    }
     this.advanceCycle(dt);
     const titleMenu = this.state === 'title' && typeof this.hud.overlay === 'string' && !['title', 'garage'].includes(this.hud.overlay);
     if (this.state === 'paused' || this.state === 'draft' || titleMenu) {

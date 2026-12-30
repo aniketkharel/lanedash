@@ -11,7 +11,7 @@ export const RAIDER_HP = { pursuer: 2, truck: 3, boss: 5, weaver: 1, seeker: 2, 
 export const RAIDER_REWARD = { pursuer: 8, truck: 18, boss: 30, weaver: 6, seeker: 12, sniper: 12, ravager: 36, harbinger: 34 };
 export const RAIDER_TYPES = ['pursuer', 'truck', 'boss', 'weaver', 'seeker', 'sniper', 'ravager', 'harbinger'];
 
-export function planRaidEncounter(run, plan, time) {
+export function planRaidEncounter(run, plan, time, options = {}) {
   if (!run.enabled || plan.setPiece || !plan.barriers.length) return;
   const obstacle = plan.barriers[0];
   let kind;
@@ -23,7 +23,8 @@ export function planRaidEncounter(run, plan, time) {
     run.warningLane = -1;
     run.warningLanes = [];
     run.warningTime = 0;
-    run.nextBoss = time + 45;
+    const interval = options.bossInterval ?? 45;
+    run.nextBoss = time + interval;
     if (time >= 120) run.nextBoss = Math.max(165, run.nextBoss);
   } else if (time >= run.nextTruck) {
     kind = 'truck';

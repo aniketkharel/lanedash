@@ -35,7 +35,7 @@
   {/each}
 </div>
 {#key $effects.coach}
-  <div id="touchCoach" class={["touch-coach touch-only", { show: !!$effects.coach }]} aria-hidden="true">
-    Drag to steer · Pause to adjust sensitivity
+  <div id="touchCoach" class={["touch-coach", { show: !!$effects.coach }]} role="status" aria-live="polite">
+    {$effects.coachText || "Drag to steer · Pause to adjust sensitivity"}
   </div>
 {/key}

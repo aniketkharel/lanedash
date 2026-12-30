@@ -21,16 +21,17 @@ function snapshotStore(initial) {
 
 export function createUiState() {
   return {
-    shell: snapshotStore({ state: 'title', overlay: 'title', cycle: 'night', biome: 'wasteland', weather: '', best: 0, muted: false, fatal: '' }),
-    settings: snapshotStore({ steering: 'balanced', volume: 35, musicVolume: 25, effectsVolume: 35, autoFire: false, haptics: true, hapticsSupported: false }),
+    shell: snapshotStore({ state: 'title', overlay: 'title', cycle: 'night', biome: 'wasteland', weather: '', best: 0, endlessBest: 0, muted: false, fatal: '' }),
+    settings: snapshotStore({ steering: 'balanced', volume: 35, musicVolume: 25, effectsVolume: 35, autoFire: false, haptics: true, hapticsSupported: false, reducedMotion: false, colorblind: false, leftHanded: false, bindings: { left: 'KeyA', right: 'KeyD', boost: 'Space', fire: 'KeyF' } }),
     contract: snapshotStore({ name: 'STANDARD', tone: 'teal', desc: '', medalTier: 'none', medal: '' }),
-    garage: snapshotStore({ coins: 0, vehicles: [], vehicleHint: '', weapons: [], weaponHint: '', equipment: [], gearHint: '', paints: [], paintName: '', paintHint: '', lockedPaint: '', denial: 0, mastery: '' }),
-    result: snapshotStore({ title: 'WIPEOUT', score: 0, best: 0, isNewBest: false, distance: 0, coins: 0, closeCalls: 0, nitros: 0, smashed: 0, daily: '', highlights: '', raid: '', progression: '', perk: null, objective: null, medal: null, contract: null, rewards: [] }),
+    mutator: snapshotStore({ id: 'standard', name: 'STANDARD', tone: 'teal', desc: 'Default Raid and Endless rules.', active: false }),
+    garage: snapshotStore({ coins: 0, vehicles: [], vehicleHint: '', weapons: [], weaponHint: '', equipment: [], gearHint: '', paints: [], paintName: '', paintHint: '', lockedPaint: '', denial: 0, mastery: '', enemies: [], synergies: [], intelCount: '0/8', synergyCount: '0/5', vehicleMasteryLine: '', garageGoal: null }),
+    result: snapshotStore({ title: 'WIPEOUT', score: 0, best: 0, isNewBest: false, distance: 0, coins: 0, closeCalls: 0, nitros: 0, smashed: 0, daily: '', weekly: '', highlights: '', raid: '', progression: '', perk: null, objective: null, medal: null, contract: null, mutator: null, rewards: [] }),
     pause: snapshotStore({ objective: null }),
-    install: snapshotStore({ visible: false, help: '', status: '' }),
+    install: snapshotStore({ visible: false, help: '', status: '', updateReady: false }),
     daily: snapshotStore({ date: '', done: 0, goals: [], bestScore: 0, streak: 0, bestStreak: 0, streakNext: 3, streakReward: 25, medalTarget: '' }),
     draft: snapshotStore({ offers: [], build: '', choose: null }),
-    effects: snapshotStore({ boosting: false, fever: false, hit: 0, edge: null, bump: 0, mult: 0, streak: 0, shield: 0, rank: 0, dry: 0, coach: 0, toast: null, sparks: [], pops: [] }),
+    effects: snapshotStore({ boosting: false, fever: false, hit: 0, edge: null, bump: 0, mult: 0, streak: 0, shield: 0, rank: 0, dry: 0, coach: 0, coachText: '', toast: null, sparks: [], pops: [] }),
     race: snapshotStore({
       score: 0, multiplier: 1, max: false, streakFill: 0, streak: 0, shield: 0,
       rank: 'C', styleFill: 0, contractName: '', contractTone: 'teal', bestDelta: null,

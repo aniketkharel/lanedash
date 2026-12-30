@@ -29,6 +29,7 @@ export class GameScene {
     this.focus = 0;
     this.boost = 0;
     this.shakeAmp = 0;
+    this.reduceMotion = false;
     this.projectVector = new THREE.Vector3();
 
     this.buildLights();
@@ -68,7 +69,7 @@ export class GameScene {
   }
 
   addShake(amount) {
-    this.shakeAmp = Math.max(this.shakeAmp, amount);
+    this.shakeAmp = Math.max(this.shakeAmp, amount * (this.reduceMotion ? 0.12 : 1));
   }
 
   resize(w, h, dpr, horizon = VIEW.horizon) {
@@ -105,10 +106,10 @@ export class GameScene {
   }
 
   update(dt, { speed = 0, travel = 0, boost = 0, focus = 0 } = {}) {
-    this.boost = boost;
+    this.boost = this.reduceMotion ? boost * 0.25 : boost;
     this.focus = focus;
     this.road.update(travel);
-    this.speedLines.update(dt, { speed, boost, limitZ: this.camBase.z + 1.5 });
+    this.speedLines.update(dt, { speed, boost: this.reduceMotion ? 0 : boost, limitZ: this.camBase.z + 1.5 });
   }
 
   render(dt = 0) {
@@ -138,7 +139,7 @@ export class GameScene {
   }
 
   positionCamera(sx = 0, sy = 0, srx = 0, sry = 0, srz = 0) {
-    const fov = this.baseFov + this.boost * 2.8;
+    const fov = this.baseFov + this.boost * 4.1;
     if (Math.abs(this.camera.fov - fov) > 0.002) {
       this.camera.fov = fov;
       this.camera.updateProjectionMatrix();

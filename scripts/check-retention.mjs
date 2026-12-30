@@ -719,13 +719,175 @@ assert(game.rogue.wallet >= 2 && game.scoring.score > 0, 'Roadside blasts pay co
 game.nitro.abort();
 game.enterTitle();
 
+// Stage 1: Endless, weekly challenge and mutators.
+const { WeeklyChallenge, weeklyKeyFor } = await import('../src/game/weekly.js');
+const { MUTATORS } = await import('../src/game/mutators.js');
+const { loadEndlessBest, loadMutator, saveMutator } = await import('../src/core/storage.js');
+assert.notEqual(weeklyKeyFor('2027-01-04'), weeklyKeyFor('2027-01-11'));
+data.delete('laneDash.weekly');
+let weeklyNow = new Date('2027-01-04T12:00:00Z');
+const weeklyUnit = new WeeklyChallenge(() => weeklyNow);
+const weekA = weeklyUnit.refresh();
+const weekARepeat = weeklyUnit.refresh();
+assert.equal(weekA.seed, weekARepeat.seed);
+assert.notEqual(MUTATORS[weekA.mutatorId].name, 'STANDARD');
+let weekRecord = weeklyUnit.recordScore(800, weekA.week);
+assert(weekRecord.isNewBest);
+assert.equal(weekRecord.bestScore, 800);
+weekRecord = weeklyUnit.recordScore(700, weekA.week);
+assert(!weekRecord.isNewBest);
+assert.equal(weekRecord.bestScore, 800);
+weeklyNow = new Date('2027-01-11T12:00:00Z');
+assert(weeklyUnit.recordScore(900, weekA.week).expired);
+const weekB = weeklyUnit.refresh();
+assert.notEqual(weekB.week, weekA.week);
+assert.notEqual(weekB.seed, weekA.seed);
+
+game.enterTitle();
+game.startWeeklyRun();
+assert.equal(game.runMode, 'weekly');
+assert.equal(game.weapon, 'standard');
+assert.equal(game.equipment, 'stock');
+assert.equal(game.activeContract, 'standard');
+assert.equal(game.rogue.enabled, true);
+assert.equal(game.rogue.vehicle, 'outlaw');
+assert.equal(game.runMutatorId, game.weekly.state.mutatorId);
+const weeklyBiome = game.biomeId;
+game.nextWaveTravel = Infinity;
+game.scoring.score = 1234;
+game.finishRun();
+assert.equal(game.weekly.state.bestScore, 1234);
+assert.equal(loadMusicVolume(), 0.3);
+game.enterTitle();
+game.startWeeklyRun();
+assert.equal(game.biomeId, weeklyBiome, 'Weekly seed is deterministic');
+
+game.enterTitle();
+game.startEndlessRun();
+assert.equal(game.runMode, 'endless');
+assert(game.endlessRun);
+game.nextWaveTravel = Infinity;
+game.nextDraftTravel = 9999;
+game.rogue.nextDraft = 99999;
+game.rogue.finalBoss = true;
+game.runTime = 160;
+game.scoring.score = 2222;
+game.updatePlaying(1 / 60);
+assert.equal(game.state, 'playing', 'Endless continues after the final boss');
+game.finishRun();
+assert.equal(game.endlessBest, 2222);
+assert.equal(loadEndlessBest(), 2222);
+game.state = 'over';
+game.restartCurrent();
+assert.equal(game.runMode, 'endless', 'Restart keeps Endless mode');
+game.enterTitle();
+
+saveMutator('standard');
+game.enterTitle();
+game.mutatorId = 'standard';
+game.mutator = MUTATORS.standard;
+assert.equal(game.cycleMutator().name, 'GLASS CANNON');
+assert.equal(loadMutator(), 'glassCannon');
+saveMutator('standard');
+game.mutatorId = 'standard';
+game.mutator = MUTATORS.standard;
+
+game.enterTitle();
+game.startRun({ mutator: 'glassCannon' });
+game.nextWaveTravel = Infinity;
+assert.equal(game.runMutatorId, 'glassCannon');
+assert.equal(game.scoring.scoreMult, 2);
+assert.equal(game.grantShield(1), false, 'Glass Cannon disables shields');
+assert.equal(game.scoring.shieldCharges, 0);
+
+game.startRun({ mutator: 'noBrakes' });
+game.nextWaveTravel = Infinity;
+assert.equal(game.scoring.scoreMult, 1.25);
+assert(game.nitro.duration < WORLD.boostDuration, 'No Brakes shortens nitro duration');
+assert.equal(game.runMutator.speedMult, 1.15);
+
+game.startRun({ mutator: 'heavyTraffic' });
+game.nextWaveTravel = Infinity;
+assert.equal(game.scoring.scoreMult, 1.4);
+assert.equal(game.runMutator.waveGapMult, 0.78);
+
+game.startRun({ mutator: 'bossRush' });
+game.nextWaveTravel = Infinity;
+assert.equal(game.runMutator.bossInterval, 28);
+assert.equal(game.runMutator.bonusAmmo, 1);
+game.enterTitle();
+
+// Stage 2-6: biome transitions, compendium, mastery, accessibility and update checks.
+const { ENEMY_INTEL_ORDER } = await import('../src/game/compendium.js');
+const { loadBindings, loadColorblind, loadCoachSeen, loadReducedMotion, saveBindings } = await import('../src/core/storage.js');
+const compStore = new Map();
+const compStorage = { getItem: key => compStore.get(key) ?? null, setItem: (key, value) => compStore.set(key, value) };
+const compGarage = new GarageProgress(compStorage);
+assert(compGarage.discover('enemy', 'boss'));
+assert(!compGarage.discover('enemy', 'boss'));
+assert(compGarage.discover('synergy', 'vortex'));
+const compReload = new GarageProgress(compStorage);
+assert(compReload.discoveredEnemies.has('boss'));
+assert(compReload.discoveredSynergies.has('vortex'));
+assert.equal(ENEMY_INTEL_ORDER.length, 8);
+
+compGarage.addVehicleMastery('outlaw', 14);
+const masteryReload = new GarageProgress(compStorage);
+const masteryStatus = masteryReload.vehicleMasteryStatus('outlaw');
+assert.equal(masteryStatus.tier, 1);
+assert.equal(masteryStatus.name, 'TUNED I');
+assert.equal(masteryStatus.bonus, 0.05);
+const garageGoal = masteryReload.weeklyGoalState('2027-W01');
+const goalCoins = masteryReload.coins;
+const goalResult = masteryReload.progressWeeklyGoal('2027-W01', { [garageGoal.id]: garageGoal.target });
+assert.equal(goalResult.reward, 60);
+assert.equal(masteryReload.coins, goalCoins + 60);
+assert.equal(masteryReload.progressWeeklyGoal('2027-W01', { [garageGoal.id]: 99 }).reward, 0);
+
+saveBindings({ left: 'KeyQ', right: 'KeyE', boost: 'KeyR', fire: 'KeyT' });
+assert.deepEqual(loadBindings(), { left: 'KeyQ', right: 'KeyE', boost: 'KeyR', fire: 'KeyT' });
+saveBindings({ left: 'KeyA', right: 'KeyD', boost: 'Space', fire: 'KeyF' });
+assert(game.setReducedMotion(true));
+assert.equal(loadReducedMotion(), true);
+assert.equal(game.setReducedMotion(false), false);
+assert(game.setColorblind(true));
+assert.equal(loadColorblind(), true);
+assert.equal(game.setColorblind(false), false);
+assert(game.setLeftHanded(true));
+assert.equal(game.setLeftHanded(false), false);
+
+game.enterTitle();
+game.startRun({ mutator: 'standard' });
+game.nextWaveTravel = Infinity;
+game.rogue.nextDraft = 99999;
+const beforeBiome = game.biomeId;
+game.nextBiomeTravel = 0;
+game.updatePlaying(1 / 60);
+assert.notEqual(game.biomeId, beforeBiome, 'Raid switches biomes mid-run');
+assert(game.biomeBlend < 1, 'Biome change starts a smooth palette blend');
+for (let frame = 0; frame < 50; frame += 1) game.updatePlaying(1 / 60);
+assert(game.biomeBlend > 0.25, 'Biome blend progresses over time');
+
+game.enterTitle();
+game.startRun({ mutator: 'standard' });
+game.nextWaveTravel = Infinity;
+game.rogue.nextDraft = 99999;
+game.biomeId = 'frost';
+game.env.slipTime = 0;
+game.updateCar(1 / 60);
+assert(game.steering.traction < 1, 'Frostline snow lowers base grip');
+game.biomeId = 'wasteland';
+game.windPhase = (Math.PI / 2) / 0.62;
+game.updatePlaying(1 / 60);
+assert(game.steering.wind > 0, 'Dust crosswind pushes the car sideways');
+
 // Long-run smoke test: a lane-following test driver uses the same steering,
 // pickups, weapon cooldowns, collision and draft choices as a normal run.
 game.enterTitle();
 game.selectVehicle('outlaw');
 game.setAutoFire(true);
 const runResults = [];
-for (const seed of [19, 48, 91]) {
+for (const seed of [19, 48, 91, 7, 23]) {
   game.startRun();
   game.waves.rng = mulberry32(seed);
   game.rogue.rng = mulberry32(seed + 1);
@@ -775,9 +937,9 @@ for (const seed of [19, 48, 91]) {
       if (danger) scores[lane] -= danger;
       if (game.env) {
         for (const zone of game.env.geysers) {
-          if (zone.active && zone.lane === lane && zone.z > -55 && zone.z < 8) scores[lane] -= zone.erupting ? 3200 : 1700;
+          if (zone.active && zone.lane === lane && zone.z > -55 && zone.z < 8) scores[lane] -= zone.erupting ? 4200 : 2600;
         }
-        if (game.env.debris.active && game.env.debris.lane === lane) scores[lane] -= 700;
+        if (game.env.debris.active && game.env.debris.lane === lane) scores[lane] -= 1600;
       }
       for (const pickup of game.ammos) {
         if (pickup.active && Math.abs(pickup.x - x) < 0.5 && pickup.z > -40 && pickup.z < 2) scores[lane] += game.ammo < 4 ? 20 : 4;

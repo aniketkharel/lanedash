@@ -15,6 +15,7 @@
       <div class="final-score" id="finalScore">{$result.score}</div>
       <p class={["newbest", { show: $result.isNewBest }]} id="newBest">NEW BEST</p>
       <p class="run-daily" id="runDaily" hidden={!$result.daily}>{$result.daily}</p>
+      <p class="run-daily run-weekly" id="runWeekly" hidden={!$result.weekly}>{$result.weekly}</p>
     </div>
 
     <div class="result-badges" id="runBadges">
@@ -25,6 +26,7 @@
           ><small id="runMedalHint">{$result.medal?.hint}</small></span
       ></span>
       <span class="contract-badge" id="runContract" hidden={!$result.contract} data-tone={$result.contract?.tone}>{$result.contract?.name}</span>
+      <span class="contract-badge mutator-badge" id="runMutator" hidden={!$result.mutator} data-tone={$result.mutator?.tone}>{$result.mutator?.name}</span>
     </div>
 
     <div class="stats">
@@ -81,6 +83,9 @@
       >
         <span>RUN IT BACK</span>
         <kbd>R</kbd>
+      </button>
+      <button type="button" class="menu-button over-menu-btn" id="shareBtn" onclick={() => actions.share()}>
+        Share result
       </button>
       <button type="button" class="menu-button over-menu-btn" data-menu-home onclick={() => actions.home()}>
         Main menu

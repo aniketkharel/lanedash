@@ -53,6 +53,35 @@ export const SYNERGIES = {
   },
 };
 
+export const VEHICLE_MASTERY = [
+  { at: 12, name: 'TUNED I', bonus: 0.05 },
+  { at: 40, name: 'TUNED II', bonus: 0.1 },
+];
+
+export function vehicleMasteryStatus(points = 0) {
+  const value = Math.max(0, Math.floor(points));
+  let tier = 0;
+  let name = 'ROOKIE';
+  let bonus = 0;
+  for (const entry of VEHICLE_MASTERY) {
+    if (value >= entry.at) {
+      tier += 1;
+      name = entry.name;
+      bonus = entry.bonus;
+    }
+  }
+  const next = VEHICLE_MASTERY[tier]?.at ?? null;
+  return { points: value, tier, name, bonus, next, progress: next ? Math.max(0, value - (VEHICLE_MASTERY[tier - 1]?.at ?? 0)) : 1, span: next ? next - (VEHICLE_MASTERY[tier - 1]?.at ?? 0) : 1 };
+}
+
+export const WEEKLY_GARAGE_GOALS = [
+  { id: 'smashes', target: 18, label: 'Smash 18 hazards' },
+  { id: 'coins', target: 70, label: 'Collect 70 coins' },
+  { id: 'distance', target: 3000, label: 'Drive 3,000 m' },
+  { id: 'bosses', target: 2, label: 'Defeat 2 bosses' },
+];
+export const WEEKLY_GARAGE_REWARD = 60;
+
 export const RAID_SECONDS = 150;
 const DRAFT_INTERVAL = 30;
 const PROFILE_KEY = 'scattershift.garage.v1';
@@ -70,6 +99,16 @@ export class GarageProgress {
     this.ownedEquipment = new Set(['stock', ...(Array.isArray(saved.equipment) ? saved.equipment.filter(id => Object.hasOwn(EQUIPMENT, id)) : [])]);
     this.selectedEquipment = this.ownedEquipment.has(saved.gear) ? saved.gear : 'stock';
     this.autoFire = typeof saved.autoFire === 'boolean' ? saved.autoFire : null;
+    this.vehicleMastery = {};
+    if (saved.vehicleMastery && typeof saved.vehicleMastery === 'object') {
+      for (const id of Object.keys(VEHICLES)) {
+        if (Number.isFinite(saved.vehicleMastery[id])) this.vehicleMastery[id] = Math.max(0, Math.floor(saved.vehicleMastery[id]));
+      }
+    }
+    this.weeklyGoal = saved.weeklyGoal && typeof saved.weeklyGoal === 'object' && typeof saved.weeklyGoal.week === 'string'
+      ? { ...saved.weeklyGoal } : null;
+    this.discoveredEnemies = new Set(Array.isArray(saved.discoveredEnemies) ? saved.discoveredEnemies : []);
+    this.discoveredSynergies = new Set(Array.isArray(saved.discoveredSynergies) ? saved.discoveredSynergies.filter(id => Object.hasOwn(SYNERGIES, id)) : []);
   }
 
   save() {
@@ -79,6 +118,10 @@ export class GarageProgress {
         weapons: [...this.ownedWeapons], weapon: this.selectedWeapon,
         equipment: [...this.ownedEquipment], gear: this.selectedEquipment,
         autoFire: this.autoFire,
+        discoveredEnemies: [...this.discoveredEnemies],
+        discoveredSynergies: [...this.discoveredSynergies],
+        vehicleMastery: { ...this.vehicleMastery },
+        weeklyGoal: this.weeklyGoal,
       }));
     } catch {}
   }
@@ -118,6 +161,54 @@ export class GarageProgress {
       this.ownedEquipment.add(id);
     }
     this.selectedEquipment = id;
+    this.save();
+    return true;
+  }
+
+  vehicleMasteryStatus(vehicle) {
+    return vehicleMasteryStatus(this.vehicleMastery[vehicle] || 0);
+  }
+
+  addVehicleMastery(vehicle, points) {
+    if (!Object.hasOwn(VEHICLES, vehicle)) return vehicleMasteryStatus(0);
+    this.vehicleMastery[vehicle] = (this.vehicleMastery[vehicle] || 0) + Math.max(0, Math.floor(points));
+    this.save();
+    return this.vehicleMasteryStatus(vehicle);
+  }
+
+  weeklyGoalState(week) {
+    if (!this.weeklyGoal || this.weeklyGoal.week !== week) {
+      let hash = 2166136261;
+      for (let i = 0; i < week.length; i += 1) {
+        hash ^= week.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      const goal = WEEKLY_GARAGE_GOALS[(hash >>> 0) % WEEKLY_GARAGE_GOALS.length];
+      this.weeklyGoal = { week, id: goal.id, label: goal.label, target: goal.target, progress: 0, claimed: false };
+      this.save();
+    }
+    return this.weeklyGoal;
+  }
+
+  progressWeeklyGoal(week, stats) {
+    const goal = this.weeklyGoalState(week);
+    if (goal.claimed) return { goal: { ...goal }, reward: 0, completed: false };
+    const gain = Math.max(0, Math.floor(stats[goal.id] ?? 0));
+    goal.progress = Math.min(goal.target, goal.progress + gain);
+    let reward = 0;
+    if (goal.progress >= goal.target) {
+      goal.claimed = true;
+      reward = WEEKLY_GARAGE_REWARD;
+      this.coins += reward;
+    }
+    this.save();
+    return { goal: { ...goal }, reward, completed: goal.claimed };
+  }
+
+  discover(category, id) {
+    const set = category === 'synergy' ? this.discoveredSynergies : this.discoveredEnemies;
+    if (!id || set.has(id)) return false;
+    set.add(id);
     this.save();
     return true;
   }

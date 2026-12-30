@@ -35,6 +35,19 @@ export function setupInstall(store) {
   };
 }
 
+let offlineRegistration = null;
+let reloadOnControllerChange = false;
+
+export function applyOfflineUpdate() {
+  const waiting = offlineRegistration?.waiting;
+  if (!waiting) {
+    window.location.reload();
+    return;
+  }
+  reloadOnControllerChange = true;
+  waiting.postMessage({ type: 'SKIP_WAITING' });
+}
+
 export function registerOffline(store) {
   const setStatus = status => store.patch({ status });
   if (!('serviceWorker' in navigator) || !window.isSecureContext) {
@@ -53,13 +66,36 @@ export function registerOffline(store) {
           }
         });
       }
+      offlineRegistration = registration;
+      if (registration.waiting) store.patch({ updateReady: true });
+      registration.addEventListener?.('updatefound', () => {
+        const installing = registration.installing;
+        if (!installing) return;
+        installing.addEventListener('statechange', () => {
+          if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+            store.patch({ updateReady: true });
+          }
+        });
+      });
       await navigator.serviceWorker.ready;
+      if (registration.waiting) store.patch({ updateReady: true });
       setStatus('Offline play ready');
     } catch (error) {
       setStatus('Offline setup unavailable. Try again when connected.');
       console.warn('Offline setup failed:', error);
     }
   };
+  let hadController = Boolean(navigator.serviceWorker.controller);
+  navigator.serviceWorker.addEventListener?.('controllerchange', () => {
+    if (!hadController) {
+      hadController = true;
+      return;
+    }
+    if (reloadOnControllerChange) {
+      reloadOnControllerChange = false;
+      window.location.reload();
+    }
+  });
   if (document.readyState === 'complete') register();
   else window.addEventListener('load', register, { once: true });
 }

@@ -1,6 +1,6 @@
 <script>
   import { TOUCH_STEERING } from "../../core/config.js";
-  let { shell, settings, actions, contract, install } = $props();
+  let { shell, settings, actions, contract, mutator, install } = $props();
 </script>
 
 <section
@@ -24,6 +24,7 @@
     <div class="title-record">
       <span>BEST RAID</span>
       <b id="titleBest">{$shell.best}</b>
+      {#if $shell.endlessBest > 0}<small class="title-endless-best">ENDLESS <b>{$shell.endlessBest}</b></small>{/if}
       <button
         type="button"
         class="menu-text-button"
@@ -70,8 +71,25 @@
         </svg>
         <span>Daily</span>
       </button>
+      <button type="button" class="menu-button" id="endlessBtn" onclick={() => actions.endless()}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+        <span>Endless</span>
+      </button>
+      <button type="button" class="menu-button" id="weeklyBtn" onclick={() => actions.weekly()}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16v13H4zM8 4v6m8-6v6M4 12h16"/></svg>
+        <span>Weekly</span>
+      </button>
     </div>
     <div class="title-footer">
+      <button
+        type="button"
+        class="contract-button mutator-button"
+        id="mutatorBtn" onclick={() => actions.mutator()}
+        title={$mutator.desc} data-tone={$mutator.tone}
+        aria-label={`Run mutator: ${$mutator.name}. ${$mutator.desc} Tap to change.`}
+      >
+        <span>MUTATOR</span><b>{$mutator.name}</b>
+      </button>
       <button
         type="button"
         class="contract-button"

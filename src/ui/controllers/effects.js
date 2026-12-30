@@ -96,15 +96,15 @@ export class HudEffects {
     this.later(() => this.store.patch({ sparks: this.store.value.sparks.filter(spark => spark.group !== group) }), 710);
   }
 
-  showCoach(ms) {
+  showCoach(text = '', ms = 4200) {
     this.cancel(this.coachTimer);
-    this.store.patch({ coach: ++this.sequence });
-    this.coachTimer = this.later(() => this.store.patch({ coach: 0 }), ms);
+    this.store.patch({ coach: ++this.sequence, coachText: text });
+    this.coachTimer = this.later(() => this.store.patch({ coach: 0, coachText: '' }), ms);
   }
 
   hideCoach() {
     this.cancel(this.coachTimer);
-    this.store.patch({ coach: 0 });
+    this.store.patch({ coach: 0, coachText: '' });
   }
 
   toast(text, tone, icon) {

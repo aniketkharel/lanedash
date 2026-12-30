@@ -1,5 +1,5 @@
 import { TOUCH_STEERING, WORLD, touchLanePixels } from '../../core/config.js';
-import { loadTouchSteering, saveTouchSteering } from '../../core/storage.js';
+import { DEFAULT_BINDINGS, loadBindings, loadTouchSteering, saveBindings, saveTouchSteering } from '../../core/storage.js';
 import { clamp } from '../../core/utils.js';
 
 export function bindActionButton(element, action, immediateTouch = false) {
@@ -51,6 +51,10 @@ export class Input {
     this.heldRight = false;
     this.lastSteer = 0;
     this.touchSteering = loadTouchSteering();
+    this.bindings = loadBindings();
+    this.gamepadSteer = 0;
+    this.gamepadPrev = [];
+    this.pollGamepad = this.pollGamepad.bind(this);
 
     this.onKeyDown = this.onKeyDown.bind(this);
     this.onKeyUp = this.onKeyUp.bind(this);
@@ -77,6 +81,54 @@ export class Input {
       previousOverlay = overlay;
       if (this.handlers.canPlay && !this.handlers.canPlay()) this.onBlur();
     });
+    if (typeof requestAnimationFrame === 'function') this.pollGamepad();
+  }
+
+  setBinding(action, code) {
+    if (!Object.hasOwn(DEFAULT_BINDINGS, action) || typeof code !== 'string' || !code) return false;
+    this.bindings = { ...this.bindings, [action]: code };
+    saveBindings(this.bindings);
+    return true;
+  }
+
+  isLeftCode(code) { return code === 'ArrowLeft' || code === this.bindings.left; }
+  isRightCode(code) { return code === 'ArrowRight' || code === this.bindings.right; }
+  isBoostCode(code) {
+    return code === this.bindings.boost || code === 'ArrowUp' || code === 'KeyW'
+      || code === 'ShiftLeft' || code === 'ShiftRight';
+  }
+  isFireCode(code) { return code === this.bindings.fire; }
+
+  pollGamepad() {
+    const canPlay = !this.handlers.canPlay || this.handlers.canPlay();
+    let steer = 0;
+    if (typeof navigator !== 'undefined' && navigator.getGamepads) {
+      const pad = [...navigator.getGamepads()].find(item => item && item.connected);
+      if (pad && canPlay) {
+        const axis = Math.abs(pad.axes?.[0] ?? 0) > 0.18 ? pad.axes[0] : 0;
+        const dpad = (pad.buttons?.[15]?.pressed ? 1 : 0) - (pad.buttons?.[14]?.pressed ? 1 : 0);
+        steer = clamp(axis || dpad, -1, 1);
+        if (!this.gamepadPrev.length) this.gamepadPrev = (pad.buttons || []).map(button => Boolean(button?.pressed));
+        const pressed = index => Boolean(pad.buttons?.[index]?.pressed);
+        const fire = pressed(0) || pressed(5);
+        const boost = pressed(7) || pressed(6);
+        if (fire && !this.gamepadPrev[0]) {
+          this.handlers.fire?.();
+        }
+        if (boost && !this.gamepadPrev[7]) {
+          this.handlers.boost?.();
+        }
+        if (pressed(9) && !this.gamepadPrev[9]) this.handlers.pause?.();
+        this.gamepadPrev = (pad.buttons || []).map(button => Boolean(button?.pressed));
+      } else if (!pad) {
+        this.gamepadPrev = [];
+      }
+    }
+    if (steer !== this.gamepadSteer) {
+      this.gamepadSteer = steer;
+      this.updateSteer();
+    }
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(this.pollGamepad);
   }
 
   setTouchSteering(preset) {
@@ -96,7 +148,7 @@ export class Input {
   updateSteer() {
     const keyboard = (this.heldRight ? 1 : 0) - (this.heldLeft ? 1 : 0);
     const analog = this.pointer ? this.pointer.steer : 0;
-    const value = clamp(keyboard + analog, -1, 1);
+    const value = clamp(keyboard + analog + this.gamepadSteer, -1, 1);
     if (value !== this.lastSteer) {
       this.lastSteer = value;
       this.handlers.steer?.(value);
@@ -111,10 +163,10 @@ export class Input {
     const { code } = event;
     if (Input.isInteractive(event.target) && (code === 'Space' || code === 'Enter')) return;
 
-    if (Input.isSteerCode(code)) {
+    if (this.isLeftCode(code) || this.isRightCode(code)) {
       event.preventDefault();
       if (event.repeat) return;
-      if (code === 'ArrowLeft' || code === 'KeyA') this.heldLeft = true;
+      if (this.isLeftCode(code)) this.heldLeft = true;
       else this.heldRight = true;
       this.updateSteer();
       return;
@@ -123,41 +175,37 @@ export class Input {
     if (event.repeat) return;
 
     let handled = true;
-    switch (code) {
-      case 'ArrowUp':
-      case 'KeyW':
-      case 'Space':
-      case 'ShiftLeft':
-      case 'ShiftRight':
-        this.handlers.boost?.();
-        break;
-      case 'KeyF':
-        this.handlers.fire?.();
-        break;
-      case 'Enter':
-        this.handlers.enter?.();
-        break;
-      case 'KeyR':
-        this.handlers.restart?.();
-        break;
-      case 'KeyP':
-      case 'Escape':
-        this.handlers.pause?.();
-        break;
-      case 'KeyM':
-        this.handlers.mute?.();
-        break;
-      default:
-        handled = false;
+    if (this.isBoostCode(code)) {
+      this.handlers.boost?.();
+    } else if (this.isFireCode(code)) {
+      this.handlers.fire?.();
+    } else {
+      switch (code) {
+        case 'Enter':
+          this.handlers.enter?.();
+          break;
+        case 'KeyR':
+          this.handlers.restart?.();
+          break;
+        case 'KeyP':
+        case 'Escape':
+          this.handlers.pause?.();
+          break;
+        case 'KeyM':
+          this.handlers.mute?.();
+          break;
+        default:
+          handled = false;
+      }
     }
     if (handled) event.preventDefault();
   }
 
   onKeyUp(event) {
     const { code } = event;
-    if (!Input.isSteerCode(code)) return;
+    if (!this.isLeftCode(code) && !this.isRightCode(code)) return;
     if (!this.handlers.canPlay || this.handlers.canPlay()) event.preventDefault();
-    if (code === 'ArrowLeft' || code === 'KeyA') this.heldLeft = false;
+    if (this.isLeftCode(code)) this.heldLeft = false;
     else this.heldRight = false;
     this.updateSteer();
   }
@@ -166,6 +214,8 @@ export class Input {
     const id = this.pointer?.id;
     this.heldLeft = false;
     this.heldRight = false;
+    if (this.gamepadSteer !== 0) this.gamepadSteer = 0;
+    this.gamepadPrev = [];
     this.pointer = null;
     this.handlers.cancelTouch?.();
     if (id !== undefined && this.stage.hasPointerCapture?.(id)) this.stage.releasePointerCapture(id);

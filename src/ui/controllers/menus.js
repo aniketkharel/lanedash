@@ -1,7 +1,8 @@
 import { CAR_PAINTS } from '../../core/config.js';
 import { masteryRank, masteryTarget } from '../../game/objectives.js';
 import { medalForScore } from '../../game/medals.js';
-import { EQUIPMENT, VEHICLES, WEAPONS } from '../../game/roguelite.js';
+import { EQUIPMENT, SYNERGIES, UPGRADES, VEHICLES, WEAPONS } from '../../game/roguelite.js';
+import { ENEMY_INTEL, ENEMY_INTEL_ORDER } from '../../game/compendium.js';
 
 const ROOT_SCREENS = ['title', 'pause', 'over'];
 const NAVIGATION = {
@@ -29,6 +30,48 @@ export class Menus {
     this.syncHaptics();
     this.syncPaint();
     this.syncDaily();
+    this.syncMutator();
+    this.syncCompendium();
+    this.syncAccessibility();
+  }
+
+  attachInput(input) {
+    this.input = input;
+    this.syncAccessibility();
+  }
+
+  syncAccessibility() {
+    this.ui.settings.patch({
+      reducedMotion: this.game.reducedMotion,
+      colorblind: this.game.colorblind,
+      leftHanded: this.game.leftHanded,
+      bindings: this.input?.bindings ?? this.ui.settings.value.bindings,
+    });
+  }
+
+  toggleReducedMotion() {
+    this.uiSound('uiClick');
+    this.game.setReducedMotion(!this.game.reducedMotion);
+    this.syncAccessibility();
+  }
+
+  toggleColorblind() {
+    this.uiSound('uiClick');
+    this.game.setColorblind(!this.game.colorblind);
+    this.syncAccessibility();
+  }
+
+  toggleLeftHanded() {
+    this.uiSound('uiClick');
+    this.game.setLeftHanded(!this.game.leftHanded);
+    this.syncAccessibility();
+  }
+
+  bind(action, code) {
+    if (!this.input) return;
+    const changed = this.input.setBinding(action, code);
+    this.uiSound(changed ? 'uiSelect' : 'uiError');
+    this.syncAccessibility();
   }
 
   uiSound(name) {
@@ -51,13 +94,17 @@ export class Menus {
       this.syncAudio();
       this.syncHaptics();
       this.syncAutoFire();
+      this.syncAccessibility();
     }
     if (screen === 'garage') {
       this.syncPaint();
       this.syncVehicles();
       this.syncLoadout();
+      this.syncCompendium();
     }
     if (screen === 'daily') this.syncDaily();
+    if (screen === 'title') this.syncMutator();
+    if (screen === 'controls') this.syncAccessibility();
     if (screen === 'exit') this.game.exit();
     this.game.hud.setOverlay(screen);
   }
@@ -104,6 +151,23 @@ export class Menus {
     this.syncAudio();
   }
 
+  cycleMutator() {
+    this.uiSound('uiClick');
+    this.game.cycleMutator();
+    this.syncMutator();
+  }
+
+  syncMutator() {
+    const mutator = this.game.mutator;
+    this.ui.mutator.patch({
+      id: this.game.mutatorId,
+      name: mutator.name,
+      tone: mutator.tone,
+      desc: mutator.desc,
+      active: this.game.mutatorId !== 'standard',
+    });
+  }
+
   setVolume(percent) {
     this.game.setVolume(percent / 100);
     this.syncAudio();
@@ -136,13 +200,29 @@ export class Menus {
   syncVehicles() {
     const garage = this.game.garage;
     this.game.hud.updateGarage(garage);
+    const mastery = garage.vehicleMasteryStatus(garage.selected);
+    const goal = garage.weeklyGoalState(this.game.weekly.refresh().week);
     this.ui.garage.patch({
-      vehicles: Object.entries(VEHICLES).map(([id, vehicle]) => ({
-        id, name: vehicle.name, ability: vehicle.ability,
-        selected: garage.selected === id,
-        cost: garage.selected === id ? 'EQUIPPED' : garage.owned.has(id) ? 'EQUIP' : `${vehicle.cost} COINS`,
-      })),
+      vehicles: Object.entries(VEHICLES).map(([id, vehicle]) => {
+        const tier = garage.vehicleMasteryStatus(id);
+        return {
+          id, name: vehicle.name, ability: vehicle.ability,
+          selected: garage.selected === id,
+          cost: garage.selected === id ? 'EQUIPPED' : garage.owned.has(id) ? 'EQUIP' : `${vehicle.cost} COINS`,
+          mastery: tier.name,
+        };
+      }),
       vehicleHint: VEHICLES[garage.selected].ability,
+      vehicleMasteryLine: mastery.next
+        ? `${VEHICLES[garage.selected].name} mastery · ${mastery.name} ${mastery.progress}/${mastery.span}`
+        : `${VEHICLES[garage.selected].name} mastery · ${mastery.name} MAX`,
+      garageGoal: {
+        label: goal.label,
+        progress: goal.progress,
+        target: goal.target,
+        claimed: goal.claimed,
+        reward: 60,
+      },
     });
   }
 
@@ -236,6 +316,22 @@ export class Menus {
       denial: lockedPaint ? ++this.denial : 0,
       paintHint: lockedPaint ? `Locked — ${lockedPaint.unlock.label}` : selectedPaint.unlock
         ? `Unlocked · ${selectedPaint.unlock.label}` : 'Earn new paints by completing milestones.',
+    });
+  }
+
+  syncCompendium() {
+    const garage = this.game.garage;
+    this.ui.garage.patch({
+      enemies: ENEMY_INTEL_ORDER.map(id => ({
+        id, name: ENEMY_INTEL[id].name, detail: ENEMY_INTEL[id].detail, found: garage.discoveredEnemies.has(id),
+      })),
+      synergies: Object.entries(SYNERGIES).map(([id, synergy]) => ({
+        id, name: synergy.name, detail: synergy.detail,
+        pair: synergy.pair.map(part => UPGRADES[part].name).join(' + '),
+        found: garage.discoveredSynergies.has(id),
+      })),
+      intelCount: `${garage.discoveredEnemies.size}/${ENEMY_INTEL_ORDER.length}`,
+      synergyCount: `${garage.discoveredSynergies.size}/${Object.keys(SYNERGIES).length}`,
     });
   }
 

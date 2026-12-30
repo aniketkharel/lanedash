@@ -94,8 +94,17 @@ when you leave a paused run.
 - Equipment: **Stock Frame**, **Shield Cell** (start with a shield), **Aux Nitro** (+1 starting
   charge) and **Salvage Claw** (+1 coin per smash).
 
-Unlocks, paints and loadout choices are saved locally. Daily Runs always use standard weapons and
-equipment so everyone gets the same seed and tools.
+Unlocks, paints and loadout choices are saved locally. Each vehicle also earns **mastery points**
+from Raid/Endless distance and bosses: 12 points unlocks Tuned I (+5% score), 40 unlocks Tuned II
+(+10%). The garage lists a rotating **weekly garage goal** (smash, coins, distance or bosses) that
+pays +60 coins, and a **Compendium** tracks which of the eight raiders and five synergies you have
+discovered. Daily and Weekly runs always use standard weapons and equipment so everyone gets the
+same seeds and tools.
+
+**Biome changes.** Raid, Endless and Weekly start in one biome then transition mid-run between Scrap Wasteland,
+Frostline and Cinder Rift with a 2.2 s palette blend and a lane/weather reset. Weather also affects
+handling in Raid and Endless: snow trims base grip, wasteland has telegraphed dust crosswind gusts,
+and ash shortens visibility with thicker fog.
 
 **Other things worth knowing.** Four coins in a row raises the coin multiplier up to x5; missing
 one only drops it a step, and clearing a whole trail earns a shield. Nitro gives a three-second
@@ -109,28 +118,41 @@ unlock the Aurora paint, and reaching 1,800 m unlocks Overdrive. Named set piece
 every 460 m, and the title footer cycles risk contracts (High Stakes or No Rest). Your best run
 is saved as a score/time profile so you can watch the live delta against it.
 
-### Daily Run
+### Daily Run, Weekly Challenge and Endless
 
-Every UTC day gets a shared, deterministic highway seed, three rotating goals and a personal
-best score. A finished Daily Run extends your consecutive-day streak; miss a UTC day and it
-resets. Every third day pays a +25 coin garage bonus, and the Daily screen shows your current
-streak, best streak and next reward. Daily runs use the original endless encounter rules, so
-they stay comparable and offline-friendly.
+**Daily Run** gives every UTC day a shared highway seed, three rotating goals and a personal best.
+Finishing one extends your consecutive-day streak; miss a UTC day and it resets. Every third day
+pays a +25 coin bonus, and completed Daily goals each pay 10 extra coins. Daily runs use the
+original endless encounter rules and standard gear for comparable scores.
+
+**Weekly Challenge** is a seeded Raid with a rotating weekly mutator (Glass Cannon, No Brakes,
+Heavy Traffic or Boss Rush), standard Outlaw loadout and its own local weekly best. Scores are
+deterministic for the week.
+
+**Endless** skips the extraction timer: bosses keep rotating, speed can reach 120% of the Raid cap,
+and the run continues until you crash. Endless has its own local best score and medal track
+separate from Raid.
+
+**Mutators** can be cycled from the title footer for Raid and Endless: Standard, Glass Cannon (2x
+score, no shields/armour), No Brakes (+15% pace, +25% score, shorter nitro), Heavy Traffic (denser
+waves, +40% score) and Boss Rush (boss every 28 s, +35% score, one spare round).
 
 ## Controls
 
-| Action | Desktop | Touch |
-| --- | --- | --- |
-| Steer | `A`/`D` or left/right arrows | Drag left or right |
-| Boost | `Space`, `Shift` or up arrow | Swipe up or tap the nitro button |
-| Fire | `F` | Tap the fire button (auto fire on by default) |
-| Start / restart | `Enter` / `R` | Tap buttons |
-| Pause | `P` or `Esc` | Tap pause |
-| Mute | `M` | Tap mute |
+| Action | Desktop | Touch | Gamepad |
+| --- | --- | --- | --- |
+| Steer | `A`/`D` or left/right arrows | Drag left or right | Left stick / D-pad |
+| Boost | `Space`, `Shift`, up arrow or `W` | Swipe up or tap nitro | RT / LT |
+| Fire | `F` | Tap fire (auto fire on by default) | A / RB |
+| Start / restart | `Enter` / `R` | Tap buttons | — |
+| Pause | `P` or `Esc` | Tap pause | Start |
+| Mute | `M` | Tap mute | — |
 
 Menus work with arrows or `W`/`A`/`S`/`D`, `Enter`/`Space` to confirm, and `Esc` to go back.
-Touch steering uses a distance-based drag, so your thumb position maps directly to the car's lane.
-You can pick Low, Medium, High or Max sensitivity from the title or the pause screen.
+You can rebind Steer Left, Steer Right, Boost and Fire under **Settings -> Controls**; arrow keys
+and the extra default boost keys stay available as alternates. Touch steering uses a
+distance-based drag, so your thumb position maps directly to the car's lane; pick Low, Medium, High
+or Max sensitivity from the title or pause screen.
 
 ## Audio
 
@@ -163,12 +185,22 @@ tracked.
 - **Adaptive rendering:** the canvas lowers resolution when frames stay slow and climbs back when
   things smooth out. Warm-up spikes are ignored, and hiding or blurring the page pauses the run
   and clears held inputs.
+- **Accessibility:** Settings can force **Reduce motion** (dimmer static weather, far less camera
+  shake and boost FOV), **Colorblind hazard cues** (blue/white warning rings and stronger cue
+  text) and **Left-handed touch buttons** (swap boost and fire sides).
+- **Game feel and onboarding:** kills get short hit-stop, boss phase changes land with a small
+  freeze and shake, crashes have a brief slow-motion beat, and the first run walks new players
+  through steering, firing and nitro, with a draft hint when upgrades arrive.
+- **Updates and sharing:** when a new service worker waits, a small **UPDATE READY - RESTART**
+  banner applies it on demand. The result screen can generate a Canvas share card for Web Share
+  or image download without shipping any extra asset.
 - **Audio controls:** Settings has independent **Music** and **Effects** volume sliders plus a
   master Sound switch. New saves default to 25% music and 35% effects; older saved single-volume
   settings carry over to both channels.
-- **Install:** Scattershift is a standalone portrait PWA with home-screen icons. The title screen
-  offers **Install app** when the browser allows it (on iOS it explains Share -> Add to Home
-  Screen).
+- **Install:** Scattershift is a standalone PWA with home-screen icons. The title screen offers
+  **Install app** when the browser allows it (on iOS it explains Share -> Add to Home Screen).
+  Phones play in a centered portrait stage; in landscape the stage widens for more road, and
+  landscape tablets use the full viewport width.
 - **Offline:** `sw.js` precaches the shell, scripts, styles, fonts, icons, vendored Three.js and
   the audio sprite. After the first load, Raid and Daily Run work with no connection, including
   garage purchases, drafts and boss fights. A new build is picked up after old windows are closed
@@ -194,13 +226,13 @@ score popups are bounded pools, and resolution adapts before effect quality does
 ```text
 index.html                    HTML entry and PWA metadata
 src/main.js                   boot and wiring
-src/audio/                    sprite playback, fallbacks and generated cue manifest
-src/game/                     game loop, steering, scoring, roguelite, biomes, bosses and hazards
+src/audio/                    sprite playback, adaptive synthwave score and generated cue manifest
+src/game/                     game loop, steering, scoring, roguelite, modes, biomes, mutators, bosses and hazards
 src/render/                   Three.js scene, ink shader, road, models, environment FX
 src/ui/App.svelte             Svelte root layout
 src/ui/screens/               title, garage, daily, draft, settings, results, etc.
 src/ui/components/            race HUD, effects, weather layer and shared UI
-src/ui/controllers/           HUD adapter, menus, input, install, effects and haptics
+src/ui/controllers/           HUD adapter, menus, input/gamepad, install/updates, sharing, effects and haptics
 src/stores/                   UI snapshots and shared state
 src/core/                     tuning config, storage and utilities
 assets/fonts/                 bundled Chakra Petch and Bungee webfonts

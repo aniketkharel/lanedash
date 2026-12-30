@@ -108,6 +108,24 @@
           ><span class="switch-track" aria-hidden="true"><i></i></span>
         </button>
       </div>
+      <div class="setting-row sound-row">
+        <span id="motionLabel">Reduce motion</span>
+        <button type="button" class="sound-switch" id="settingsMotion" onclick={() => actions.reducedMotion()} role="switch" aria-checked={$settings.reducedMotion} aria-labelledby="motionLabel">
+          <span>{$settings.reducedMotion ? "On" : "Off"}</span><span class="switch-track" aria-hidden="true"><i></i></span>
+        </button>
+      </div>
+      <div class="setting-row sound-row">
+        <span id="colorblindLabel">Colorblind hazard cues</span>
+        <button type="button" class="sound-switch" id="settingsColorblind" onclick={() => actions.colorblind()} role="switch" aria-checked={$settings.colorblind} aria-labelledby="colorblindLabel">
+          <span>{$settings.colorblind ? "On" : "Off"}</span><span class="switch-track" aria-hidden="true"><i></i></span>
+        </button>
+      </div>
+      <div class="setting-row sound-row">
+        <span id="leftHandedLabel">Left-handed touch buttons</span>
+        <button type="button" class="sound-switch" id="settingsLeftHanded" onclick={() => actions.leftHanded()} role="switch" aria-checked={$settings.leftHanded} aria-labelledby="leftHandedLabel">
+          <span>{$settings.leftHanded ? "On" : "Off"}</span><span class="switch-track" aria-hidden="true"><i></i></span>
+        </button>
+      </div>
     </div>
     <div class="menu-grid">
       <button

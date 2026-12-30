@@ -145,6 +145,16 @@ export const CONTRACT_KEY = 'laneDash.contract';
 export const BEST_RUN_KEY = 'laneDash.bestRun';
 export const DAILY_KEY = 'laneDash.daily';
 export const PROFILE_KEY = 'laneDash.profile';
+export const MUTATOR_KEY = 'laneDash.mutator';
+export const WEEKLY_KEY = 'laneDash.weekly';
+export const ENDLESS_BEST_KEY = 'scattershift.endlessBest';
+export const ENDLESS_BEST_RUN_KEY = 'scattershift.endlessBestRun';
+export const COACH_KEY = 'laneDash.coachSeen.v1';
+export const BINDINGS_KEY = 'laneDash.bindings';
+export const REDUCED_MOTION_KEY = 'laneDash.reducedMotion';
+export const COLORBLIND_KEY = 'laneDash.colorblind';
+export const LEFT_HANDED_KEY = 'laneDash.leftHanded';
+export const DEFAULT_BINDINGS = { left: 'KeyA', right: 'KeyD', boost: 'Space', fire: 'KeyF' };
 
 function loadJson(key, fallback = null) {
   try {
@@ -192,6 +202,85 @@ export function loadRaidBestRun() {
 
 export function saveRaidBestRun(profile) {
   saveJson('scattershift.raidBestRun', profile);
+}
+
+export function loadBindings() {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(BINDINGS_KEY)) || {};
+    const bindings = { ...DEFAULT_BINDINGS };
+    for (const action of Object.keys(DEFAULT_BINDINGS)) {
+      if (typeof saved[action] === 'string' && saved[action].length > 0) bindings[action] = saved[action];
+    }
+    return bindings;
+  } catch { return { ...DEFAULT_BINDINGS }; }
+}
+
+export function saveBindings(bindings) {
+  try { window.localStorage.setItem(BINDINGS_KEY, JSON.stringify(bindings)); } catch {}
+}
+
+function loadFlag(key, fallback = false) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw === null) return fallback;
+    return raw === '1' || raw === 'true';
+  } catch { return fallback; }
+}
+
+function saveFlag(key, value) {
+  try { window.localStorage.setItem(key, value ? '1' : '0'); } catch {}
+}
+
+export const loadReducedMotion = () => loadFlag(REDUCED_MOTION_KEY, false);
+export const saveReducedMotion = value => saveFlag(REDUCED_MOTION_KEY, value);
+export const loadColorblind = () => loadFlag(COLORBLIND_KEY, false);
+export const saveColorblind = value => saveFlag(COLORBLIND_KEY, value);
+export const loadLeftHanded = () => loadFlag(LEFT_HANDED_KEY, false);
+export const saveLeftHanded = value => saveFlag(LEFT_HANDED_KEY, value);
+
+export function loadCoachSeen() {
+  try { return window.localStorage.getItem(COACH_KEY) === '1'; } catch { return false; }
+}
+
+export function saveCoachSeen(seen) {
+  try { window.localStorage.setItem(COACH_KEY, seen ? '1' : '0'); } catch {}
+}
+
+export function loadMutator() {
+  try { return window.localStorage.getItem(MUTATOR_KEY) || 'standard'; } catch { return 'standard'; }
+}
+
+export function saveMutator(id) {
+  try { window.localStorage.setItem(MUTATOR_KEY, id); } catch {}
+}
+
+export function loadWeeklyState() {
+  return loadJson(WEEKLY_KEY, null);
+}
+
+export function saveWeeklyState(state) {
+  saveJson(WEEKLY_KEY, state);
+}
+
+export function loadEndlessBest() {
+  try {
+    const value = Number(window.localStorage.getItem(ENDLESS_BEST_KEY));
+    if (Number.isFinite(value) && value > 0) return Math.floor(value);
+    return loadBest();
+  } catch { return 0; }
+}
+
+export function saveEndlessBest(value) {
+  try { window.localStorage.setItem(ENDLESS_BEST_KEY, String(value)); } catch {}
+}
+
+export function loadEndlessBestRun() {
+  const value = loadJson(ENDLESS_BEST_RUN_KEY, null);
+  return value && Array.isArray(value.samples) && Number.isFinite(value.score) ? value : null;
+}
+
+export function saveEndlessBestRun(profile) {
+  saveJson(ENDLESS_BEST_RUN_KEY, profile);
 }
 
 export function loadDailyState() {

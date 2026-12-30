@@ -14,6 +14,7 @@ export class DriftSteering {
     this.roll = 0;
     this.yaw = 0;
     this.traction = 1;
+    this.wind = 0;
   }
 
   setInput(value) {
@@ -50,6 +51,7 @@ export class DriftSteering {
       this.velocity = damp(this.velocity, targetVelocity, rate, dt);
       this.x += this.velocity * dt;
     }
+    if (this.wind) this.x += this.wind * dt;
 
     if (this.x > WORLD.carMaxX) {
       this.x = WORLD.carMaxX;

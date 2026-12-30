@@ -12,7 +12,7 @@
   import Effects from './components/Effects.svelte';
   import WeatherLayer from './components/WeatherLayer.svelte';
   let { ui, actions } = $props();
-  let { shell, race, raid, perk, settings, daily, draft, garage, result, contract, pause, install, effects } = $derived(ui);
+  let { shell, race, raid, perk, settings, daily, draft, garage, result, contract, mutator, pause, install, effects } = $derived(ui);
 </script>
 
 <main class="page">
@@ -24,10 +24,19 @@
     data-cycle={$shell.cycle}
     data-biome={$shell.biome}
     data-weather={$shell.weather}
+    data-reduced-motion={$settings.reducedMotion ? "true" : "false"}
+    data-colorblind={$settings.colorblind ? "true" : "false"}
+    data-left-handed={$settings.leftHanded ? "true" : "false"}
     aria-label="Scattershift game"
   >
     <canvas id="sky" class="layer layer-sky" aria-hidden="true"></canvas>
     <canvas id="game" class="layer layer-game" aria-hidden="true"></canvas>
+
+    {#if $install.updateReady}
+      <button type="button" class="update-banner" id="updateBanner" onclick={() => actions.updateApp()}>
+        UPDATE READY · RESTART
+      </button>
+    {/if}
 
     <WeatherLayer weather={$shell.weather} />
 
@@ -67,7 +76,7 @@
       </button>
     </div>
 
-    <Title {shell} {settings} {actions} {contract} {install} />
+    <Title {shell} {settings} {actions} {contract} {mutator} {install} />
 
     <Settings {shell} {settings} {actions} />
 
@@ -75,7 +84,7 @@
 
     <Daily {shell} {daily} {actions} />
 
-    <Controls {shell} {actions} />
+    <Controls {shell} {settings} {actions} />
 
     <Exit {shell} {actions} />
 

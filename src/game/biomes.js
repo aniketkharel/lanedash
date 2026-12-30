@@ -66,3 +66,19 @@ export function applyBiomeTheme(theme, biomeId, strength = 0.72) {
   }
   return mixed;
 }
+
+// Blend two biome palettes so mid-run biome changes ease over a couple of seconds.
+export function applyBiomeBlendTheme(theme, fromId, toId, blend = 1, strength = 0.72) {
+  if (blend >= 1 || fromId === toId) return applyBiomeTheme(theme, toId, strength);
+  const fromPalette = BIOMES[fromId]?.palette || {};
+  const toPalette = BIOMES[toId]?.palette || {};
+  const mixed = { ...theme };
+  const keys = new Set([...Object.keys(fromPalette), ...Object.keys(toPalette)]);
+  for (const key of keys) {
+    if (!Number.isFinite(theme[key])) continue;
+    const from = mixColor(theme[key], fromPalette[key] ?? theme[key], strength);
+    const to = mixColor(theme[key], toPalette[key] ?? theme[key], strength);
+    mixed[key] = mixColor(from, to, Math.max(0, Math.min(1, blend)));
+  }
+  return mixed;
+}

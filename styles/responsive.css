@@ -74,9 +74,18 @@
   .page { padding: 0; }
   .stage {
     height: 100dvh;
-    width: min(100vw, max(320px, calc(100dvh * 0.9)));
+    width: min(100vw, max(360px, calc(100dvh * 1.6)));
+    max-width: none;
+    max-height: none;
     border-radius: 0;
   }
+  .title-dock .title-menu-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* Tablets in landscape use the full width instead of a portrait column. */
+@media (pointer: coarse) and (orientation: landscape) and (min-width: 700px) {
+  .stage { width: 100vw; }
+  .menu-shell { max-width: min(920px, 92vw); }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -1121,3 +1121,48 @@
 @media (prefers-reduced-motion: reduce) {
   .weather-layer { animation: none !important; }
 }
+
+/* Left-handed touch layout swaps boost and fire sides. */
+.stage[data-left-handed="true"] .hud-bottom .boost-btn { grid-column: 3; justify-self: end; }
+.stage[data-left-handed="true"] .hud-bottom .fire-btn { grid-column: 1; justify-self: start; }
+.stage[data-left-handed="true"] .hud-bottom .speed-chip { grid-column: 2; }
+
+/* Explicit reduced-motion preference from Settings (in addition to OS media query). */
+.stage[data-reduced-motion="true"] .weather-layer,
+.stage[data-reduced-motion="true"] .toast,
+.stage[data-reduced-motion="true"] .spark,
+.stage[data-reduced-motion="true"] .score-pop,
+.stage[data-reduced-motion="true"] .shield-chip,
+.stage[data-reduced-motion="true"] .style-chip,
+.stage[data-reduced-motion="true"] .newbest,
+.stage[data-reduced-motion="true"] .medal-badge,
+.stage[data-reduced-motion="true"] .rebind-btn { animation: none !important; }
+.stage[data-reduced-motion="true"] .weather-layer { opacity: 0.32; }
+.stage[data-reduced-motion="true"] .overlay,
+.stage[data-reduced-motion="true"] .panel,
+.stage[data-reduced-motion="true"] .hud { transition-duration: 0.01s !important; }
+
+/* Colorblind cues shift hazard warnings to blue/white and keep danger outlines distinct. */
+.stage[data-colorblind="true"] .hud .threat,
+.stage[data-colorblind="true"] .hud-bottom .fire-btn,
+.stage[data-colorblind="true"] .hud-bottom .boost-btn { letter-spacing: 0.09em; }
+
+/* Update-ready banner floats above game layers without blocking play. */
+.update-banner {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  padding: 9px 16px;
+  border: 1px solid rgba(255, 211, 92, 0.7);
+  border-radius: 999px;
+  background: rgba(18, 24, 44, 0.94);
+  color: var(--gold);
+  font: inherit;
+  font-size: max(calc(var(--u) * 1.25), 10px);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
