@@ -7,7 +7,7 @@ import { DailyChallenges, dailyDateKey, dailySeedFor } from '../src/game/daily.j
 import { masteryRank, masteryTarget, RunObjective } from '../src/game/objectives.js';
 import { WaveDirector } from '../src/game/waveDirector.js';
 import { mulberry32 } from '../src/core/utils.js';
-import { Haptics } from '../src/ui/haptics.js';
+import { Haptics } from '../src/ui/controllers/haptics.js';
 
 
 const data = new Map();
@@ -263,7 +263,7 @@ console.log('Passed Scattershift wave reachability, projectile chains, hit cap, 
 
 // Raid progression and mechanics through the real Game entry points.
 const { GarageProgress, RogueRun, VEHICLES, RAID_SECONDS } = await import('../src/game/roguelite.js');
-const { planRaidEncounter } = await import('../src/game/raidThreats.js');
+const { planRaidEncounter, resetRaidBarrier, updatePursuer } = await import('../src/game/raidThreats.js');
 const garage = new GarageProgress(window.localStorage);
 const startingGarageCoins = garage.coins;
 garage.deposit(500);
@@ -380,6 +380,17 @@ for (const [time, kind] of [[15, 'pursuer'], [25, 'truck'], [56, 'boss']]) {
   assert.deepEqual(plan.freeLanes, [1, 2]);
   assert.equal(plan.ammo.lane, 1);
 }
+const weaving = { type: 'pursuer', active: true, x: WORLD.lanes[1], z: 3.9, passed: true, hit: false, ghost: false, threat: false };
+resetRaidBarrier(weaving, encounter);
+let maxPursuerStep = 0;
+for (let frame = 0; frame < 180; frame += 1) {
+  const beforeX = weaving.x;
+  updatePursuer(weaving, [weaving], 1 / 60, frame % 20 < 10 ? -0.8 : 0.8);
+  maxPursuerStep = Math.max(maxPursuerStep, Math.abs(weaving.x - beforeX));
+}
+assert(maxPursuerStep <= 0.08, 'Pursuers must change lanes smoothly instead of snapping');
+assert.equal(weaving.pursuitLane, WORLD.lanes[0], 'Pursuers lock their flank lane while the player weaves');
+assert(Math.abs(weaving.x - WORLD.lanes[0]) < 0.01, 'Pursuers settle into their flank lane before overtaking');
 game.startRun();
 game.nextWaveTravel = Infinity;
 game.rogue.nextBoss = 190;

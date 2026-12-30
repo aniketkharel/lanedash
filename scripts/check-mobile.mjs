@@ -1,16 +1,52 @@
-// Run with bun scripts/check-mobile.mjs. No browser or extra packages required.
+// Run after bun run build. No browser required.
 import assert from 'node:assert/strict';
 import { readFile, access } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { AdaptiveQuality } from '../src/render/quality.js';
-import { Input, bindActionButton } from '../src/ui/input.js';
+import { Input, bindActionButton } from '../src/ui/controllers/input.js';
 import { loadTouchSteering, TOUCH_KEY } from '../src/core/storage.js';
 import { TOUCH_STEERING, WORLD, touchLanePixels } from '../src/core/config.js';
 import { DriftSteering } from '../src/game/steering.js';
-import { registerOffline, setupInstall } from '../src/ui/install.js';
+import { registerOffline, setupInstall } from '../src/ui/controllers/install.js';
+import { createUiState } from '../src/stores/ui.js';
+import { HudEffects } from '../src/ui/controllers/effects.js';
 
-const root = fileURLToPath(new URL('../', import.meta.url));
+const root = fileURLToPath(new URL('../dist/', import.meta.url));
+const ui = createUiState();
+let updates = 0;
+const unsubscribe = ui.race.subscribe(() => updates++);
+ui.race.patch({ score: 0 });
+assert.equal(updates, 1);
+ui.race.patch({ score: 50, ammo: 2 });
+assert.equal(updates, 2);
+ui.race.patch({ score: 50, ammo: 2 });
+assert.equal(updates, 2);
+ui.race.reset();
+assert.equal(ui.race.value.score, 0);
+unsubscribe();
+
+// Effects are bounded and cleared with their timers at the start of a new run.
+const effects = new HudEffects(ui.effects);
+effects.coinPop(10);
+effects.coinPop(20);
+assert.equal(ui.effects.value.pops.length, 1);
+assert.equal(ui.effects.value.pops[0].text, '+30');
+for (let i = 0; i < 20; i += 1) {
+  effects.burst('boost');
+  effects.scorePop(String(i), 'gold');
+  effects.toast(String(i), 'teal');
+}
+assert.equal(ui.effects.value.sparks.length, 70);
+assert.equal(ui.effects.value.pops.length, 5);
+assert.equal(effects.toastQueue.length, 3);
+effects.showCoach(100);
+effects.reset();
+assert.equal(ui.effects.value.sparks.length, 0);
+assert.equal(ui.effects.value.pops.length, 0);
+assert.equal(ui.effects.value.toast, null);
+assert.equal(ui.effects.value.coach, 0);
+assert.equal(effects.timers.size, 0);
 const quality = new AdaptiveQuality();
 for (let i = 0; i < 300; i += 1) quality.sample(1 / 30);
 assert.equal(quality.scale, 0.5);
@@ -20,14 +56,9 @@ for (let i = 0; i < 100; i += 1) quality.sample(0);
 assert.equal(quality.scale, 1);
 
 const storage = new Map();
-const listeners = {};
 globalThis.window = { localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) }, addEventListener() {} };
 globalThis.document = { addEventListener() {}, hidden: false };
 globalThis.Element = class {};
-globalThis.MutationObserver = class {
-  constructor(callback) { listeners.mutation = callback; }
-  observe() {}
-};
 const stage = { clientWidth: 360, addEventListener() {}, setPointerCapture() {}, releasePointerCapture() {}, hasPointerCapture: () => false };
 let playing = true;
 let steer = 0;
@@ -39,7 +70,8 @@ const input = new Input(stage, {
   moveTouch: (delta) => motion.moveTouch(delta),
   cancelTouch: () => motion.cancelTouch(),
   boost: () => { boost += 1; },
-});
+}, ui.shell);
+ui.shell.patch({ state: 'playing', overlay: 'none' });
 const pointer = (id, x, y) => ({ pointerId: id, clientX: x, clientY: y, pointerType: 'touch', target: {} });
 const advance = (frames = 36) => { for (let i = 0; i < frames; i += 1) motion.update(1 / 60); };
 const drag = (preset, pixels) => {
@@ -70,7 +102,7 @@ for (const width of [320, 390, 430, 650]) {
   stage.clientWidth = width;
   for (const preset of Object.keys(TOUCH_STEERING)) {
     const position = drag(preset, touchLanePixels(width, preset));
-    assert(Math.abs(position - WORLD.laneStep) < 0.02, 'The preview and actual steering use the same drag distance');
+    assert(Math.abs(position - WORLD.laneStep) < 0.02, 'Configured touch presets and actual steering use the same drag distance');
   }
 }
 stage.clientWidth = 360;
@@ -110,10 +142,11 @@ assert.equal(motion.touchTarget, null);
 input.onPointerDown(pointer(5, 100, 200));
 input.onPointerMove(pointer(5, 160, 200));
 playing = false;
-listeners.mutation();
+ui.shell.patch({ state: 'paused', overlay: 'pause' });
 assert.equal(input.pointer, null);
 assert.equal(motion.touchTarget, null);
 playing = true;
+ui.shell.patch({ state: 'playing', overlay: 'none' });
 input.onPointerDown({ ...pointer(9, 100, 200), pointerType: 'mouse', button: 0 });
 input.onPointerMove({ ...pointer(9, 120, 200), pointerType: 'mouse' });
 assert(steer > 0 && steer < 1);
@@ -135,35 +168,30 @@ handlers.click({ currentTarget: button, pointerType: 'mouse', detail: 1 });
 assert.equal(shots, 3, 'Keyboard and mouse clicks must still work');
 
 const installHandlers = {};
-const titleHandlers = {};
-const titleButton = { hidden: true, addEventListener: (name, fn) => { titleHandlers[name] = fn; } };
-const titleHelp = { hidden: true, textContent: '' };
 let registered = null;
 let prompted = false;
 window.matchMedia = () => ({ matches: false });
 window.isSecureContext = true;
 window.addEventListener = (name, fn) => { installHandlers[name] = fn; };
 document.readyState = 'complete';
-document.getElementById = (id) => ({ installTitle: titleButton, installTitleHelp: titleHelp })[id];
 Object.defineProperty(globalThis, 'navigator', {
   configurable: true,
   value: { serviceWorker: { register: async (url) => { registered = url; return { active: {} }; }, ready: Promise.resolve({}) } },
 });
-setupInstall();
-assert(titleButton.hidden);
+const install = setupInstall(ui.install);
+assert(!ui.install.value.visible);
 installHandlers.beforeinstallprompt({ preventDefault() {}, prompt: async () => { prompted = true; }, userChoice: Promise.resolve({ outcome: 'accepted' }) });
-assert(!titleButton.hidden);
-await titleHandlers.click();
+assert(ui.install.value.visible);
+await install();
 assert(prompted);
 installHandlers.appinstalled();
-assert(titleButton.hidden);
+assert(!ui.install.value.visible);
 Object.defineProperty(navigator, 'userAgent', { value: 'iPhone Safari', configurable: true });
-setupInstall();
-assert(!titleButton.hidden);
-await titleHandlers.click();
-assert(titleHelp.textContent.includes('Add to Home Screen'));
-assert(!titleHelp.hidden);
-registerOffline();
+const installIos = setupInstall(ui.install);
+assert(ui.install.value.visible);
+await installIos();
+assert(ui.install.value.help.includes('Add to Home Screen'));
+registerOffline(ui.install);
 await new Promise((resolve) => setTimeout(resolve, 0));
 assert.equal(registered, './sw.js');
 
@@ -197,12 +225,12 @@ globalThis.caches = {
   keys: async () => [...cacheMap.keys()],
   delete: async (key) => cacheMap.delete(key),
 };
-await import('../sw.js');
+await import('../dist/sw.js');
 let promise;
 workerHandlers.install({ waitUntil: (value) => { promise = value; } });
 await promise;
 const cacheName = [...cacheMap.keys()][0];
-assert(cacheMap.get(cacheName).size >= 60);
+assert(cacheMap.get(cacheName).size >= 20);
 cacheMap.set('unrelated-cache', new Map());
 cacheMap.set(`lane-dash:${scope}:old`, new Map());
 workerHandlers.activate({ waitUntil: (value) => { promise = value; } });
@@ -217,8 +245,16 @@ async function offline(url, mode = 'cors') {
   return (await response).text();
 }
 assert.equal(await offline(`${scope}?autostart=1`, 'navigate'), 'index.html');
-assert.equal(await offline(`${scope}src/game/chainReaction.js`), 'src/game/chainReaction.js');
+const entry = (await readFile(join(root, 'index.html'), 'utf8')).match(/<script type="module"[^>]*src="\.\/([^"]+)"/)[1];
+assert.equal(await offline(`${scope}${entry}`), entry);
+const { readdir } = await import('node:fs/promises');
+for (const file of await readdir(root, { recursive: true, withFileTypes: true })) {
+  if (!file.isFile() || file.name === 'sw.js' || file.name.endsWith('.map')) continue;
+  const { relative } = await import('node:path');
+  const path = relative(root, join(file.parentPath || file.path, file.name)).replaceAll('\\', '/');
+  assert(cacheMap.get(cacheName).has(new URL(path, scope).href), `Offline cache missing ${path}`);
+}
 let intercepted = false;
 workerHandlers.fetch({ request: { url: 'https://elsewhere.test/file', method: 'GET' }, respondWith: () => { intercepted = true; } });
 assert(!intercepted);
-console.log(`Passed input, touch action deduplication, quality adaptation, icon dimensions, offline navigation and ${cacheMap.get(cacheName).size} cached assets.`);
+console.log(`Passed Svelte stores, bounded effects, input, touch action deduplication, quality adaptation, icon dimensions, offline navigation and ${cacheMap.get(cacheName).size} cached assets.`);

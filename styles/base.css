@@ -156,7 +156,7 @@ button {
   background: radial-gradient(ellipse at 50% 55%, rgba(255, 100, 110, 0.12) 25%, rgba(255, 55, 85, 0.72) 100%);
 }
 
-.stage.hit .fx-hit {
+.fx-hit.show {
   animation: hit-flash 0.6s ease-out both;
 }
 

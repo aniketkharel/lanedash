@@ -1,57 +1,42 @@
-export function setupInstall() {
-  const titleButton = document.getElementById('installTitle');
-  const titleHelp = document.getElementById('installTitleHelp');
+export function setupInstall(store) {
   const ios = /iPad|iPhone|iPod/i.test(navigator.userAgent || '') || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   let prompt = null;
   const standalone = window.matchMedia?.('(display-mode: standalone)');
   const installed = () => Boolean(standalone?.matches) || navigator.standalone === true;
-  const update = () => {
-    if (titleButton) titleButton.hidden = installed() || (!prompt && !ios);
-  };
-  const hideHelp = () => {
-    if (titleHelp) titleHelp.hidden = true;
-  };
+  const update = () => store.patch({ visible: !installed() && Boolean(prompt || ios) });
   update();
   standalone?.addEventListener?.('change', update);
-  window.addEventListener('beforeinstallprompt', (event) => {
+  window.addEventListener('beforeinstallprompt', event => {
     event.preventDefault();
     prompt = event;
     update();
   });
   window.addEventListener('appinstalled', () => {
     prompt = null;
-    if (titleButton) titleButton.hidden = true;
-    hideHelp();
+    store.patch({ visible: false, help: '' });
   });
-  const install = async (message) => {
-    hideHelp();
-    if (!message) return;
+  return async () => {
+    store.patch({ help: '' });
     if (prompt) {
       const pending = prompt;
       prompt = null;
       try {
         await pending.prompt();
-        await pending.userChoice;
+        const choice = await pending.userChoice;
+        if (choice.outcome === 'accepted') store.patch({ visible: false });
+        else update();
       } catch {
-        message.textContent = 'Use your browser menu to install Scattershift.';
-        message.hidden = false;
+        store.patch({ help: 'Use your browser menu to install Scattershift.' });
+        update();
       }
-      update();
     } else {
-      message.textContent = ios ? 'In Safari, tap Share → Add to Home Screen → Add.' : 'Use your browser menu to install or add Scattershift to your home screen. On iPhone, open Share and choose Add to Home Screen.';
-      message.hidden = false;
+      store.patch({ help: ios ? 'In Safari, tap Share → Add to Home Screen → Add.' : 'Use your browser menu to install or add Scattershift to your home screen. On iPhone, open Share and choose Add to Home Screen.' });
     }
   };
-  titleButton?.addEventListener('click', () => install(titleHelp));
 }
 
-export function registerOffline() {
-  const status = document.getElementById('offlineStatus');
-  const setStatus = (text) => {
-    if (!status) return;
-    status.hidden = false;
-    status.textContent = text;
-  };
+export function registerOffline(store) {
+  const setStatus = status => store.patch({ status });
   if (!('serviceWorker' in navigator) || !window.isSecureContext) {
     setStatus('Offline installation requires a supported browser and HTTPS.');
     return;

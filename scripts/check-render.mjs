@@ -50,17 +50,21 @@ function calls(root) {
 const car = createCar();
 const secondCar = createCar();
 setCarPaint(secondCar, CAR_PAINTS.coral);
-assert.equal(calls(car), 5);
-assert.equal(calls(secondCar), 5);
+// Body batch + ink, plate, shadow, underglow, and four shared wheel batches with ink.
+assert.equal(calls(car), 13);
+assert.equal(calls(secondCar), 13);
+assert.equal(car.userData.wheels.length, 4);
+assert.equal(car.userData.wheels.filter((wheel) => wheel.front).length, 2);
+assert.equal(car.userData.wheels[0].spin.children[0].geometry, car.userData.wheels[3].spin.children[0].geometry);
 assert.equal(car.userData.exhaust.geometry, secondCar.userData.exhaust.geometry);
 assert.equal(car.userData.exhaust.material.map, secondCar.userData.exhaust.material.map);
 updateBoostExhaust(car, 1, 0.1);
-assert.equal(calls(car), 6);
+assert.equal(calls(car), 14);
 assert(car.userData.exhaust.visible);
 assert(!secondCar.userData.exhaust.visible);
 assert.equal(car.userData.exhaust.geometry.index.count, 12);
 updateBoostExhaust(car, 0);
-assert.equal(calls(car), 5);
+assert.equal(calls(car), 13);
 assert(!car.userData.exhaust.visible);
 const playerGeometry = car.userData.paintGeometry;
 const secondGeometry = secondCar.userData.paintGeometry;
@@ -73,7 +77,13 @@ assert.notDeepEqual(playerGeometry.attributes.color.array, oldColors);
 assert.deepEqual(secondGeometry.attributes.color.array, secondColors);
 
 const barrierAssets = createBarrierAssets();
-const carBounds = car.userData.paintGeometry.boundingBox ?? (car.userData.paintGeometry.computeBoundingBox(), car.userData.paintGeometry.boundingBox);
+playerGeometry.computeBoundingBox();
+const carBounds = playerGeometry.boundingBox.clone();
+for (const wheel of car.userData.wheels) {
+  const geometry = wheel.spin.children[0].geometry;
+  geometry.computeBoundingBox();
+  carBounds.union(geometry.boundingBox.clone().translate(wheel.steer.position));
+}
 const renderedCarHeight = (carBounds.max.y - carBounds.min.y) * WORLD.carScale;
 const renderedCarWidth = (carBounds.max.x - carBounds.min.x) * WORLD.carScale;
 assert(renderedCarWidth >= WORLD.laneStep * 0.48 && renderedCarWidth <= WORLD.laneStep * 0.56, 'Buggy should occupy roughly half a lane');
@@ -160,14 +170,15 @@ for (const asset of [car, secondCar, ...pooled]) {
   asset.traverse((object) => {
     if (object.geometry?.attributes.inkOther) edges.push(object);
   });
-  assert.equal(edges.length, 1);
-  const { geometry, material } = edges[0];
-  assert.equal(geometry.attributes.position.count, geometry.attributes.inkOther.count);
-  assert.equal(geometry.index.count / 6, geometry.attributes.position.count / 4);
-  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.basic.vertexShader };
-  material.onBeforeCompile(shader);
-  assert(shader.vertexShader.includes('inkViewport'));
-  assert(shader.vertexShader.includes('perpendicular'));
+  assert.equal(edges.length, asset === car || asset === secondCar ? 5 : 1);
+  for (const { geometry, material } of edges) {
+    assert.equal(geometry.attributes.position.count, geometry.attributes.inkOther.count);
+    assert.equal(geometry.index.count / 6, geometry.attributes.position.count / 4);
+    const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.basic.vertexShader };
+    material.onBeforeCompile(shader);
+    assert(shader.vertexShader.includes('inkViewport'));
+    assert(shader.vertexShader.includes('perpendicular'));
+  }
 }
 
 const scene = new THREE.Scene();

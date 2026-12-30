@@ -385,14 +385,6 @@
   text-shadow: 0 1px 3px rgba(4, 6, 14, 0.88);
 }
 
-.speed-chip img {
-  width: clamp(19px, calc(var(--u) * 2.7), 24px);
-  height: clamp(15px, calc(var(--u) * 2.1), 19px);
-  object-fit: contain;
-  flex: none;
-  filter: drop-shadow(0 1px 2px rgba(4, 6, 14, 0.8));
-}
-
 .speed-readout {
   display: inline-flex;
   align-items: baseline;
@@ -812,9 +804,260 @@
 .raid-status[hidden], .raid-status [hidden] { display: none; }
 #raidUpgrade { color: #a3e8c9; font-size: 10px; letter-spacing: .06em; }
 #raidThreat { color: #ff9a75; font-size: 11px; }
-.stage[data-state="draft"] .hud { opacity: .45; visibility: visible; }
+.stage[data-state="draft"] .hud { opacity: .82; visibility: visible; }
 .stage[data-state="draft"] .hud button { pointer-events: none; }
 .raid-result { color: #a6f1b9; font-size: 12px; line-height: 1.4; padding: 8px; background: #152b23; border: 1px solid #426b4d; border-radius: 6px; }
 .raid-result[hidden] { display: none; }
 .raid-garage-btn[hidden] { display: none; }
 .touch-coach { font-size: 11px; letter-spacing: .035em; padding: 8px 10px; }
+
+/* Svelte HUD v2: grouped glass cards, clearer hierarchy and compact mobile geometry. */
+.hud { padding: calc(var(--u) * 2.4 + env(safe-area-inset-top, 0px)) calc(var(--u) * 3 + env(safe-area-inset-right, 0px)) calc(var(--u) * 2.2 + env(safe-area-inset-bottom, 0px)) calc(var(--u) * 3 + env(safe-area-inset-left, 0px)); }
+.hud-top { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); column-gap: 8px; }
+.mult {
+  width: max-content;
+  max-width: min(168px, 42vw);
+  gap: 4px;
+  padding: 7px 9px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(10, 15, 27, 0.8), rgba(10, 15, 27, 0.56));
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.22);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+.mult-main { display: flex; align-items: center; gap: 8px; }
+.mult-value { font-size: clamp(22px, calc(var(--u) * 4.3), 30px); }
+.mult-bar { width: 100%; min-width: 98px; height: 4px; }
+.streak-row { margin-top: 1px; }
+.streak-chip { margin-top: 0; font-size: max(calc(var(--u) * 1.0), 8px); letter-spacing: 0.12em; }
+.shield-chip { font-size: max(calc(var(--u) * 0.9), 7.5px); padding: 2px 5px; }
+.style-chip {
+  margin: 0 0 0 auto;
+  padding: 2px 5px 2px 3px;
+  gap: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.055);
+}
+.style-letter {
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border-radius: 5px;
+  background: rgba(6, 9, 18, 0.34);
+  font-size: 13px;
+}
+.style-label { font-size: 6.5px; letter-spacing: 0.14em; }
+.style-bar { width: 32px; height: 3px; }
+
+.score-wrap {
+  width: max-content;
+  max-width: min(250px, 52vw);
+  gap: 2px;
+  margin-top: 0;
+  padding-top: 1px;
+}
+.score-label { font-size: max(calc(var(--u) * 1.0), 8px); letter-spacing: 0.3em; text-shadow: 0 1px 3px rgba(4, 6, 14, 0.9); }
+.score { font-size: clamp(32px, calc(var(--u) * 7.4), 46px); text-shadow: 0 2px 0 #10121b, 0 0 14px rgba(4, 6, 14, 0.55); }
+.score-tags { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px; min-height: 0; }
+.best-delta {
+  margin: 0;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(8, 12, 22, 0.52);
+  font-size: max(calc(var(--u) * 1.0), 8.5px);
+}
+.contract-tag { padding: 3px 7px; background: rgba(8, 12, 22, 0.6); font-size: max(calc(var(--u) * 0.95), 8px); }
+.raid-status {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 2px 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin-top: 2px;
+  padding: 4px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 999px;
+  background: rgba(8, 12, 22, 0.58);
+  font-size: max(calc(var(--u) * 1.05), 9px);
+}
+#raidUpgrade, #raidThreat { font-size: inherit; }
+#raidThreat { color: #ffad86; }
+.perk-track {
+  width: clamp(132px, calc(var(--u) * 25), 176px);
+  margin-top: 3px;
+  padding: 4px 8px 5px;
+  border: 1px solid rgba(154, 251, 240, 0.12);
+  border-radius: 8px;
+  background: rgba(8, 12, 22, 0.46);
+}
+.perk-caption { font-size: max(calc(var(--u) * 1.0), 8.5px); }
+.perk-line { height: 3px; margin: 5px 0 2px; }
+.perk-nodes i { width: 6px; height: 6px; transform: translateY(-1.5px) translateX(2px); }
+
+.hud-bottom { gap: max(calc(var(--u) * 1.2), 6px); }
+.hud-bottom .boost-btn, .hud-bottom .fire-btn {
+  min-height: 50px;
+  padding: 5px 9px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(16, 24, 35, 0.86), rgba(10, 15, 25, 0.72));
+  box-shadow: 0 5px 16px rgba(0, 0, 0, 0.24);
+}
+.hud-bottom .boost-btn { border-color: rgba(98, 233, 227, 0.24); }
+.hud-bottom .fire-btn { border-color: rgba(143, 232, 161, 0.2); }
+.hud-bottom .fire-btn.has-ammo { border-color: rgba(124, 218, 145, 0.75); background: linear-gradient(180deg, rgba(27, 66, 49, 0.92), rgba(18, 45, 34, 0.82)); }
+.hud-bottom .nitro-charges { gap: 4px; min-height: 5px; }
+.hud-bottom .nitro-slot { height: 5px; border-radius: 3px; background: rgba(130, 154, 164, 0.32); }
+.hud-bottom .nitro-slot.on { background: #60f5eb; box-shadow: 0 0 8px rgba(98, 233, 227, 0.35); }
+.hud-bottom .speed-chip {
+  min-height: 46px;
+  min-width: 68px;
+  padding: 5px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 12px;
+  background: rgba(9, 14, 24, 0.58);
+  justify-content: center;
+}
+.speed-readout b { font-size: max(calc(var(--u) * 2.4), 17px); }
+.corner-actions { gap: 6px; }
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(16, 24, 35, 0.84), rgba(10, 15, 25, 0.72));
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+@media (max-width: 460px) {
+  .hud { padding: calc(10px + env(safe-area-inset-top, 0px)) 10px calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .corner-actions { top: calc(10px + env(safe-area-inset-top, 0px)); right: 10px; }
+  .mult { max-width: 42vw; padding: 6px 7px 5px; }
+  .style-info { display: none; }
+  .style-chip { padding: 2px; border: 0; background: transparent; }
+  .style-letter { width: 23px; height: 23px; font-size: 14px; border: 1px solid currentColor; background: rgba(6, 9, 18, 0.4); }
+  .score-wrap { max-width: 40vw; }
+  .score { font-size: clamp(29px, 11vw, 38px); }
+  .contract-tag { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hud-bottom .boost-btn, .hud-bottom .fire-btn { min-width: 78px; max-width: 100px; min-height: 48px; padding: 5px 7px; }
+  .hud-bottom .speed-chip { min-width: 58px; min-height: 44px; padding: 4px 7px; }
+  .hud-bottom .boost-hint, .hud-bottom .boost-state { font-size: 8px; }
+  .hud-bottom .fire-count b { font-size: 15px; }
+}
+
+/* HUD pickups: equal-size nitro, speedometer and fire cards. */
+.hud-bottom .boost-btn,
+.hud-bottom .fire-btn,
+.hud-bottom .speed-chip.speedometer {
+  box-sizing: border-box;
+  width: 88px;
+  min-width: 88px;
+  max-width: 88px;
+  height: 48px;
+  min-height: 48px;
+  border-radius: 12px;
+}
+.hud-bottom .boost-btn,
+.hud-bottom .fire-btn {
+  gap: 1px 4px;
+  padding: 3px 6px;
+}
+.hud-bottom .nitro-charges {
+  order: 0;
+  width: 100%;
+  min-height: 20px;
+  gap: 4px;
+  justify-content: center;
+}
+.hud-bottom .nitro-slot {
+  display: block;
+  flex: none;
+  width: 13px;
+  height: 18px;
+  background: none;
+  border-radius: 0;
+  opacity: 0.24;
+  filter: none;
+  box-shadow: none;
+  transition: opacity 0.15s ease, transform 0.15s ease;
+}
+.hud-bottom .nitro-slot img { display: block; width: 100%; height: 100%; object-fit: contain; }
+.hud-bottom .nitro-slot.on {
+  display: block;
+  opacity: 1;
+  background: none;
+  box-shadow: none;
+  animation: none;
+  transform: translateY(-1px);
+}
+.hud-bottom .boost-btn.active .nitro-slot.on {
+  animation: none;
+  filter: drop-shadow(0 0 5px rgba(98, 233, 227, 0.6));
+}
+.hud-bottom .fire-btn .ammo-perk-icon {
+  width: 18px;
+  height: 17px;
+  flex: none;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 1px 2px rgba(4, 6, 14, 0.6));
+}
+.hud-bottom .fire-btn:not(.has-ammo) .ammo-perk-icon { opacity: 0.48; filter: grayscale(0.45); }
+.hud-bottom .fire-btn.has-ammo .ammo-perk-icon { opacity: 1; }
+.hud-bottom .fire-btn kbd {
+  min-width: 16px;
+  height: 16px;
+  padding: 0 3px;
+  font-size: 8px;
+}
+.hud-bottom .fire-count b { font-size: 13px; }
+.hud-bottom .fire-count small { font-size: 9px; }
+.hud-bottom .auto-fire-badge { font-size: 8px; line-height: 1.05; }
+.hud-bottom .speed-chip.speedometer {
+  flex-direction: column;
+  justify-content: center;
+  gap: 0;
+  padding: 3px 5px;
+}
+.speed-dial { display: block; width: 60px; height: 28px; overflow: visible; }
+.speed-arc-bg { fill: none; stroke: rgba(255, 255, 255, 0.16); stroke-width: 7; stroke-linecap: round; }
+.speed-arc-fill {
+  fill: none;
+  stroke: var(--cyan);
+  stroke-width: 7;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 0.12s linear, stroke 0.2s ease;
+  filter: drop-shadow(0 0 3px rgba(62, 242, 214, 0.35));
+}
+.speed-chip.boosting .speed-arc-fill { stroke: var(--gold); filter: drop-shadow(0 0 4px rgba(255, 211, 92, 0.45)); }
+.speed-ticks line { stroke: rgba(255, 255, 255, 0.38); stroke-width: 2; stroke-linecap: round; }
+.speed-needle { stroke: #fff7e6; stroke-width: 3; stroke-linecap: round; }
+.speed-hub { fill: #fff7e6; }
+.hud-bottom .speed-chip .speed-readout { gap: 0.2em; line-height: 0.9; }
+.hud-bottom .speed-chip .speed-readout b { font-size: 12px; }
+.hud-bottom .speed-chip .speed-readout small { font-size: 7px; color: rgba(247, 242, 232, 0.6); }
+
+@media (max-width: 460px) {
+  .hud-bottom .boost-btn,
+  .hud-bottom .fire-btn,
+  .hud-bottom .speed-chip.speedometer {
+    width: 78px;
+    min-width: 78px;
+    max-width: 78px;
+    height: 46px;
+    min-height: 46px;
+  }
+  .hud-bottom .boost-btn,
+  .hud-bottom .fire-btn { padding: 3px 5px; }
+  .hud-bottom .speed-chip.speedometer { padding: 3px 4px; }
+  .speed-dial { width: 52px; height: 25px; }
+  .hud-bottom .nitro-charges { min-height: 17px; gap: 3px; }
+  .hud-bottom .nitro-slot { width: 11px; height: 16px; }
+  .hud-bottom .fire-btn .ammo-perk-icon { width: 16px; height: 15px; }
+  .hud-bottom .fire-count b { font-size: 12px; }
+  .hud-bottom .speed-chip .speed-readout b { font-size: 11px; }
+  .hud-bottom .speed-chip .speed-readout small { font-size: 6.5px; }
+}

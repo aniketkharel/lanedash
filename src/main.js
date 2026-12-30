@@ -1,27 +1,22 @@
+import { mount, flushSync } from 'svelte';
+import App from './ui/App.svelte';
+import { createUiState } from './stores/ui.js';
 import { Sfx } from './audio/sfx.js';
 import { VIEW, horizonForAspect } from './core/config.js';
 import { Game } from './game/game.js';
 import { Backdrop } from './render/backdrop.js';
 import { GameScene } from './render/scene.js';
-import { Hud } from './ui/hud.js';
-import { bindActionButton, Input } from './ui/input.js';
-import { Menus } from './ui/menus.js';
-import { setupSteeringSettings } from './ui/steeringSettings.js';
-import { registerOffline, setupInstall } from './ui/install.js';
+import { Hud } from './ui/controllers/hud.js';
+import { Input } from './ui/controllers/input.js';
+import { Menus } from './ui/controllers/menus.js';
+import { registerOffline, setupInstall } from './ui/controllers/install.js';
 
-function showFatal(message) {
-  const el = document.getElementById('fatal');
-  if (!el) return;
-  el.hidden = false;
-  el.textContent = message;
-}
-
-function init() {
+function init(ui, actions) {
   const stage = document.getElementById('stage');
   const skyCanvas = document.getElementById('sky');
   const gameCanvas = document.getElementById('game');
 
-  const hud = new Hud();
+  const hud = new Hud(ui);
   const backdrop = new Backdrop(skyCanvas);
   const sfx = new Sfx();
 
@@ -30,15 +25,13 @@ function init() {
     scene = new GameScene(gameCanvas);
   } catch (error) {
     console.error(error);
-    showFatal(
-      'WebGL could not start in this browser. Try enabling hardware acceleration or opening Scattershift in Chrome, Edge, Firefox or Safari.',
-    );
+    ui.shell.patch({ fatal: 'WebGL could not start in this browser. Try enabling hardware acceleration or opening Scattershift in Chrome, Edge, Firefox or Safari.' });
     return;
   }
 
   const game = new Game({ scene, hud, sfx, backdrop });
-  const menus = new Menus(stage, game);
-  setupInstall();
+  const menus = new Menus(stage, game, ui);
+  actions.install = setupInstall(ui.install);
   window.__laneDash = game;
 
   let resizePending = false;
@@ -83,7 +76,7 @@ function init() {
     restart: () => game.handleRestart(),
     pause: () => game.handlePause(),
     mute: () => menus.toggleMute(),
-  });
+  }, ui.shell);
   const onOrientationChange = () => {
     input.onBlur();
     game.pause('interruption');
@@ -92,29 +85,40 @@ function init() {
   if (window.screen?.orientation?.addEventListener) window.screen.orientation.addEventListener('change', onOrientationChange);
   else window.addEventListener('orientationchange', onOrientationChange);
 
-  setupSteeringSettings(stage, input);
-
-  const bindClick = (id, action, immediateTouch = false) => {
-    bindActionButton(document.getElementById(id), action, immediateTouch);
-  };
-
-  bindClick('startBtn', () => game.startRun());
-  bindClick('restartBtn', () => game.restartCurrent());
-  bindClick('resumeBtn', () => game.resume());
-  bindClick('boostBtn', () => {
-    if (game.state === 'playing') {
-      sfx.unlock();
-      game.activateBoost();
-    }
-  }, true);
-  bindClick('fireBtn', () => {
-    if (game.state === 'playing') {
-      sfx.unlock();
-      game.fireRound();
-    }
-  }, true);
-  bindClick('pauseBtn', () => game.pause());
-  bindClick('muteBtn', () => menus.toggleMute());
+  ui.settings.patch({ steering: input.touchSteering });
+  Object.assign(actions, {
+    start: () => game.startRun(),
+    restart: () => game.restartCurrent(),
+    resume: () => game.resume(),
+    open: screen => menus.open(screen),
+    back: () => menus.back(),
+    home: () => menus.home(),
+    daily: () => game.startDailyRun(),
+    contract: () => game.cycleContract(),
+    volume: value => menus.setVolume(value),
+    mute: () => menus.toggleMute(),
+    haptics: () => menus.toggleHaptics(),
+    autoFire: () => menus.toggleAutoFire(),
+    vehicle: id => menus.selectVehicle(id),
+    paint: id => menus.selectPaint(id),
+    steering: preset => {
+      input.setTouchSteering(preset);
+      ui.settings.patch({ steering: input.touchSteering });
+    },
+    pause: () => game.pause(),
+    boost: () => {
+      if (game.state === 'playing') {
+        sfx.unlock();
+        game.activateBoost();
+      }
+    },
+    fire: () => {
+      if (game.state === 'playing') {
+        sfx.unlock();
+        game.fireRound();
+      }
+    },
+  });
 
   stage.addEventListener('contextmenu', (event) => {
     if (game.state === 'playing') event.preventDefault();
@@ -126,5 +130,9 @@ function init() {
   game.start();
 }
 
-init();
-registerOffline();
+const ui = createUiState();
+const actions = {};
+mount(App, { target: document.getElementById("app"), props: { ui, actions } });
+flushSync();
+init(ui, actions);
+if (import.meta.env.PROD) registerOffline(ui.install);

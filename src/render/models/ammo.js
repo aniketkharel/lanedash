@@ -21,12 +21,15 @@ export function createAmmoAssets() {
   box(COLORS.ammoDark, 0.92, 0.14, 0.41, 0, 0.62, 0);
   box(COLORS.ammoMark, 0.22, 0.07, 0.16, 0, 0.75, 0);
   for (const side of [-1, 1]) {
+    box(0x9df5b4, 0.055, 0.60, 0.40, side * 0.39, 0.31, 0);
     box(COLORS.ammoDark, 0.63, 0.38, 0.025, 0, 0.30, side * 0.19);
     for (const x of [-0.18, 0, 0.18]) {
       box(COLORS.ammoMark, 0.075, 0.25, 0.025, x, 0.30, side * 0.21);
     }
   }
-  const { geometry, edgeGeometry } = mergeColoredParts(parts, { edgeThreshold: 28, inkWeight: 0.72 });
+  // A bright carry handle reads as a supply case instead of a dark block.
+  box(0xb7ffc8, 0.34, 0.055, 0.10, 0, 0.66, 0);
+  const { geometry, edgeGeometry } = mergeColoredParts(parts, { edgeThreshold: 38, inkWeight: 0.44 });
   return {
     geometry,
     edgeGeometry,

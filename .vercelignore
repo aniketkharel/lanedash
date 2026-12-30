@@ -1,11 +1,12 @@
-﻿/.git
+/.git
 /.editorconfig
 /.gitattributes
 /.gitignore
 /README.md
-/scripts/
 /.vercel/
 /supabase/
 /.env
 /.env.*
 /desktop
+/node_modules/
+/dist/

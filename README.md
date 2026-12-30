@@ -16,7 +16,7 @@ rolls from night into dawn, day and dusk while you play.
 
 Scattershift is evolving into an arcade game built around chain reactions that reward well-placed
 shots. Both the web and Godot desktop editions share that direction. The web version runs on desktop and phones,
-installs as a PWA, and works offline after the first visit. There's no bundler or build step.
+installs as a PWA, and works offline after the first visit. The web UI uses Svelte 5, while Three.js handles the road and game rendering. Vite builds everything into a static PWA.
 Three.js and the fonts are vendored in the repo.
 Play with keyboard or touch, build a different vehicle loadout each raid, and chase your best score in the Daily Run.
 
@@ -24,16 +24,27 @@ The live version is at [playlanedash.vercel.app](https://playlanedash.vercel.app
 
 ## Run it locally
 
-All you need is Python 3 (or any static file server) and a modern browser.
+Install [Bun](https://bun.sh/) and use a modern browser.
 
 ```powershell
 git clone https://github.com/aniketkharel/lanedash.git
 cd lanedash
-python -m http.server 5173
+bun install
+bun run dev
 ```
 
-Then open <http://localhost:5173>. There is nothing to compile or install. Once the service worker
-has finished caching the app shell, Scattershift will keep working without a connection.
+Open the development URL printed by Vite (normally http://localhost:5173). Changes reload automatically.
+
+To test or publish the production PWA:
+
+```powershell
+bun run build
+bun run preview
+```
+
+Vite outputs the static site to `dist/`. The build generates the offline worker automatically.
+Vercel uses the same build command and serves only that directory. Once the production service worker
+has finished caching the app, Scattershift will keep working without a connection.
 
 ## Web gameplay
 
@@ -140,12 +151,8 @@ standard contract, medal targets and identical starting equipment for every play
   connection. Vehicle purchases, random upgrades and convoy encounters all work offline.
   All audio is generated with WebAudio, so there are no sound files to cache.
 
-If you change anything under `src/`, `styles/`, `assets/` or `vendor/`, regenerate the service
-worker cache with:
-
-```powershell
-node scripts/update-offline.mjs
-```
+Run `bun run build` after changing game code, styles or assets. The offline manifest is generated
+from the actual output, including hashed JavaScript, CSS and font files.
 
 Installed clients pick up the new cache once their old game windows are closed and the page is
 reloaded.
@@ -195,23 +202,38 @@ back. The Settings header has a small GitHub icon linking back to
 ## Project layout and checks
 
 ```text
-index.html                  entry page and menu markup
+index.html                  HTML entry and PWA metadata
 src/main.js                 boot and wiring
 src/game/                   game loop, steering, scoring, objectives and chain reactions
 src/render/                 Three.js scene, ink shader, road, cars and low-poly models
-src/ui/                     HUD, menus, input, haptics, feedback, install/offline helpers
+src/ui/App.svelte           Svelte root layout
+src/ui/screens/             individual Svelte menu screens
+src/ui/components/          race HUD, effects and steering preview
+src/ui/controllers/         HUD adapter, menus, input, install, effects and haptics bridges
+src/stores/                 UI snapshots and shared interface state
 src/core/                   tuning config, storage, utilities
+assets/fonts/               bundled Chakra Petch and Bungee webfonts
 styles/                     responsive CSS
-assets/icons/               Scattershift app icons, favicons, Apple and maskable PWA icons, HUD SVGs
+public/assets/icons/        Scattershift app icons, favicons, Apple and maskable PWA icons
+public/assets/icons/hud/    runtime HUD toast icons (ammo, nitro)
 vendor/                     local Three.js (with license)
 scripts/                    offline cache generator and test scripts
-sw.js                       generated service worker cache
+public/manifest.webmanifest PWA metadata
+vite.config.js              static build and offline cache integration
+svelte.config.js            Svelte preprocessing configuration
+dist/                       generated deployable PWA (ignored by Git)
 ```
 
-There's no npm dependency tree; the checks run with Bun and plain Node.
+The game loop owns gameplay state. Svelte receives display snapshots through the HUD adapter,
+which publishes only when displayed values change. All screens, settings, garage, daily goals,
+results and short-lived effects use Svelte components and shared stores. The game engine, browser
+input and audio stay in their existing modules.
+
+Run the production build and regression checks together with `bun run test`.
 
 ```powershell
-bun scripts/check-mobile.mjs      # touch input, install, offline cache, storage limits
+bun run build                    # required before running the mobile checks individually
+bun scripts/check-mobile.mjs      # UI stores, effects, touch, install, offline cache
 bun scripts/check-retention.mjs   # objectives, daily fairness, haptics, persistence
 bun scripts/check-render.mjs      # car batching, ink, road instancing, cached art
 ```

@@ -55,7 +55,7 @@ import { RunScore } from './score.js';
 import { DriftSteering } from './steering.js';
 import { StyleSystem } from './style.js';
 import { WaveDirector } from './waveDirector.js';
-import { Haptics } from '../ui/haptics.js';
+import { Haptics } from '../ui/controllers/haptics.js';
 import { GarageProgress, RAID_SECONDS, RogueRun, UPGRADES, VEHICLES } from './roguelite.js';
 import { advanceBossAttack, planRaidEncounter, RAIDER_REWARD, resetRaidBarrier, updatePursuer } from './raidThreats.js';
 
@@ -1314,6 +1314,7 @@ export class Game {
     this.car.position.set(steering.x, Math.sin(this.time * 11) * 0.012 + hop, 0);
     this.car.rotation.set(pitch, steering.yaw, steering.roll);
     this.car.userData.fakeShadow.visible = hop < 0.22;
+    this.updateWheels(dt, steering.yaw / WORLD.maxYaw);
 
     const boosting = this.nitro.active;
     const glow = this.car.userData.underglow;
@@ -1323,6 +1324,16 @@ export class Game {
     glow.scale.set(boosting ? 4.0 : 3.5, 1, boosting ? 6.0 : 5.4);
     const exhaustIntensity = boosting ? this.nitro.fx : this.nitro.fx * this.nitro.fx;
     updateBoostExhaust(this.car, exhaustIntensity, this.time);
+  }
+
+  updateWheels(dt, steer = 0) {
+    const wheels = this.car?.userData?.wheels;
+    if (!wheels) return;
+    const target = clamp(steer, -1, 1) * 0.16;
+    for (const wheel of wheels) {
+      wheel.spin.rotation.x -= dt * 8.5;
+      if (wheel.front) wheel.steer.rotation.y = damp(wheel.steer.rotation.y, target, 12, dt);
+    }
   }
 
   triggerJump(temporary = false) {
@@ -1637,6 +1648,7 @@ export class Game {
     this.car.position.set(steering.x, Math.sin(this.time * 3) * 0.012, this.scene.titleCarZ ?? WORLD.titleCarZ);
     this.car.rotation.set(0, steering.yaw, steering.roll);
     this.car.userData.underglow.material.opacity = 0.2 + Math.sin(this.time * 2.2) * 0.03;
+    this.updateWheels(dt, steering.yaw / 0.07);
 
     this.scene.update(dt, { speed, travel: this.travel, boost: 0, focus: steering.x });
   }

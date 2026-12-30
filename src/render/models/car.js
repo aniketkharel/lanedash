@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { COLORS, WORLD } from '../../core/config.js';
 import { createInkMesh } from '../ink.js';
-import { BUGGY_RIG, createBuggyParts } from './buggy.js';
+import { BUGGY_RIG, createBuggyParts, createPlayerWheelParts } from './buggy.js';
 import { createBoostExhaust } from './exhaust.js';
 import {
   createGlowMaterial,
@@ -38,8 +38,11 @@ let carAssets;
 
 function getCarAssets() {
   if (!carAssets) {
+    const wheelAssets = mergeColoredParts(createPlayerWheelParts(), { edgeThreshold: 32 });
     carAssets = {
-      ...mergeColoredParts(createBuggyParts('player')),
+      ...mergeColoredParts(createBuggyParts('player', { includeWheels: false })),
+      wheelGeometry: wheelAssets.geometry,
+      wheelEdgeGeometry: wheelAssets.edgeGeometry,
       plateGeometry: new THREE.PlaneGeometry(0.64, 0.17),
       plateMaterial: new THREE.MeshBasicMaterial({ map: createPlateTexture() }),
     };
@@ -67,6 +70,19 @@ export function createCar() {
   plate.position.set(0, BUGGY_RIG.plate.y, BUGGY_RIG.plate.z);
   body.add(plate);
 
+  const wheels = [];
+  for (const [x, z, front] of [[-0.87, -1.38, true], [0.87, -1.38, true], [-0.87, 1.39, false], [0.87, 1.39, false]]) {
+    const steer = new THREE.Group();
+    steer.position.set(x, 0.383, z);
+    const spin = new THREE.Group();
+    const wheelFill = new THREE.Mesh(assets.wheelGeometry, getVertexToonMaterial());
+    wheelFill.add(createInkMesh(assets.wheelEdgeGeometry));
+    spin.add(wheelFill);
+    steer.add(spin);
+    body.add(steer);
+    wheels.push({ steer, spin, front });
+  }
+
   const fakeShadow = new THREE.Mesh(getShadowGeometry(), getShadowMaterial());
   fakeShadow.scale.set(3.5, 1, 5.9);
   fakeShadow.position.y = 0.022;
@@ -82,7 +98,7 @@ export function createCar() {
   root.add(exhaust);
 
   root.userData = {
-    body, underglow, fakeShadow, exhaust, paintGeometry: geometry, paintRanges: assets.paintRanges,
+    body, wheels, underglow, fakeShadow, exhaust, paintGeometry: geometry, paintRanges: assets.paintRanges,
     fillMaterial, edges,
   };
   setCarPaint(root, { body: COLORS.body, roof: COLORS.bodyTop });
@@ -95,8 +111,8 @@ export function setCarPaint(car, paint) {
   const paperHighlight = new THREE.Color(0xe8f6f7);
   for (const slot of ['body', 'roof']) {
     const base = new THREE.Color(paint[slot]);
-    const highlight = base.clone().lerp(paperHighlight, 0.07).multiplyScalar(0.88);
-    const shade = base.clone().multiplyScalar(0.72);
+    const highlight = base.clone().lerp(paperHighlight, 0.12).multiplyScalar(0.96);
+    const shade = base.clone().multiplyScalar(0.82);
     for (const range of paintRanges[slot]) {
       for (let i = range.start; i < range.start + range.count; i += 1) {
         const tone = normal.getY(i) > 0.5 ? highlight : shade;
@@ -106,3 +122,4 @@ export function setCarPaint(car, paint) {
   }
   color.needsUpdate = true;
 }
+

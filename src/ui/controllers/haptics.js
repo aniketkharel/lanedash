@@ -1,4 +1,4 @@
-import { loadHaptics, saveHaptics } from '../core/storage.js';
+import { loadHaptics, saveHaptics } from '../../core/storage.js';
 
 const PULSES = { coin: 25, closeCall: 35, hit: 60, crash: 110 };
 

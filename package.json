@@ -1,0 +1,19 @@
+{
+  "name": "scattershift",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "bun run build && bun scripts/check-render.mjs && bun scripts/check-retention.mjs && bun scripts/check-mobile.mjs"
+  },
+  "dependencies": {
+    "svelte": "^5.0.0"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^6.0.0",
+    "vite": "^7.0.0"
+  }
+}

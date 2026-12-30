@@ -37,23 +37,59 @@ export function resetRaidBarrier(barrier, run) {
   barrier.pursuitTime = 0;
   barrier.pursuit = false;
   barrier.pursuitLane = undefined;
+  barrier.pursuitVX = 0;
+  barrier.pursuitSpeed = 0;
   barrier.finalBoss = barrier.type === 'boss' && run.nextBoss >= 165;
 }
 
-// The pursuing car is harmless while it runs alongside the player. It can only
-// overtake into a clear lane, then becomes a normal dodgeable road hazard.
+// The pursuing car is harmless while it pulls up alongside the player. It locks
+// one clear flank lane, steers over smoothly, then overtakes and hands back as a
+// normal dodgeable road hazard.
+const PURSUER_FLANK_Z = 0.6;
+const PURSUER_CATCH_UP = 6;
+const PURSUER_SIDE_SPEED = 3.4;
+const PURSUER_SIDE_ACCEL = 7.5;
+const PURSUER_OVERTAKE_ACCEL = 26;
+const PURSUER_OVERTAKE_SPEED = 15;
+const PURSUER_HANDOFF_Z = -32;
+const PURSUER_ABORT_Z = -54;
+
+function flankLane(carX, pursuerX) {
+  if (carX <= -WORLD.laneStep * 0.5) return WORLD.lanes[2];
+  if (carX >= WORLD.laneStep * 0.5) return WORLD.lanes[0];
+  return pursuerX <= 0 ? WORLD.lanes[0] : WORLD.lanes[2];
+}
+
+function steerFlank(barrier, lane, dt) {
+  const dx = lane - barrier.x;
+  const desired = Math.max(-PURSUER_SIDE_SPEED, Math.min(PURSUER_SIDE_SPEED, dx * 2.2));
+  const step = PURSUER_SIDE_ACCEL * dt;
+  barrier.pursuitVX += Math.max(-step, Math.min(step, desired - barrier.pursuitVX));
+  barrier.x += barrier.pursuitVX * dt;
+  if (Math.abs(lane - barrier.x) < 0.01 && Math.abs(barrier.pursuitVX) < 0.05) {
+    barrier.x = lane;
+    barrier.pursuitVX = 0;
+  }
+}
+
 export function updatePursuer(barrier, barriers, dt, carX) {
   if (!barrier.pursuit) {
-    if (!barrier.passed || barrier.z < 3.8 || barrier.pursuitTime < 0) return false;
+    if (!barrier.passed || barrier.pursuitTime < 0) return false;
+    if (barrier.z < 2.2 || barrier.z > 8) return false;
     barrier.pursuit = true;
-    barrier.z = 4;
+    barrier.pursuitTime = 0;
+    barrier.pursuitSpeed = 0;
+    barrier.pursuitVX = 0;
+    barrier.pursuitLane = flankLane(carX, barrier.x);
   }
   barrier.pursuitTime += dt;
-  const targetX = barrier.pursuitLane ?? (carX <= 0 ? WORLD.lanes[2] : WORLD.lanes[0]);
-  const clear = !barriers.some(other => other !== barrier && other.active && !other.hit
-    && Math.abs(other.x - targetX) < WORLD.laneStep * 0.8 && other.z > -55 && other.z < 10);
-  if (barrier.pursuitLane === undefined && (barrier.pursuitTime < 1.2 || !clear)) {
-    barrier.x += (carX - barrier.x) * Math.min(1, dt * 2);
+  const lane = barrier.pursuitLane;
+  const clear = !barriers.some(other => other !== barrier && other.active && !other.hit && !other.ghost
+    && Math.abs(other.x - lane) < WORLD.laneStep * 0.8 && other.z > -55 && other.z < 10);
+  steerFlank(barrier, lane, dt);
+  // Close the gap at a bounded speed so the car never snaps into the camera side.
+  if (barrier.z > PURSUER_FLANK_Z) barrier.z = Math.max(PURSUER_FLANK_Z, barrier.z - PURSUER_CATCH_UP * dt);
+  if (barrier.pursuitTime < 1.2 || !clear || Math.abs(barrier.x - lane) > 0.3) {
     if (barrier.pursuitTime > 4) {
       barrier.pursuit = false;
       barrier.pursuitTime = -1;
@@ -61,24 +97,25 @@ export function updatePursuer(barrier, barriers, dt, carX) {
     }
     return true;
   }
-  barrier.pursuitLane = targetX;
-  barrier.x += (targetX - barrier.x) * Math.min(1, dt * 7);
-  barrier.z -= 23 * dt;
-  if (barrier.z <= -40) {
+  barrier.pursuitSpeed = Math.min(PURSUER_OVERTAKE_SPEED, barrier.pursuitSpeed + PURSUER_OVERTAKE_ACCEL * dt);
+  barrier.z -= barrier.pursuitSpeed * dt;
+  if (barrier.z <= PURSUER_HANDOFF_Z) {
     const nearby = barriers.filter(other => other !== barrier && other.active && !other.hit && !other.ghost
       && Math.abs(other.z - barrier.z) < 14);
-    if (nearby.length >= 2 || nearby.some(other => Math.abs(other.x - targetX) < 1)) {
+    const blocked = nearby.length >= 2 || nearby.some(other => Math.abs(other.x - lane) < 1.15);
+    if (!blocked) {
+      barrier.pursuit = false;
+      barrier.pursuitTime = -1;
+      barrier.passed = false;
+      barrier.threat = false;
+      barrier.homeX = lane;
+      barrier.x = lane;
+      barrier.pursuitVX = 0;
+    } else if (barrier.z <= PURSUER_ABORT_Z) {
       barrier.pursuit = false;
       barrier.pursuitTime = -1;
       barrier.z = WORLD.despawnZ + 4;
-      return true;
     }
-    barrier.pursuit = false;
-    barrier.pursuitTime = -1;
-    barrier.passed = false;
-    barrier.threat = false;
-    barrier.homeX = targetX;
-    barrier.x = targetX;
   }
   return true;
 }

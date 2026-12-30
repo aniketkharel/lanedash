@@ -1,32 +1,49 @@
-import { TOUCH_STEERING, WORLD, touchLanePixels } from '../core/config.js';
-import { loadTouchSteering, saveTouchSteering } from '../core/storage.js';
-import { clamp } from '../core/utils.js';
+import { TOUCH_STEERING, WORLD, touchLanePixels } from '../../core/config.js';
+import { loadTouchSteering, saveTouchSteering } from '../../core/storage.js';
+import { clamp } from '../../core/utils.js';
 
 export function bindActionButton(element, action, immediateTouch = false) {
   if (!element) return;
   let touchAt = -Infinity;
   const isTouch = (event) => event.pointerType === 'touch' || event.pointerType === 'pen';
-  if (immediateTouch) {
-    element.addEventListener('pointerdown', (event) => {
-      if (!isTouch(event) || event.button > 0) return;
-      event.preventDefault();
-      touchAt = performance.now();
-      action();
-    });
-    element.addEventListener('pointerup', (event) => {
-      if (isTouch(event)) touchAt = performance.now();
-    });
-  }
-  element.addEventListener('click', (event) => {
+  const pointerDown = event => {
+    if (!isTouch(event) || event.button > 0) return;
+    event.preventDefault();
+    touchAt = performance.now();
+    action();
+  };
+  const pointerUp = event => {
+    if (isTouch(event)) touchAt = performance.now();
+  };
+  const click = event => {
     event.currentTarget.blur();
     const syntheticTouch = isTouch(event) || event.sourceCapabilities?.firesTouchEvents || (!event.pointerType && performance.now() - touchAt < 800);
     if (immediateTouch && event.detail !== 0 && syntheticTouch) return;
     action();
-  });
+  };
+  if (immediateTouch) {
+    element.addEventListener('pointerdown', pointerDown);
+    element.addEventListener('pointerup', pointerUp);
+  }
+  element.addEventListener('click', click);
+  return {
+    destroy() {
+      element.removeEventListener('click', click);
+      if (immediateTouch) {
+        element.removeEventListener('pointerdown', pointerDown);
+        element.removeEventListener('pointerup', pointerUp);
+      }
+    },
+  };
+}
+
+// Svelte attachment that keeps immediate touch activation and keyboard click semantics.
+export function immediateAction(action) {
+  return element => bindActionButton(element, action, true).destroy;
 }
 
 export class Input {
-  constructor(stage, handlers) {
+  constructor(stage, handlers, shell) {
     this.stage = stage;
     this.handlers = handlers;
     this.pointer = null;
@@ -52,9 +69,14 @@ export class Input {
     stage.addEventListener('pointercancel', this.onPointerCancel);
     stage.addEventListener('lostpointercapture', this.onPointerCancel);
     document.addEventListener('visibilitychange', () => { if (document.hidden) this.onBlur(); });
-    if (typeof MutationObserver !== 'undefined') new MutationObserver(() => {
+    let previousState;
+    let previousOverlay;
+    shell?.subscribe(({ state, overlay }) => {
+      if (state === previousState && overlay === previousOverlay) return;
+      previousState = state;
+      previousOverlay = overlay;
       if (this.handlers.canPlay && !this.handlers.canPlay()) this.onBlur();
-    }).observe(stage, { attributes: true, attributeFilter: ['data-state', 'data-overlay'] });
+    });
   }
 
   setTouchSteering(preset) {

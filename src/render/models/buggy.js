@@ -8,20 +8,22 @@ export const BUGGY_RIG = {
   plate: { y: 0.455, z: 2.22 },
 };
 
-const FRAME = 0x394953;
-const STEEL = 0xa8b9c0;
-const DARK = 0x19212c;
-const SHOCK = 0xe9a44f;
+const FRAME = 0x6a8494;
+const STEEL = 0xc8d7df;
+const DARK = 0x34485c;
+const SHOCK = 0xf0ad55;
+const LUG = 0x6d8594;
+const SPOKE = 0xabc0cc;
 const VARIANTS = {
   player: { body: COLORS.body, roof: COLORS.bodyTop },
-  pursuer: { body: 0xe7773d, roof: 0xffa36b },
-  truck: { body: 0x687a63, roof: 0xd7b77a },
-  boss: { body: 0xb52a39, roof: 0xff6659 },
+  pursuer: { body: 0xf08b4f, roof: 0xffc08e },
+  truck: { body: 0x9db88f, roof: 0xf2d69f },
+  boss: { body: 0xe14b5e, roof: 0xff8b7c },
 };
 
 // All four rigs share open wheels, a tubular chassis and visible suspension.
 // Parts are baked by the caller; nothing here is created during a run.
-export function createBuggyParts(kind = 'player') {
+export function createBuggyParts(kind = 'player', { includeWheels = true } = {}) {
   const palette = VARIANTS[kind];
   const player = kind === 'player';
   const truck = kind === 'truck';
@@ -52,19 +54,20 @@ export function createBuggyParts(kind = 'player') {
   }
 
   function wheel(x, z) {
+    if (!includeWheels) return;
     add(new THREE.CylinderGeometry(0.42, 0.42, 0.34, player ? 10 : 8).rotateZ(Math.PI / 2), COLORS.tire, { x, y: 0.425, z, threshold: 35 });
     add(new THREE.CylinderGeometry(0.23, 0.23, 0.36, player ? 8 : 6).rotateZ(Math.PI / 2), STEEL, { x, y: 0.425, z, threshold: 35 });
     if (player) add(new THREE.CylinderGeometry(0.12, 0.12, 0.373, 8).rotateZ(Math.PI / 2), DARK, { x, y: 0.425, z });
     if (player && z > 0) {
       for (let i = 0; i < 6; i += 1) {
         const angle = i * Math.PI / 3;
-        box(0x475468, 0.28, 0.025, 0.11, x, 0.425 + Math.cos(angle) * 0.413, z + Math.sin(angle) * 0.413, { rx: angle, outline: false });
+        box(LUG, 0.28, 0.025, 0.11, x, 0.425 + Math.cos(angle) * 0.413, z + Math.sin(angle) * 0.413, { rx: angle, outline: false });
       }
     }
   }
 
   function suspension(side, z) {
-    const hub = [side * 0.87, 0.425, z];
+    const hub = [side * 0.87, player ? 0.383 : 0.425, z];
     const mount = [side * 0.43, 0.94, z - 0.05];
     rod([side * 0.36, 0.31, z - 0.29], hub, 0.045, STEEL);
     if (player) rod([side * 0.36, 0.31, z + 0.29], hub, 0.045, FRAME);
@@ -87,8 +90,8 @@ export function createBuggyParts(kind = 'player') {
       rod([side * 0.46, 0.35, -1.99], [side * 0.28, 0.65, -2.05], 0.055, STEEL);
       rod([side * 0.46, 0.35, 1.97], [side * 0.40, 0.63, 2.03], 0.055, STEEL);
     }
-    paint('body', 0.10, boss ? 0.38 : 0.25, 1.45, side * 0.51, 0.57, -0.08, { rz: -side * 0.10 });
-    if (player) paint('roof', 0.052, 0.07, 1.36, side * 0.56, 0.70, -0.08);
+    paint('body', player ? 0.12 : 0.11, boss ? 0.44 : 0.34, 1.55, side * 0.52, 0.58, -0.08, { rz: -side * 0.10 });
+    if (player) paint('roof', 0.056, 0.075, 1.42, side * 0.58, 0.71, -0.08);
     for (const z of [-1.38, 1.39]) {
       wheel(side * 0.87, z);
       suspension(side, z);
@@ -97,16 +100,16 @@ export function createBuggyParts(kind = 'player') {
   }
   rod([-0.70, 0.45, -2.10], [0.70, 0.45, -2.10], 0.075, FRAME);
   rod([-0.68, 0.46, 2.10], [0.68, 0.46, 2.10], 0.075, FRAME);
-  paint('body', 0.92, 0.12, 1.04, 0, 0.70, -1.44, { rx: -0.12 });
-  box(DARK, 0.40, 0.08, 0.45, 0, 0.77, -1.34);
+  paint('body', 1.00, 0.13, 1.12, 0, 0.70, -1.44, { rx: -0.12 });
+  box(FRAME, 0.42, 0.08, 0.45, 0, 0.78, -1.34);
   for (const side of [-1, 1]) {
     rod([side * 0.45, 0.67, -1.95], [side * 0.45, 0.67, -2.08], 0.099, DARK, 8);
     rod([side * 0.45, 0.67, -2.08], [side * 0.45, 0.67, -2.10], 0.075, COLORS.headlight, 8);
   }
 
   // Open cockpit and diagonal cage supports. The seat and harness remain visible.
-  box(0x293747, 0.46, 0.13, 0.49, 0, 0.47, -0.12);
-  box(0x293747, 0.46, 0.62, 0.13, 0, 0.79, 0.18, { rx: -0.13 });
+  box(0x486174, 0.46, 0.13, 0.49, 0, 0.47, -0.12);
+  box(0x486174, 0.46, 0.62, 0.13, 0, 0.79, 0.18, { rx: -0.13 });
   box(DARK, 0.30, 0.20, 0.15, 0, 1.12, 0.24);
   for (const side of [-1, 1]) {
     if (player) box(0xd5a65d, 0.045, 0.43, 0.035, side * 0.13, 0.82, 0.105, { rx: -0.13 });
@@ -129,14 +132,14 @@ export function createBuggyParts(kind = 'player') {
 
   if (truck) {
     // Payload remains a readable separate block on an exposed transport frame.
-    box(0x3c5146, 0.91, 0.81, 1.18, 0, 0.88, 1.27);
-    box(0xd9bb76, 0.85, 0.51, 0.045, 0, 0.88, 1.88);
-    box(0x3c5146, 0.12, 0.65, 0.055, 0, 0.88, 1.91);
-    box(0x3c5146, 0.85, 0.12, 0.055, 0, 0.88, 1.91);
+    box(0x64836f, 0.91, 0.81, 1.18, 0, 0.88, 1.27);
+    box(0xf0d698, 0.85, 0.51, 0.045, 0, 0.88, 1.88);
+    box(0x64836f, 0.12, 0.65, 0.055, 0, 0.88, 1.91);
+    box(0x64836f, 0.85, 0.12, 0.055, 0, 0.88, 1.91);
     for (const side of [-1, 1]) rod([side * 0.53, 0.47, 0.78], [side * 0.53, 1.31, 1.88], 0.055, STEEL);
   } else {
     // Exposed rear powerplant with distinct metal heads and intake.
-    box(0x33454f, 0.66, 0.39, 0.83, 0, 0.65, 1.22);
+    box(0x4c6578, 0.66, 0.39, 0.83, 0, 0.65, 1.22);
     for (const side of [-1, 1]) {
       box(STEEL, 0.24, 0.17, 0.71, side * 0.30, 0.92, 1.22, { rz: side * 0.25 });
       if (player) {
@@ -159,7 +162,7 @@ export function createBuggyParts(kind = 'player') {
       add(new THREE.CircleGeometry(0.077, 8), INK_COLOR, { x, y: BUGGY_RIG.exhaust.y, z: BUGGY_RIG.exhaust.z + 0.001, outline: false });
     }
   }
-  if (player) box(DARK, 0.70, 0.20, 0.045, 0, BUGGY_RIG.plate.y, 2.19);
+  if (player) box(FRAME, 0.74, 0.22, 0.045, 0, BUGGY_RIG.plate.y, 2.19);
 
   // Small cage-mounted weapon; the heavy boss carries a larger rear-facing twin cannon.
   if (!truck) {
@@ -178,3 +181,34 @@ export function createBuggyParts(kind = 'player') {
   }
   return parts;
 }
+
+// One detailed wheel geometry, reused for all four animated player wheels.
+// Spokes, an accent centre cap and tread lugs make the constant fake spin readable.
+export function createPlayerWheelParts() {
+  const parts = [];
+  function add(geometry, color, { x = 0, y = 0, z = 0, rx = 0, rz = 0, outline = true, threshold = 28 } = {}) {
+    geometry.rotateX(rx).rotateZ(rz).translate(x, y, z);
+    geometry.scale(0.9, 0.9, 0.9);
+    parts.push({ geometry, color, outline, threshold });
+  }
+  add(new THREE.CylinderGeometry(0.42, 0.42, 0.34, 12).rotateZ(Math.PI / 2), COLORS.tire, { threshold: 35 });
+  add(new THREE.CylinderGeometry(0.235, 0.235, 0.362, 10).rotateZ(Math.PI / 2), STEEL, { threshold: 32 });
+  add(new THREE.CylinderGeometry(0.12, 0.12, 0.378, 8).rotateZ(Math.PI / 2), DARK, { threshold: 26 });
+  add(new THREE.CylinderGeometry(0.06, 0.06, 0.386, 8).rotateZ(Math.PI / 2), SHOCK, { threshold: 22 });
+  for (let i = 0; i < 5; i += 1) {
+    const angle = i * Math.PI * 2 / 5;
+    const geometry = new THREE.BoxGeometry(0.372, 0.21, 0.082);
+    geometry.rotateX(angle);
+    geometry.translate(0, Math.cos(angle) * 0.112, Math.sin(angle) * 0.112);
+    parts.push({ geometry, color: SPOKE, outline: false });
+  }
+  for (let i = 0; i < 6; i += 1) {
+    const angle = i * Math.PI / 3;
+    const geometry = new THREE.BoxGeometry(0.36, 0.072, 0.11);
+    geometry.rotateX(angle);
+    geometry.translate(0, Math.cos(angle) * 0.408, Math.sin(angle) * 0.408);
+    parts.push({ geometry, color: LUG, outline: false, threshold: 32 });
+  }
+  return parts;
+}
+

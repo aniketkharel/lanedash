@@ -20,7 +20,7 @@ function prepareVariant(geometry, type) {
   return {
     type,
     geometry,
-    edgeGeometry: createInkGeometry(new THREE.EdgesGeometry(geometry, 30)),
+    edgeGeometry: createInkGeometry(new THREE.EdgesGeometry(geometry, 34), type === 'cone' || type === 'conePair' ? 0.55 : 0.82),
     halfWidth: (geometry.boundingBox.max.x - geometry.boundingBox.min.x) / 2,
     halfDepth: (geometry.boundingBox.max.z - geometry.boundingBox.min.z) / 2,
   };

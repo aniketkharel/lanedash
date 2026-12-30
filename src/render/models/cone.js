@@ -9,13 +9,13 @@ export function createConeGeometry(paired = false) {
   const offsets = paired ? [[-1.25, -0.18], [1.25, 0.18]] : [[0, 0]];
 
   for (const [x, z] of offsets) {
-    add(new THREE.CylinderGeometry(1.12, 1.16, 0.16, 4), 0x222a3b, x, -0.94, z);
+    add(new THREE.CylinderGeometry(1.08, 1.14, 0.16, 16), 0x3c4a60, x, -0.94, z);
     for (let i = 1; i < heights.length; i += 1) {
       const top = heights[i];
       const bottom = heights[i - 1];
-      add(new THREE.CylinderGeometry(radius(top), radius(bottom), top - bottom, 8, 1, true), i % 2 ? COLORS.coneOrange : COLORS.barrierWhite, x, (top + bottom) / 2, z);
+      add(new THREE.CylinderGeometry(radius(top), radius(bottom), top - bottom, 20, 1, true), i % 2 ? COLORS.coneOrange : COLORS.barrierWhite, x, (top + bottom) / 2, z);
     }
-    add(new THREE.CircleGeometry(0.08, 8), 0x7c1f12, x, 1.12, z, 0, -Math.PI / 2);
+    add(new THREE.CircleGeometry(0.08, 20), 0xa63620, x, 1.12, z, 0, -Math.PI / 2);
   }
   return build({ compact: true });
 }
