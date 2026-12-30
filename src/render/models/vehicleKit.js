@@ -48,6 +48,12 @@ function buildKit(id) {
 // One shared geometry batch and ink pass per vehicle. No part creation during movement.
 export class VehicleKit {
   constructor(car) {
+    this.enabled = car.userData.model === 'buggy';
+    if (!this.enabled) {
+      this.mesh = new THREE.Group();
+      this.mesh.visible = false;
+      return;
+    }
     for (const id of ['outlaw', 'wraith', 'volt', 'magnet', 'juggernaut']) {
       if (!kits.has(id)) kits.set(id, buildKit(id));
     }
@@ -59,6 +65,7 @@ export class VehicleKit {
   }
 
   select(id) {
+    if (!this.enabled) return;
     this.mesh.visible = kits.has(id);
     if (!this.mesh.visible) return;
     const assets = kits.get(id);

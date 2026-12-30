@@ -1,12 +1,13 @@
 <script>
   import Icon from "../components/Icon.svelte";
-  import { GRAPHICS_QUALITY, TOUCH_STEERING } from '../../core/config.js';
+  import { GRAPHICS_QUALITY, TOUCH_STEERING, VEHICLE_MODELS } from '../../core/config.js';
   import MenuTabs from '../components/MenuTabs.svelte';
 
   let { shell, settings, actions } = $props();
   let section = $state('driving');
   const sections = [
     { id: 'driving', label: 'Driving' },
+    { id: 'vehicle', label: 'Vehicle' },
     { id: 'audio', label: 'Audio' },
     { id: 'display', label: 'Display' },
   ];
@@ -54,6 +55,18 @@
             <span>{$settings.leftHanded ? "On" : "Off"}</span><span class="switch-track" aria-hidden="true"><i></i></span>
           </button>
         </div>
+      </div>
+    {:else if section === 'vehicle'}
+      <div class="menu-card vehicle-model-card">
+        <div class="setting-label" id="vehicleModelLabel"><span>Vehicle</span><strong>{VEHICLE_MODELS[$settings.vehicleModel].label}</strong></div>
+        <div class="vehicle-model-options" role="group" aria-labelledby="vehicleModelLabel">
+          {#each Object.entries(VEHICLE_MODELS) as [id, model]}
+            <button type="button" class="menu-button" data-vehicle-model={id} aria-pressed={$settings.vehicleModel === id} onclick={() => actions.vehicleModel(id)}>
+              <Icon name={model.icon} size={27} /><span>{model.label}</span><small>{model.description}</small>
+            </button>
+          {/each}
+        </div>
+        <p class="steering-hint">{$shell.state === 'paused' ? 'Selection applies to your next run.' : 'Choose your ride. Daily and Weekly runs use the car.'}</p>
       </div>
     {:else if section === 'audio'}
       <div class="menu-card settings-card">

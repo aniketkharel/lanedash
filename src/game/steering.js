@@ -14,6 +14,7 @@ export class DriftSteering {
     this.roll = 0;
     this.yaw = 0;
     this.traction = 1;
+    this.handling = 1;
     this.wind = 0;
   }
 
@@ -34,7 +35,7 @@ export class DriftSteering {
   }
 
   update(dt) {
-    const traction = this.traction ?? 1;
+    const traction = (this.traction ?? 1) * this.handling;
     if (this.touchTarget !== null) {
       const previous = this.x;
       const reach = WORLD.touchLateralSpeed * traction * dt;
@@ -46,7 +47,7 @@ export class DriftSteering {
         this.velocity = 0;
       }
     } else {
-      const targetVelocity = this.input * WORLD.lateralSpeed;
+      const targetVelocity = this.input * WORLD.lateralSpeed * this.handling;
       const rate = (this.input !== 0 ? WORLD.lateralAccel : WORLD.lateralBrake) * traction;
       this.velocity = damp(this.velocity, targetVelocity, rate, dt);
       this.x += this.velocity * dt;

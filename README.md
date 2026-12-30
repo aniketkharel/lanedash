@@ -307,6 +307,14 @@ share one instanced mesh on phones, distant ink is simplified, and HUD
 labels refresh at 20 Hz. Test a full three-minute run on a real phone before deploying a
 rendering change, since browser emulation cannot reproduce mobile GPU heat and throttling.
 
+## Vehicle models
+
+Choose Car, Quad or Bike under Settings > Vehicle. All three have individual paintable models, animated wheels, weapon origins and exhaust positions. The bike has narrower collision bounds. Selection is saved locally and changes made during a paused run apply to the next run. Daily and Weekly runs use the standard car so seeded scores remain comparable.
+
+The car extends destruction chains, the quad has longer jumps and landing bonuses, and the bike steers faster and earns 30% more for close calls. Each chassis has an exclusive upgrade and rotating run challenge. Completed challenges pay 20 garage coins. Independent mastery reaches Tuned at 12 points (paint) and Master at 40 points (gold exhaust trim).
+
+Raid, Heist and Endless include breakable shortcuts, lane-specific stunt ramps, narrow precision gaps and moving Beat-Bots alongside the existing set pieces. All reuse the existing obstacle and ramp pools. Seeded Daily and Weekly runs retain the previous rules.
+
 ## Desktop edition
 
 The [desktop project](desktop/) is a native Godot 4.8 edition built around a wide seven-lane

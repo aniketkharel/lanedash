@@ -2,8 +2,8 @@ import { mount, flushSync } from 'svelte';
 import App from './ui/App.svelte';
 import { createUiState } from './stores/ui.js';
 import { Sfx } from './audio/sfx.js';
-import { GRAPHICS_QUALITY, horizonForAspect } from './core/config.js';
-import { loadGraphicsQuality, saveGraphicsQuality } from './core/storage.js';
+import { GRAPHICS_QUALITY, VEHICLE_MODELS, horizonForAspect } from './core/config.js';
+import { loadGraphicsQuality, saveGraphicsQuality, loadVehicleModel, saveVehicleModel } from './core/storage.js';
 import { graphicsPixelRatio } from './render/quality.js';
 import { Game } from './game/game.js';
 import { Backdrop } from './render/backdrop.js';
@@ -36,7 +36,10 @@ function init(ui, actions) {
     return;
   }
 
-  const game = new Game({ scene, hud, sfx, backdrop });
+  const requestedVehicle = new URLSearchParams(window.location.search).get('vehicle');
+  const vehicleModel = Object.hasOwn(VEHICLE_MODELS, requestedVehicle) ? requestedVehicle : loadVehicleModel();
+  ui.settings.patch({ vehicleModel });
+  const game = new Game({ scene, hud, sfx, backdrop, vehicleModel });
   const menus = new Menus(stage, game, ui);
   actions.install = setupInstall(ui.install);
   window.__laneDash = game;
@@ -117,6 +120,12 @@ function init(ui, actions) {
     autoFire: () => menus.toggleAutoFire(),
     reducedMotion: () => menus.toggleReducedMotion(),
     colorblind: () => menus.toggleColorblind(),
+    vehicleModel: model => {
+      if (!Object.hasOwn(VEHICLE_MODELS, model) || !game.setVehicleModel(model)) return;
+      menus.uiSound('uiSelect');
+      saveVehicleModel(model);
+      ui.settings.patch({ vehicleModel: model });
+    },
     graphicsQuality: preset => {
       if (!Object.hasOwn(GRAPHICS_QUALITY, preset) || preset === graphicsQuality) return;
       menus.uiSound('uiSelect');

@@ -275,7 +275,7 @@ game.fireRound();
 for (let frame = 0; frame < 80; frame += 1) game.updatePlaying(1 / 60);
 assert.equal(game.state, 'playing');
 assert.equal(game.ammo, 0);
-assert.equal(game.scoring.smashed, 4);
+assert.equal(game.scoring.smashed, 5);
 assert(game.ramps.some((ramp) => ramp.active && ramp.temporary && ramp.x === WORLD.lanes[0]));
 assert.equal(game.chains.slots.filter((slot) => slot.carrier).length, 0);
 assert.equal(scene.scene.children.length, chainObjects);
@@ -359,14 +359,14 @@ for (const id of ['domino', 'blackHole', 'ricochet', 'jackpot', 'ghostDrive', 'a
   game.state = 'draft';
   assert(game.chooseUpgrade(id));
 }
-assert.equal(game.chains.maxHits, 7, 'Domino plus Vortex adds a third base link');
+assert.equal(game.chains.maxHits, 8, 'Car adds a link to Domino plus Vortex');
 assert.equal(game.chains.fuelRange, 16, 'Black Hole plus Vortex widens the fuel pull');
 assert.equal(game.rogue.activeSynergies().length, 5, 'All six upgrades unlock every synergy pair');
 assert.equal(game.rogue.level('jackpot'), 1);
 game.rogue.offers = ['domino'];
 game.state = 'draft';
 game.chooseUpgrade('domino');
-assert.equal(game.chains.maxHits, 9);
+assert.equal(game.chains.maxHits, 10);
 
 // Fuel can pull hazards from two lanes away and earn garage coins through Jackpot.
 const fuel = game.spawnBarrier(0, -70, 'fuel');
@@ -1140,3 +1140,62 @@ console.log('Passed paired roof turret origins and visual-to-gameplay projectile
   assert.equal(weeklyPlan.barriers[0].kind, 'cone');
 }
 console.log('Passed fuel carrier blast, formation safety, reward deduplication and Weekly seed isolation.');
+
+// Chassis-specific handling, unlocks and encounters share the existing simulation pools.
+{
+  const { ChassisRun } = await import('../src/game/chassisProgress.js');
+  const chassisStorage = new Map();
+  const storage = { getItem: key => chassisStorage.get(key), setItem: (key, value) => chassisStorage.set(key, value) };
+  const progress = new GarageProgress(storage);
+  const run = new ChassisRun();
+  run.reset('quad');
+  run.add('landings', 2);
+  run.add('distance', 2800);
+  assert(run.completed);
+  assert.equal(run.settle(progress).reward, 20);
+  assert.equal(progress.chassisMasteryStatus('quad').tier, 1);
+  assert.equal(run.settle(progress), null);
+  assert.equal(progress.coins, 20);
+  assert.equal(new GarageProgress(storage).chassisMasteryStatus('quad').points, 12);
+  assert.equal(progress.chassisMasteryStatus('bike').points, 0);
+  run.reset('quad', progress.chassisMasteryStatus('quad').runs);
+  assert.equal(run.challenge.stat, 'distance');
+  for (const [id, upgrade] of [['buggy', 'chainDrive'], ['quad', 'airborne'], ['bike', 'precision']]) {
+    const draft = new RogueRun(mulberry32(5));
+    draft.reset(true, 'outlaw', id);
+    for (const key of ['ricochet', 'domino', 'blackHole', 'ghostDrive', 'afterburn', 'jackpot']) draft.levels[key] = 3;
+    assert(draft.advance(0.01, 8));
+    assert.deepEqual(draft.offers, [upgrade]);
+  }
+  const director = new WaveDirector(mulberry32(12), { chainReactions: true });
+  for (const type of ['shortcut', 'stunt', 'precisionGate', 'sweeper']) {
+    const plan = director.createSetPiece(type, 0.5);
+    assert.equal(plan.setPiece.type, type);
+    assert(plan.freeLanes.length >= 2);
+    assert(plan.barriers.length <= 2);
+    if (type === 'shortcut') assert(plan.barriers[0].shortcut && plan.ammo.z > plan.barriers[0].z);
+    if (type === 'stunt') assert.equal(plan.ramp.lane, 1);
+    if (type === 'precisionGate') assert.equal(plan.barriers[0].worldX, -plan.barriers[1].worldX);
+    if (type === 'sweeper') assert.equal(plan.barriers[0].kind, 'beatbot');
+  }
+  game.setVehicleModel('quad');
+  game.startRun();
+  game.nextWaveTravel = Infinity;
+  const initialScore = game.scoring.score;
+  game.triggerJump(true);
+  assert(game.jumpDuration > WORLD.jumpDuration);
+  game.updateCar(game.jumpDuration + 0.01);
+  assert.equal(game.chassis.stats.landings, 1);
+  assert(game.scoring.score > initialScore + 55);
+  game.setVehicleModel('bike');
+  game.startRun();
+  game.updateCar(1 / 60);
+  assert(game.steering.handling > 1.2);
+  game.rewardCloseCall({ type: 'cone' });
+  assert.equal(game.chassis.stats.closeCalls, 1);
+  game.startDailyRun();
+  assert.equal(game.chassis.id, null);
+  assert.equal(game.car.userData.model, 'buggy');
+  assert.equal(game.rogue.chainLimit, 4);
+  console.log('Passed chassis mastery, challenge payout, exclusive upgrades, road patterns and seeded-run isolation.');
+}

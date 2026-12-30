@@ -18,6 +18,10 @@ const SET_PIECE_GAPS = {
   gauntlet: 62,
   coinGate: 56,
   zigzag: 64,
+  shortcut: 68,
+  stunt: 70,
+  precisionGate: 64,
+  sweeper: 76,
 };
 
 export class WaveDirector {
@@ -171,7 +175,31 @@ export class WaveDirector {
     const gap = SET_PIECE_GAPS[type] ?? 56;
     let plan;
 
-    if (type === 'coinRush') {
+    if (['shortcut', 'stunt', 'precisionGate', 'sweeper'].includes(type)) {
+      // All four patterns use the ordinary obstacle, coin and ramp pools.
+      // The outer lanes remain available when a centre-line reward is risky.
+      const coinLane = type === 'sweeper' ? 0 : 1;
+      const coins = Array.from({ length: 6 }, (_, index) => ({ lane: coinLane, z: centerZ - 5 - index * 3.5 }));
+      const barriers = type === 'shortcut'
+        ? [{ lane: 1, z: centerZ, kind: 'barricade', shortcut: true }]
+        : type === 'stunt'
+          ? [{ lane: 0, z: centerZ - 8, kind: 'conePair' }, { lane: 2, z: centerZ - 16, kind: 'cone' }]
+          : type === 'precisionGate'
+            ? [{ lane: 0, worldX: -1.36, z: centerZ, kind: 'cargo' }, { lane: 2, worldX: 1.36, z: centerZ, kind: 'cargo' }]
+            : [{ lane: 1, z: centerZ, kind: 'beatbot' }];
+      const name = { shortcut: 'SHOOT TO OPEN SHORTCUT', stunt: 'STUNT RAMP', precisionGate: 'PRECISION GAP', sweeper: 'MOVING HAZARD' }[type];
+      plan = {
+        barriers, coins, coinGroups: [coins], greedCoins: [],
+        ammo: type === 'shortcut' || type === 'sweeper' ? { lane: coinLane, z: centerZ + 30, count: 2 } : null,
+        nitro: null, coinLane, freeLanes: [0, 2], sideLane: 0, gap, breather: false,
+        ramp: type === 'stunt' ? { lane: 1, z: centerZ } : null,
+        setPiece: { type, name },
+      };
+      this.lastFreeLanes = [0, 2];
+      this.lastCoinLane = coinLane;
+      this.prevBlocked = [1];
+      this.lastBlockCount = 1;
+    } else if (type === 'coinRush') {
       const coinLane = focused ? this.lastCoinLane : 1;
       const lanes = focused ? [coinLane] : [0, 1, 2];
       const count = focused ? PERK_RULES.surgeCoins : 4;

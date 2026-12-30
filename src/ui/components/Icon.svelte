@@ -3,6 +3,9 @@
   const paths = {
     back: 'M19 12H5m6-6-6 6 6 6',
     car: 'M4 16v-5l2-5h12l2 5v5H4m2 0v2m12-2v2M4 11h16M7 14h2m6 0h2',
+    vehicle: 'M4 16v-5l2-5h12l2 5v5H4m2 0v2m12-2v2M4 11h16M7 14h2m6 0h2',
+    quad: 'M5 4h3v5H5zM16 4h3v5h-3zM5 15h3v5H5zM16 15h3v5h-3zM9 6h6l1 4v4l-1 4H9l-1-4v-4zM8 8h8M10 13h4',
+    bike: 'M5 14a4 4 0 1 0 0 8 4 4 0 0 0 0-8m14 0a4 4 0 1 0 0 8 4 4 0 0 0 0-8M5 18l5-9 4 2 5 7M10 9l-2-3h5m4 5-1-6h4M5 18h8l4-7',
     gear: 'M14 6a5 5 0 0 0-7 6l-4 4 4 4 4-4a5 5 0 0 0 6-7l-3 3-3-3z',
     progress: 'M4 20V4m0 16h16M7 16l4-5 4 2 5-7m-5 0h5v5',
     codex: 'M3 5h7l2 3 2-3h7v14h-7l-2 2-2-2H3zM12 8v13',

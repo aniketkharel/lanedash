@@ -1,5 +1,6 @@
-import { CAR_PAINTS, CONTRACTS, CONTRACT_ORDER, WORLD } from '../core/config.js';
+import { CAR_PAINTS, CONTRACTS, CONTRACT_ORDER, VEHICLE_MODELS, WORLD } from '../core/config.js';
 import { DAY_CYCLE_SECONDS, sampleDayCycle } from '../core/dayCycle.js';
+import { ChassisRun } from './chassisProgress.js';
 import { ChainBlast } from '../render/chainBlast.js';
 import { VehicleKit } from '../render/models/vehicleKit.js';
 import { EnvironmentFx } from '../render/environmentFx.js';
@@ -7,7 +8,6 @@ import { createRouteGate } from '../render/models/routeGate.js';
 import { HeistRun, ROUTES } from './heist.js';
 import { applyBiomeBlendTheme, applyBiomeTheme, BIOME_ORDER, BIOMES, biomeForSeed } from './biomes.js';
 import { ENEMY_INTEL } from './compendium.js';
-import { BUGGY_RIG } from '../render/models/buggy.js';
 import { clamp, damp, easeOutCubic, mulberry32 } from '../core/utils.js';
 import {
   loadRaidBest,
@@ -62,6 +62,7 @@ import {
   createRoundInstance,
   setBarrierVariant,
   setCarPaint,
+  setCarMasteryTrim,
   updateBoostExhaust,
 } from '../render/models/index.js';
 import {
@@ -88,7 +89,7 @@ import { WeeklyChallenge } from './weekly.js';
 import { advanceBossAttack, BOSS_INFO, isBossType, planRaidEncounter, RAIDER_REWARD, resetRaidBarrier, updatePursuer, updateRavager, updateSeeker, updateWeaver } from './raidThreats.js';
 
 export class Game {
-  constructor({ scene, hud, sfx, backdrop = null }) {
+  constructor({ scene, hud, sfx, backdrop = null, vehicleModel = 'buggy' }) {
     this.scene = scene;
     this.hud = hud;
     this.sfx = sfx;
@@ -122,6 +123,7 @@ export class Game {
     this.daily = new DailyChallenges();
     this.weekly = new WeeklyChallenge();
     this.garage = new GarageProgress();
+    this.chassis = new ChassisRun();
     this.rogue = new RogueRun();
     this.heist = new HeistRun();
     this.routeGate = createRouteGate();
@@ -178,12 +180,16 @@ export class Game {
     this.lastFrame = 0;
     this.idleRenderTime = 0;
 
-    this.car = createCar();
+    this.car = createCar(vehicleModel);
+    this.selectedVehicleModel = this.car.userData.model;
+    this.vehicleModels = new Map();
     this.muzzlePoint = this.car.position.clone();
     this.vehicleKit = new VehicleKit(this.car);
+    this.vehicleModels.set(this.selectedVehicleModel, { car: this.car, kit: this.vehicleKit });
     const savedPaint = loadPaint();
     this.paint = Object.hasOwn(CAR_PAINTS, savedPaint) && this.isPaintUnlocked(savedPaint) ? savedPaint : 'cyan';
     setCarPaint(this.car, CAR_PAINTS[this.paint]);
+    setCarMasteryTrim(this.car, this.garage.chassisMasteryStatus(this.car.userData.model).tier >= 2);
     this.scene.scene.add(this.car);
 
     this.barrierAssets = createBarrierAssets();
@@ -369,14 +375,14 @@ export class Game {
   isPaintUnlocked(id) {
     const paint = CAR_PAINTS[id];
     if (!paint) return false;
-    return !paint.unlock || this.profile.unlocked.includes(id);
+    return !paint.unlock || this.profile.unlocked.includes(id) || (paint.unlock.chassis && this.garage.chassisMasteryStatus(paint.unlock.chassis).points >= paint.unlock.target);
   }
 
   unlockEligiblePaints() {
     const unlocked = [];
     for (const [id, paint] of Object.entries(CAR_PAINTS)) {
       if (!paint.unlock || this.profile.unlocked.includes(id)) continue;
-      const value = this.profile[paint.unlock.stat] ?? 0;
+      const value = paint.unlock.chassis ? this.garage.chassisMasteryStatus(paint.unlock.chassis).points : this.profile[paint.unlock.stat] ?? 0;
       if (value >= paint.unlock.target) {
         this.profile.unlocked.push(id);
         unlocked.push({ id, name: paint.name, label: paint.unlock.label });
@@ -386,6 +392,7 @@ export class Game {
   }
 
   recordLifetimeRun() {
+    this.chassisResult = this.chassis.settle(this.garage);
     const profile = this.profile;
     profile.closeCalls += this.scoring.closeCalls;
     profile.smashed += this.scoring.smashed;
@@ -456,6 +463,7 @@ export class Game {
     this.hud.clearToasts();
     this.hud.setContract(CONTRACTS[this.contractId], this.contractMedalTier(this.contractId));
     this.hud.updateGarage(this.garage);
+    this.applyVehicleModel(this.selectedVehicleModel);
     this.vehicleKit.select(this.garage.selected);
     this.resetWorld();
     this.clearSceneState();
@@ -515,6 +523,38 @@ export class Game {
     this.startRun({ weekly: true });
   }
 
+  setVehicleModel(model) {
+    if (!Object.hasOwn(VEHICLE_MODELS, model) || model === this.selectedVehicleModel) return false;
+    this.selectedVehicleModel = model;
+    if (this.state === 'title') this.applyVehicleModel(model);
+    return true;
+  }
+
+  applyVehicleModel(model) {
+    if (this.car.userData.model === model) {
+      setCarMasteryTrim(this.car, this.garage.chassisMasteryStatus(model).tier >= 2);
+      return;
+    }
+    const previous = this.car;
+    let entry = this.vehicleModels.get(model);
+    if (!entry) {
+      const car = createCar(model);
+      entry = { car, kit: new VehicleKit(car) };
+      this.vehicleModels.set(model, entry);
+    }
+    this.scene.scene.remove(previous);
+    this.car = entry.car;
+    this.vehicleKit = entry.kit;
+    this.car.position.copy(previous.position);
+    this.car.rotation.copy(previous.rotation);
+    this.car.visible = previous.visible;
+    setCarPaint(this.car, CAR_PAINTS[this.paint]);
+    setCarMasteryTrim(this.car, this.garage.chassisMasteryStatus(model).tier >= 2);
+    updateBoostExhaust(this.car, 0);
+    this.vehicleKit.select(this.garage.selected);
+    this.scene.scene.add(this.car);
+  }
+
   startRun(options = {}) {
     this.sfx.unlock();
     this.resetRunSystems();
@@ -556,9 +596,15 @@ export class Game {
     this.weeklyRunDate = weeklyState?.week ?? null;
     this.weeklyBestAtStart = weeklyState?.bestScore ?? 0;
     const standardLoadout = daily || weekly;
+    this.applyVehicleModel(standardLoadout ? 'buggy' : this.selectedVehicleModel);
+    this.chassis.reset(standardLoadout ? null : this.car.userData.model, this.garage.chassisMasteryStatus(this.car.userData.model).runs);
+    if (standardLoadout) setCarMasteryTrim(this.car, false);
+    this.chassisResult = null;
+    this.chassisGoalAnnounced = false;
     const vehicle = standardLoadout ? 'outlaw' : this.garage.selected;
     this.rogue.rng = seeded ? mulberry32((seed ^ 0x9e3779b9) >>> 0) : Math.random;
-    this.rogue.reset(!daily, vehicle);
+    this.rogue.reset(!daily, vehicle, this.chassis.id);
+    this.chains.maxHits = this.rogue.chainLimit;
     this.vehicleKit.select(daily ? null : vehicle);
     this.dailyRunDate = dailyState?.date ?? null;
     this.dailyBestAtStart = dailyState?.bestScore ?? 0;
@@ -602,6 +648,7 @@ export class Game {
     this.nextSetPieceTravel = WORLD.firstSetPieceAt;
     this.setPieceIndex = 0;
     this.jumpTime = 0;
+    this.jumpDuration = WORLD.jumpDuration;
     this.coinTrailSeq = 0;
     this.coinTrails.clear();
     this.runTime = 0;
@@ -777,6 +824,7 @@ export class Game {
     barrier.generation += 1;
     barrier.hit = false;
     barrier.hitKind = '';
+    barrier.shortcut = false;
     barrier.ghost = ghost;
     barrier.passed = false;
     barrier.threat = false;
@@ -877,7 +925,7 @@ export class Game {
 
   spawnWave(difficulty, spawnTravel = this.travel, offset = 0) {
     let plan;
-    const setPieces = ['coinRush', 'slalom', 'ramp', 'gauntlet', 'coinGate', 'zigzag'];
+    const setPieces = this.chassis.id ? ['coinRush', 'shortcut', 'ramp', 'stunt', 'slalom', 'precisionGate', 'gauntlet', 'sweeper', 'coinGate', 'zigzag'] : ['coinRush', 'slalom', 'ramp', 'gauntlet', 'coinGate', 'zigzag'];
     if (spawnTravel >= this.nextSetPieceTravel) {
       const type = setPieces[this.setPieceIndex % setPieces.length];
       this.setPieceIndex += 1;
@@ -908,6 +956,13 @@ export class Game {
     }
     for (const barrier of plan.barriers) {
       const spawned = this.spawnBarrier(barrier.lane, barrier.z + offset, barrier.kind, barrier.ghost === true);
+      if (spawned) {
+        spawned.shortcut = Boolean(barrier.shortcut);
+        if (barrier.worldX !== undefined) {
+          spawned.x = spawned.homeX = barrier.worldX;
+          spawned.root.position.x = barrier.worldX;
+        }
+      }
       if (!spawned && isBossType(barrier.kind)) {
         this.rogue.bossActive = false;
         this.rogue.nextBoss = this.runTime + 2;
@@ -918,7 +973,7 @@ export class Game {
     if (plan.greedCoins?.length) this.spawnCoinGroup(plan.greedCoins, offset);
     if (plan.nitro) this.spawnNitro(plan.nitro.lane, plan.nitro.z + offset, plan.nitro.count);
     if (plan.ammo) this.spawnAmmo(plan.ammo.lane, plan.ammo.z + offset, plan.ammo.count);
-    if (plan.ramp) this.spawnRamp(plan.ramp.z + offset);
+    if (plan.ramp) this.spawnRamp(plan.ramp.z + offset, plan.ramp.lane === undefined ? undefined : WORLD.lanes[plan.ramp.lane]);
     return plan.gap;
   }
 
@@ -1387,7 +1442,7 @@ export class Game {
   }
 
   launchTurretRound(round, laneX, side) {
-    const { x, y, z } = BUGGY_RIG.muzzle;
+    const { x, y, z } = this.car.userData.rig.muzzle;
     const muzzle = this.car.localToWorld(this.muzzlePoint.set(x * side, y, z));
     this.launchRound(round, laneX, WORLD.roundStartZ, 0, muzzle.x, muzzle.y, muzzle.z);
   }
@@ -1484,7 +1539,9 @@ export class Game {
   }
 
   rewardCloseCall(barrier) {
-    const points = this.scoring.addCloseCall(barrier.type, this.nitro.active);
+    const precision = this.chassis.rules.closeCallBonus + this.rogue.level('precision') * 0.15;
+    const points = this.scoring.addCloseCall(barrier.type, this.nitro.active, precision);
+    this.chassis.add('closeCalls');
     this.hud.bumpScore();
     this.hud.scorePop(`+${points}`, 'teal');
     this.hud.burst('close');
@@ -1556,6 +1613,17 @@ export class Game {
       this.sfx.setPiece();
     }
     let points = this.scoring.addSmash(barrier.type, this.nitro.active);
+    this.chassis.add('smashes');
+    if (chainHits > 1) {
+      this.chassis.add('links');
+      points += this.scoring.addBonus(this.rogue.level('chainDrive') * 15);
+    }
+    if (barrier.shortcut) {
+      this.chassis.add('shortcuts');
+      points += this.scoring.addBonus(120);
+      if (this.rogue.enabled) this.rogue.wallet += 4;
+      this.hud.toast('SHORTCUT OPEN · +120', 'gold');
+    }
     if (chainHits > 1) points += this.scoring.addBonus(CHAIN_RULES.bonusPerLink * (chainHits - 1));
     if (this.rogue.enabled && chainHits > 1 && this.rogue.level('jackpot')) {
       this.rogue.wallet += this.rogue.level('jackpot') * 2;
@@ -1777,7 +1845,9 @@ export class Game {
       }
     }
     const salvage = this.heist.settle(this.heist.outcome || 'lost', this.garage);
-    const earned = salvage + this.rogue.bank(this.garage) + (streakInfo?.reward ?? 0) + dailyGoalReward + weeklyGoalResult.reward;
+    const earned = salvage + this.rogue.bank(this.garage) + (streakInfo?.reward ?? 0) + dailyGoalReward + weeklyGoalResult.reward + (this.chassisResult?.reward ?? 0);
+    if (this.chassisResult?.reward) highlights.push('VEHICLE CHALLENGE COMPLETE · +20 COINS');
+    if (this.chassisResult?.promoted) highlights.push(`${VEHICLE_MODELS[this.chassisResult.id].label.toUpperCase()} MASTERY · ${this.chassisResult.name}`);
     if (this.dailyRun) {
       if (dailyInfo.expired) highlights.push('DAILY CHALLENGE ENDED');
       else if (dailyInfo.isNewBest) highlights.push('NEW DAILY BEST');
@@ -1847,18 +1917,28 @@ export class Game {
 
   updateCar(dt) {
     const steering = this.steering;
+    steering.handling = this.chassis.rules.handling;
     steering.traction = (this.env?.slipTime > 0 ? 0.42 : 1) * (this.biomeId === 'frost' ? 0.93 : 1);
     steering.update(dt);
     let hop = 0;
     let pitch = 0;
     if (this.jumpTime > 0) {
       this.jumpTime = Math.max(0, this.jumpTime - dt);
-      const progress = 1 - this.jumpTime / WORLD.jumpDuration;
+      const progress = 1 - this.jumpTime / (this.jumpDuration || WORLD.jumpDuration);
       hop = Math.sin(progress * Math.PI) * WORLD.jumpHeight;
+      if (this.jumpTime === 0 && this.state === 'playing') {
+        this.chassis.add('landings');
+        const landing = this.chassis.rules.stuntBonus + this.rogue.level('airborne') * 35;
+        if (landing) {
+          this.scoring.addBonus(landing);
+          this.hud.scorePop(`LANDING +${landing}`, 'gold');
+          this.sfx.setPiece();
+        }
+      }
       pitch = Math.cos(progress * Math.PI) * 0.16;
     }
     this.car.position.set(steering.x, Math.sin(this.time * 11) * 0.012 + hop, 0);
-    this.car.rotation.set(pitch, steering.yaw, steering.roll);
+    this.car.rotation.set(pitch, steering.yaw, steering.roll * (this.car.userData.model === 'bike' ? 1.45 : 1));
     this.car.userData.fakeShadow.visible = hop < 0.22;
     this.updateWheels(dt, steering.yaw / WORLD.maxYaw);
 
@@ -1867,7 +1947,7 @@ export class Game {
     const phasing = this.rogue.enabled && this.rogue.phaseTimer > 0;
     glow.material.color.setHex(phasing ? 0xb69aff : 0x2fe6d4);
     glow.material.opacity = phasing ? 0.72 : boosting ? 0.4 + Math.sin(this.time * 22) * 0.06 : 0.22;
-    glow.scale.set(boosting ? 4.0 : 3.5, 1, boosting ? 6.0 : 5.4);
+    glow.scale.set(this.car.userData.shadowWidth * (boosting ? 4 / 3.5 : 1), 1, boosting ? 6.0 : 5.4);
     const exhaustIntensity = boosting ? this.nitro.fx : this.nitro.fx * this.nitro.fx;
     updateBoostExhaust(this.car, exhaustIntensity, this.time);
   }
@@ -1877,13 +1957,14 @@ export class Game {
     if (!wheels) return;
     const target = clamp(steer, -1, 1) * 0.16;
     for (const wheel of wheels) {
-      wheel.spin.rotation.x -= dt * 8.5;
+      wheel.spin.rotation.x -= dt * (this.car.userData.model === 'bike' ? 7 : 8.5);
       if (wheel.front) wheel.steer.rotation.y = damp(wheel.steer.rotation.y, target, 12, dt);
     }
   }
 
   triggerJump(temporary = false) {
-    this.jumpTime = WORLD.jumpDuration;
+    this.jumpDuration = WORLD.jumpDuration * (this.chassis.rules.jumpMult + this.rogue.level('airborne') * 0.08);
+    this.jumpTime = this.jumpDuration;
     if (!temporary) {
       this.scoring.smashed += 3;
       this.updateObjective('smashes', this.scoring.smashed);
@@ -2180,8 +2261,8 @@ export class Game {
         if (barrier.ghost) {
           if (this.jumpTime > 0 && barrier.z > WORLD.carFrontZ) this.flingBarrier(barrier);
         } else {
-          if (!barrier.threat && barrierThreatensCar(barrier, carX, this.speed)) barrier.threat = true;
-          if (barrierOverlapsCar(barrier, carX)) {
+          if (!barrier.threat && barrierThreatensCar(barrier, carX, this.speed, this.car.userData.collisionHalfWidth)) barrier.threat = true;
+          if (barrierOverlapsCar(barrier, carX, this.car.userData.collisionHalfWidth)) {
             if (barrier.type === "bumper") {
               barrier.passed = true; barrier.ghost = true;
               const lane = this.steering.laneIndex();
@@ -2412,6 +2493,7 @@ export class Game {
     if (ready && this.upgradePromptAt === null) this.upgradePromptAt = this.runTime;
     if (!this.rogue.offers.length) this.upgradePromptAt = null;
     this.hud.updateRaid(this.rogue, this.runTime, this.barriers, this.autoFire, ready && this.runTime - this.upgradePromptAt < 7);
+    this.hud.updateChassis?.(this.chassis);
     if (this.heist.enabled) this.hud.updateHeist?.(this.heist, this.steering.laneIndex(), this.state);
   }
 
@@ -2467,11 +2549,17 @@ export class Game {
     const difficulty = clamp(this.travel / WORLD.difficultyTravel, 0, 1);
     const cruiseCap = WORLD.maxSpeed * (this.endlessRun ? 1.2 : 1);
     const cruise = Math.min(cruiseCap, WORLD.baseSpeed + this.travel * WORLD.speedRamp);
-    const targetSpeed = cruise * (contract.speedMult ?? 1) * (this.runMutator?.speedMult ?? 1) * this.nitro.speedMultiplier;
+    const targetSpeed = cruise * this.chassis.rules.speed * (contract.speedMult ?? 1) * (this.runMutator?.speedMult ?? 1) * this.nitro.speedMultiplier;
     this.speed = damp(this.speed, targetSpeed, this.nitro.active ? 4.5 : 2.6, dt);
 
     const dx = this.speed * dt;
     this.travel += dx;
+    this.chassis.add('distance', dx);
+    if (this.chassis.completed && !this.chassisGoalAnnounced) {
+      this.chassisGoalAnnounced = true;
+      this.hud.toast('VEHICLE CHALLENGE COMPLETE', 'gold');
+      this.sfx.setPiece();
+    }
     this.scoring.addDistance(dx);
     this.updateObjective('distance', this.travel);
     if (this.biomeBlend < 1) this.biomeBlend = Math.min(1, this.biomeBlend + dt / 2.2);

@@ -1,4 +1,4 @@
-import { CAR_PAINTS } from '../../core/config.js';
+import { CAR_PAINTS, VEHICLE_MODELS } from '../../core/config.js';
 import { masteryRank, masteryTarget } from '../../game/objectives.js';
 import { medalForScore } from '../../game/medals.js';
 import { EQUIPMENT, SYNERGIES, UPGRADES, VEHICLES, WEAPONS } from '../../game/roguelite.js';
@@ -213,6 +213,7 @@ export class Menus {
         };
       }),
       vehicleHint: VEHICLES[garage.selected].ability,
+      chassisMasteries: Object.entries(VEHICLE_MODELS).map(([id, model]) => ({ id, label: model.label, icon: model.icon, ...garage.chassisMasteryStatus(id) })),
       vehicleMasteryLine: mastery.next
         ? `${VEHICLES[garage.selected].name} mastery · ${mastery.name} ${mastery.progress}/${mastery.span}`
         : `${VEHICLES[garage.selected].name} mastery · ${mastery.name} MAX`,

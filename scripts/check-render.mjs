@@ -34,7 +34,7 @@ globalThis.document = {
 const THREE = await import('three');
 const { Backdrop } = await import('../src/render/backdrop.js');
 const { Road } = await import('../src/render/road.js');
-const { createCar, setCarPaint, updateBoostExhaust, createBarrierAssets, createBarrierInstance, setBarrierVariant, createCoinAssets, createCoinInstance, CoinBatch, createNitroAssets, createNitroInstance, createAmmoAssets, createAmmoInstance, createRampAssets } = await import('../src/render/models/index.js');
+const { createCar, setCarPaint, setCarMasteryTrim, updateBoostExhaust, createBarrierAssets, createBarrierInstance, setBarrierVariant, createCoinAssets, createCoinInstance, CoinBatch, createNitroAssets, createNitroInstance, createAmmoAssets, createAmmoInstance, createRampAssets } = await import('../src/render/models/index.js');
 const { ChainBlast } = await import('../src/render/chainBlast.js');
 const { GameScene } = await import('../src/render/scene.js');
 const { EnemyMarkers } = await import('../src/render/enemyMarkers.js');
@@ -50,6 +50,36 @@ function calls(root) {
 
 const car = createCar();
 const secondCar = createCar();
+const quad = createCar('quad');
+assert.equal(quad.userData.model, 'quad');
+assert.equal(calls(quad), calls(car));
+assert.equal(quad.userData.wheels.length, 4);
+assert.equal(quad.userData.exhaust.position.z, quad.userData.rig.exhaust.z);
+assert.equal(quad.userData.exhaust.position.y, quad.userData.rig.exhaust.y);
+assert.notEqual(quad.userData.paintGeometry.attributes.position, car.userData.paintGeometry.attributes.position);
+setCarPaint(quad, CAR_PAINTS.coral);
+updateBoostExhaust(quad, 1, 0.1);
+assert(quad.userData.exhaust.visible);
+updateBoostExhaust(quad, 0);
+const bike = createCar('bike');
+assert.equal(bike.userData.wheels.length, 2);
+assert(calls(bike) < calls(car));
+assert(bike.userData.collisionHalfWidth < quad.userData.collisionHalfWidth);
+assert.equal(bike.userData.exhaust.position.z, bike.userData.rig.exhaust.z);
+assert.notEqual(bike.userData.exhaust.geometry, quad.userData.exhaust.geometry);
+setCarPaint(bike, CAR_PAINTS.coral);
+const nearbyBarrier = { x: 0.9, z: 0, halfWidth: 0.25, halfDepth: 0.5 };
+assert(barrierOverlapsCar(nearbyBarrier, 0, quad.userData.collisionHalfWidth));
+assert(!barrierOverlapsCar(nearbyBarrier, 0, bike.userData.collisionHalfWidth));
+assert(barrierOverlapsCar(nearbyBarrier, 0.9, bike.userData.collisionHalfWidth));
+const beforeTrim = calls(bike);
+setCarMasteryTrim(bike, true);
+assert.equal(calls(bike), beforeTrim + 1);
+const trim = bike.userData.masteryTrim;
+setCarMasteryTrim(bike, false);
+assert.equal(calls(bike), beforeTrim);
+setCarMasteryTrim(bike, true);
+assert.equal(bike.userData.masteryTrim, trim);
 setCarPaint(secondCar, CAR_PAINTS.coral);
 // Body batch + ink, plate, shadow, underglow, and four shared wheel batches with ink.
 assert.equal(calls(car), 13);

@@ -1,3 +1,4 @@
+import { CHASSIS_RULES, chassisMastery } from './chassisProgress.js';
 import { WORLD } from '../core/config.js';
 
 export const VEHICLES = {
@@ -27,6 +28,9 @@ export const UPGRADES = {
   blackHole: { name: 'Black Hole', symbol: '◎', detail: 'Fuel explosions pull in obstacles from farther away.' },
   ghostDrive: { name: 'Ghost Drive', symbol: '◇', detail: 'Drive through obstacles for a short period every 20 seconds.' },
   afterburn: { name: 'Afterburn', symbol: '⚡', detail: 'Nitro destroys obstacles in your path. Higher levels extend the flame.' },
+  chainDrive: { name: 'Chain Reactor', symbol: '+', chassis: 'buggy', detail: 'Add another chain link and 15 score per chain hit per level.' },
+  airborne: { name: 'Air Control', symbol: '↗', chassis: 'quad', detail: 'Extend jumps and earn 35 more points on each landing per level.' },
+  precision: { name: 'Thread the Needle', symbol: '◇', chassis: 'bike', detail: 'Close calls pay 15% more score per level.' },
   jackpot: { name: 'Jackpot', symbol: '✦', detail: 'Earn extra garage coins when a shot starts a chain reaction.' },
 };
 
@@ -100,6 +104,11 @@ export class GarageProgress {
     this.selectedEquipment = this.ownedEquipment.has(saved.gear) ? saved.gear : 'stock';
     this.autoFire = typeof saved.autoFire === 'boolean' ? saved.autoFire : null;
     this.vehicleMastery = {};
+    this.chassisProgress = {};
+    for (const id of Object.keys(CHASSIS_RULES)) {
+      const entry = saved.chassisProgress?.[id];
+      this.chassisProgress[id] = { points: Math.max(0, Math.floor(Number(entry?.points) || 0)), runs: Math.max(0, Math.floor(Number(entry?.runs) || 0)) };
+    }
     if (saved.vehicleMastery && typeof saved.vehicleMastery === 'object') {
       for (const id of Object.keys(VEHICLES)) {
         if (Number.isFinite(saved.vehicleMastery[id])) this.vehicleMastery[id] = Math.max(0, Math.floor(saved.vehicleMastery[id]));
@@ -121,6 +130,7 @@ export class GarageProgress {
         discoveredEnemies: [...this.discoveredEnemies],
         discoveredSynergies: [...this.discoveredSynergies],
         vehicleMastery: { ...this.vehicleMastery },
+        chassisProgress: this.chassisProgress,
         weeklyGoal: this.weeklyGoal,
       }));
     } catch {}
@@ -176,6 +186,24 @@ export class GarageProgress {
     return this.vehicleMasteryStatus(vehicle);
   }
 
+  chassisMasteryStatus(id) {
+    const entry = this.chassisProgress[id];
+    return chassisMastery(entry?.points ?? 0, entry?.runs ?? 0);
+  }
+
+  recordChassisRun(id, points, completed) {
+    const entry = this.chassisProgress[id];
+    if (!entry) return null;
+    const before = this.chassisMasteryStatus(id);
+    entry.points += Math.max(0, Math.floor(points));
+    entry.runs += 1;
+    const reward = completed ? 20 : 0;
+    this.coins += reward;
+    const after = this.chassisMasteryStatus(id);
+    this.save();
+    return { id, points, reward, promoted: after.tier > before.tier, ...after };
+  }
+
   weeklyGoalState(week) {
     if (!this.weeklyGoal || this.weeklyGoal.week !== week) {
       let hash = 2166136261;
@@ -225,9 +253,10 @@ export class RogueRun {
     this.reset();
   }
 
-  reset(enabled = false, vehicle = 'outlaw') {
+  reset(enabled = false, vehicle = 'outlaw', chassis = null) {
     this.enabled = enabled;
     this.vehicle = vehicle;
+    this.chassis = chassis;
     this.levels = Object.fromEntries(Object.keys(UPGRADES).map(id => [id, 0]));
     this.offers = [];
     this.nextDraft = 8;
@@ -273,7 +302,7 @@ export class RogueRun {
       }
     }
     if (!allowDraft || time < this.nextDraft || this.offers.length) return false;
-    const available = Object.keys(UPGRADES).filter(id => this.level(id) < 3);
+    const available = Object.keys(UPGRADES).filter(id => this.level(id) < 3 && (!UPGRADES[id].chassis || UPGRADES[id].chassis === this.chassis));
     if (!available.length) {
       this.nextDraft = Infinity;
       return false;
@@ -310,7 +339,7 @@ export class RogueRun {
     return earned;
   }
 
-  get chainLimit() { return 4 + this.level('domino') * 2 + (this.hasSynergy('vortex') ? 1 : 0); }
+  get chainLimit() { return 4 + (CHASSIS_RULES[this.chassis]?.chainExtra ?? 0) + this.level('chainDrive') + this.level('domino') * 2 + (this.hasSynergy('vortex') ? 1 : 0); }
   get fuelRange() { return 7 + this.level('blackHole') * 5 + (this.hasSynergy('vortex') ? 4 : 0); }
   get magnetRange() { return this.enabled && this.vehicle === 'magnet' ? WORLD.laneStep * 1.6 : WORLD.pickupMagnetRange; }
 

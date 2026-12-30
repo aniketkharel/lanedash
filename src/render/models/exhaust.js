@@ -3,7 +3,7 @@ import { clamp } from '../../core/utils.js';
 import { BUGGY_RIG } from './buggy.js';
 
 let flameTexture;
-let flameGeometry;
+const flameGeometries = new Map();
 
 function getFlameTexture() {
   if (flameTexture) return flameTexture;
@@ -66,14 +66,14 @@ function getFlameTexture() {
   return flameTexture;
 }
 
-function getFlameGeometry() {
-  if (flameGeometry) return flameGeometry;
+function getFlameGeometry(exhaustX) {
+  if (flameGeometries.has(exhaustX)) return flameGeometries.get(exhaustX);
   const positions = [];
   const uvs = [];
   const indices = [];
   for (const side of [-1, 1]) {
-    const x = side * BUGGY_RIG.exhaust.x;
-    const width = 0.68;
+    const x = side * exhaustX;
+    const width = Math.min(0.68, exhaustX * 1.28);
     const length = side < 0 ? 1.92 : 1.78;
     const base = positions.length / 3;
     positions.push(x - width / 2, 0, 0, x + width / 2, 0, 0, x - width / 2, -0.02, length, x + width / 2, -0.02, length);
@@ -82,14 +82,15 @@ function getFlameGeometry() {
     uvs.push(left, 1, right, 1, left, 0, right, 0);
     indices.push(base, base + 2, base + 1, base + 1, base + 2, base + 3);
   }
-  flameGeometry = new THREE.BufferGeometry();
+  const flameGeometry = new THREE.BufferGeometry();
   flameGeometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   flameGeometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   flameGeometry.setIndex(indices);
+  flameGeometries.set(exhaustX, flameGeometry);
   return flameGeometry;
 }
 
-export function createBoostExhaust() {
+export function createBoostExhaust(rig = BUGGY_RIG) {
   const material = new THREE.MeshBasicMaterial({
     map: getFlameTexture(),
     transparent: true,
@@ -98,8 +99,8 @@ export function createBoostExhaust() {
     side: THREE.DoubleSide,
     forceSinglePass: true,
   });
-  const exhaust = new THREE.Mesh(getFlameGeometry(), material);
-  exhaust.position.set(0, BUGGY_RIG.exhaust.y, BUGGY_RIG.exhaust.z);
+  const exhaust = new THREE.Mesh(getFlameGeometry(rig.exhaust.x), material);
+  exhaust.position.set(0, rig.exhaust.y, rig.exhaust.z);
   exhaust.visible = false;
   exhaust.renderOrder = 3;
   return exhaust;

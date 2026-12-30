@@ -1,4 +1,4 @@
-export { createCar, setCarPaint } from './car.js';
+export { createCar, setCarPaint, setCarMasteryTrim } from './car.js';
 export { updateBoostExhaust } from './exhaust.js';
 export { createBarrierAssets, createBarrierInstance, setBarrierVariant } from './barrier.js';
 export { createCoinAssets, createCoinInstance, CoinBatch } from './coin.js';

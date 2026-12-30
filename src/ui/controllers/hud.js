@@ -171,6 +171,10 @@ export class Hud {
     });
   }
 
+  updateChassis(run) {
+    this.ui.raid.patch({ chassisGoal: run.challenge ? `${run.challenge.label} ${run.progress}/${run.challenge.target}` : '' });
+  }
+
   updateRaid(run, time, barriers, autoFire, upgradeReady = false) {
     this.ui.raid.patch({ enabled: run.enabled, upgradeReady, fireLabel: run.enabled && autoFire ? 'AUTO FIRE' : 'FIRE' });
     if (!run.enabled) return;

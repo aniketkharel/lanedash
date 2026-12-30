@@ -22,6 +22,12 @@ const CAR_SCALE = 0.78;
 const LANE_WIDTH = 3.2;
 const LANE_SPEED_SCALE = LANE_WIDTH / 2.6;
 
+export const VEHICLE_MODELS = {
+  buggy: { label: 'Car', icon: 'car', description: 'Extra destruction chains.' },
+  quad: { label: 'Quad', icon: 'quad', description: 'Longer jumps and landing bonuses.' },
+  bike: { label: 'Bike', icon: 'bike', description: 'Agile steering and close-call bonuses.' },
+};
+
 export const GRAPHICS_QUALITY = {
   performance: { label: 'Performance', maxDpr: 1.5, outlineDistance: 30, coinOutlineDistance: 20, fullLighting: false, description: 'Lighter rendering for smoother play.' },
   balanced: { label: 'Balanced', maxDpr: 2, outlineDistance: 65, coinOutlineDistance: 40, fullLighting: true, description: 'Sharp visuals with efficient detail.' },
@@ -283,5 +289,8 @@ export const CAR_PAINTS = {
   midnight: { name: 'Midnight', body: 0x5d76ba, roof: 0x9ab5ff, unlock: { stat: 'bestStyleRank', target: 2, label: 'Reach Style rank A' } },
   chrome: { name: 'Chrome', body: 0xb9c7d9, roof: 0xeaf1fa, unlock: { stat: 'smashed', target: 25, label: 'Smash 25 barriers' } },
   aurora: { name: 'Aurora', body: 0x20b8bd, roof: 0xf2a1e8, unlock: { stat: 'objectivesCompleted', target: 5, label: 'Complete 5 run goals' } },
+  chainsteel: { name: 'Chainsteel', body: 0x798898, roof: 0xffb36a, unlock: { chassis: 'buggy', target: 12, label: 'Reach Tuned mastery with the car' } },
+  jumpjade: { name: 'Jump Jade', body: 0x23a78e, roof: 0xd9fabe, unlock: { chassis: 'quad', target: 12, label: 'Reach Tuned mastery with the quad' } },
+  apex: { name: 'Apex', body: 0xc75287, roof: 0xffd7a8, unlock: { chassis: 'bike', target: 12, label: 'Reach Tuned mastery with the bike' } },
   overdrive: { name: 'Overdrive', body: 0xf0b33b, roof: 0xfff0bd, unlock: { stat: 'masteryRuns', target: 1, label: 'Unlock all six perks in one run' } },
 };

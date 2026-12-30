@@ -119,8 +119,13 @@
         </div>
       {/if}
       <div class="menu-card progress-card">
-        <div class="setting-label"><span>Vehicle mastery</span></div>
+        <div class="setting-label"><span>Loadout mastery</span></div>
         <p id="vehicleMastery" class="progress-value">{$garage.vehicleMasteryLine}</p>
+        <div class="setting-label"><span>Chassis mastery</span></div>
+        {#each $garage.chassisMasteries as chassis}
+          <div class="chassis-mastery-row"><Icon name={chassis.icon} size={18} /><span>{chassis.label}</span><strong>{chassis.name} {chassis.next ? `${chassis.points}/${chassis.next}` : 'MAX'}</strong></div>
+        {/each}
+        <p class="steering-hint">Tuned unlocks paint · Master unlocks gold exhaust trim.</p>
         <div class="setting-label"><span>Run milestones</span></div>
         <p id="masteryStatus" class="progress-value">{$garage.mastery}</p>
       </div>

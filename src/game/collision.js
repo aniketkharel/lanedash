@@ -1,25 +1,25 @@
 import { OBSTACLES, WORLD } from '../core/config.js';
 import { sweptOverlap } from '../core/utils.js';
 
-function collisionHalfWidth(barrier) {
-  return WORLD.carCollisionHalfWidth + (barrier.halfWidth ?? OBSTACLES.barricade.width / 2);
+function collisionHalfWidth(barrier, playerHalfWidth) {
+  return playerHalfWidth + (barrier.halfWidth ?? OBSTACLES.barricade.width / 2);
 }
 
-export function barrierOverlapsCar(barrier, carX) {
+export function barrierOverlapsCar(barrier, carX, playerHalfWidth = WORLD.carCollisionHalfWidth) {
   const halfDepth = barrier.halfDepth ?? WORLD.barrierHalfDepth;
   return (
-    Math.abs(barrier.x - carX) < collisionHalfWidth(barrier) &&
+    Math.abs(barrier.x - carX) < collisionHalfWidth(barrier, playerHalfWidth) &&
     barrier.z + halfDepth > WORLD.carFrontZ &&
     barrier.z - halfDepth < WORLD.carRearZ
   );
 }
 
-export function barrierThreatensCar(barrier, carX, speed = WORLD.baseSpeed) {
+export function barrierThreatensCar(barrier, carX, speed = WORLD.baseSpeed, playerHalfWidth = WORLD.carCollisionHalfWidth) {
   const dx = Math.abs(barrier.x - carX);
   const halfDepth = barrier.halfDepth ?? WORLD.barrierHalfDepth;
   const maxZ = WORLD.carFrontZ - halfDepth;
   const minZ = maxZ - Math.max(1, speed * WORLD.closeCallWindowSeconds);
-  return barrier.z > minZ && barrier.z < maxZ && dx < collisionHalfWidth(barrier) + WORLD.closeCallThreatPad;
+  return barrier.z > minZ && barrier.z < maxZ && dx < collisionHalfWidth(barrier, playerHalfWidth) + WORLD.closeCallThreatPad;
 }
 
 export function barrierPassedCar(barrier) {

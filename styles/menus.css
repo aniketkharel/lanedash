@@ -1209,3 +1209,15 @@
 .streak-chip, .shield-chip, .heist-salvage { display: inline-flex; align-items: center; gap: 4px; }
 .streak-chip[hidden], .shield-chip[hidden] { display: none; }
 .settings-links .menu-button { display: flex; align-items: center; justify-content: center; gap: 6px; }
+
+.vehicle-model-options { display: grid; gap: 7px; }
+.vehicle-model-options .menu-button { display: grid; grid-template-columns: 34px 1fr; grid-template-rows: auto auto; column-gap: 9px; row-gap: 3px; text-align: left; padding: 9px 10px; min-height: 56px; align-items: center; }
+.vehicle-model-options .ui-symbol { grid-row: 1 / 3; justify-self: center; }
+.vehicle-model-options small { color: #b3c6cc; font-size: 11px; font-weight: 500; line-height: 1.15; }
+.vehicle-model-options .menu-button[aria-pressed="true"] { background: #29463f; border-color: #9ce9d4; color: #c5ffdf; }
+.vehicle-model-options .menu-button[aria-pressed="true"] small { color: #c5e5d9; }
+.chassis-mastery-row { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 7px; font-size: 12px; color: #c5d5d9; }
+.chassis-mastery-row strong { font-size: 11px; color: var(--cyan-soft); }
+@media (max-height: 620px) {
+  .garage-shell.sectioned-shell { gap: 4px; }
+}

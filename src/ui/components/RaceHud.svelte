@@ -50,7 +50,7 @@
           <span id="raidUpgrade" hidden={$heist.options.length > 0 || !$raid.upgrade}>{$raid.upgrade}</span>
           <span id="raidThreat" hidden={!$raid.threat}>{$raid.threat}</span>
           {#if $heist.enabled}<span class="heist-salvage"><Icon name="salvage" size={13} /> {$heist.salvage} AT RISK</span>{/if}
-          {#if $heist.challenge}<span class="heist-challenge">{$heist.challenge}</span>{/if}
+          {#if $heist.challenge}<span class="heist-challenge">{$heist.challenge}</span>{:else if $raid.chassisGoal && !$raid.threat && !$heist.options.length}<span class="chassis-goal">{$raid.chassisGoal}</span>{/if}
         </div>
         <div class="perk-track" id="perkTrack" hidden={!$perk.enabled}>
           <div class="perk-caption">

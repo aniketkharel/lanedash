@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
 import { graphicsPixelRatio } from '../src/render/quality.js';
 import { Input, bindActionButton } from '../src/ui/controllers/input.js';
-import { loadGraphicsQuality, saveGraphicsQuality, GRAPHICS_QUALITY_KEY, loadTouchSteering, TOUCH_KEY } from '../src/core/storage.js';
+import { loadGraphicsQuality, saveGraphicsQuality, GRAPHICS_QUALITY_KEY, loadVehicleModel, saveVehicleModel, VEHICLE_MODEL_KEY, loadTouchSteering, TOUCH_KEY } from '../src/core/storage.js';
 import { TOUCH_STEERING, WORLD, touchLanePixels } from '../src/core/config.js';
 import { DriftSteering } from '../src/game/steering.js';
 import { registerOffline, setupInstall } from '../src/ui/controllers/install.js';
@@ -55,6 +55,15 @@ assert.equal(graphicsPixelRatio('bad-value', 3), 2);
 
 const storage = new Map();
 globalThis.window = { localStorage: { getItem: (key) => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) }, addEventListener() {} };
+assert.equal(loadVehicleModel(), 'buggy');
+for (const model of ['quad', 'bike', 'buggy']) {
+  saveVehicleModel(model);
+  assert.equal(loadVehicleModel(), model);
+}
+saveVehicleModel('invalid');
+assert.equal(loadVehicleModel(), 'buggy');
+storage.set(VEHICLE_MODEL_KEY, 'invalid');
+assert.equal(loadVehicleModel(), 'buggy');
 assert.equal(loadGraphicsQuality(), 'balanced');
 for (const preset of ['performance', 'balanced', 'high']) {
   saveGraphicsQuality(preset);

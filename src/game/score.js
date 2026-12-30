@@ -80,8 +80,8 @@ export class RunScore {
     return points;
   }
 
-  addCloseCall(type = 'barricade', boosted = false) {
-    const points = this.scaled(ruleFor(type).closeCall * (boosted ? WORLD.boostScoreBonus : 1));
+  addCloseCall(type = 'barricade', boosted = false, bonus = 0) {
+    const points = this.scaled(ruleFor(type).closeCall * (boosted ? WORLD.boostScoreBonus : 1) * (1 + bonus));
     this.score += points;
     this.closeCalls += 1;
     return points;

@@ -1,4 +1,4 @@
-import { GRAPHICS_QUALITY, TOUCH_STEERING } from './config.js';
+import { GRAPHICS_QUALITY, TOUCH_STEERING, VEHICLE_MODELS } from './config.js';
 
 export const BEST_KEY = 'laneDash.best';
 export const MUTED_KEY = 'laneDash.muted';
@@ -9,6 +9,20 @@ export const PAINT_KEY = 'laneDash.paint';
 export const TOUCH_KEY = 'laneDash.touchSensitivity';
 export const HAPTICS_KEY = 'laneDash.haptics';
 export const GRAPHICS_QUALITY_KEY = 'scattershift.graphicsQuality';
+export const VEHICLE_MODEL_KEY = 'scattershift.vehicleModel';
+
+export function loadVehicleModel() {
+  try {
+    const value = window.localStorage.getItem(VEHICLE_MODEL_KEY);
+    if (Object.hasOwn(VEHICLE_MODELS, value)) return value;
+  } catch {}
+  return 'buggy';
+}
+
+export function saveVehicleModel(value) {
+  if (!Object.hasOwn(VEHICLE_MODELS, value)) return;
+  try { window.localStorage.setItem(VEHICLE_MODEL_KEY, value); } catch {}
+}
 
 export function loadGraphicsQuality() {
   try {
