@@ -104,7 +104,7 @@ for (const variant of Object.values(barrierAssets.variants)) {
   assert(Math.abs(bounds.min.y) < 0.001);
   assert(Math.abs(variant.halfWidth * 2 - rule.width) < 0.001);
   assert(Math.abs(variant.halfDepth * 2 - rule.depth) < 0.001);
-  if (['pursuer', 'truck', 'boss'].includes(variant.type)) {
+  if (['pursuer', 'truck', 'boss', 'weaver', 'seeker', 'sniper', 'ravager', 'harbinger'].includes(variant.type)) {
     assert(rule.width < WORLD.laneStep);
     assert(rule.height <= renderedCarHeight * 1.8);
     assert(rule.depth >= (carBounds.max.z - carBounds.min.z) * WORLD.carScale * 0.9, 'Enemy cars must have comparable proportions');
@@ -151,7 +151,7 @@ const pooled = [
   createAmmoInstance(createAmmoAssets()),
 ];
 assert.deepEqual(pooled.map(calls), [3, 2, 4, 4]);
-for (const kind of ['cargo', 'tyre', 'fuel', 'pursuer', 'truck', 'boss']) {
+for (const kind of ['cargo', 'tyre', 'fuel', 'pursuer', 'truck', 'boss', 'weaver', 'seeker', 'sniper', 'ravager', 'harbinger', 'debris']) {
   const variant = setBarrierVariant(pooled[0], barrierAssets, kind);
   assert.equal(calls(pooled[0]), 3);
   assert(variant.halfWidth > 0 && variant.halfDepth > 0);

@@ -111,7 +111,7 @@
       type="button"
       class={["fire-btn", { "has-ammo": $race.freeAmmo || $race.ammo > 0 }]}
       id="fireBtn" {@attach replayAnimation(effects, 'dry', 'dry')} {@attach immediateAction(() => actions.fire())}
-      aria-label={$race.freeAmmo ? "Fire round, free ammo during Fever" : $race.ammo > 0 ? `Fire round, ${$race.ammo} loaded` : "Fire round, empty magazine"}
+      aria-label={$race.freeAmmo ? "Fire round, free ammo active" : $race.ammo > 0 ? `Fire round, ${$race.ammo} loaded` : "Fire round, empty magazine"}
       title="Fire (F)"
     >
       <img class="ammo-perk-icon" src="./assets/icons/hud/ammo.svg" alt="" />

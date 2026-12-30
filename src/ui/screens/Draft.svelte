@@ -21,7 +21,9 @@
       {#each $draft.offers as offer (offer.id)}
         <button type="button" class="draft-choice" data-upgrade={offer.id} onclick={() => $draft.choose?.(offer.id)}>
           <span class="upgrade-symbol" aria-hidden="true">{offer.symbol}</span>
-          <span><strong>{offer.name} · LV {offer.level}</strong><small>{offer.detail}</small></span>
+          <span><strong>{offer.name} · LV {offer.level}</strong><small>{offer.detail}</small>
+            {#if offer.synergies?.length}<em class="synergy-hint">✦ SYNERGY · {offer.synergies.map(synergy => synergy.name).join(" + ")}</em>{/if}
+          </span>
         </button>
       {/each}
     </div>

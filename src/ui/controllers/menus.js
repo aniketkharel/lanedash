@@ -1,7 +1,7 @@
 import { CAR_PAINTS } from '../../core/config.js';
 import { masteryRank, masteryTarget } from '../../game/objectives.js';
 import { medalForScore } from '../../game/medals.js';
-import { VEHICLES } from '../../game/roguelite.js';
+import { EQUIPMENT, VEHICLES, WEAPONS } from '../../game/roguelite.js';
 
 const ROOT_SCREENS = ['title', 'pause', 'over'];
 const NAVIGATION = {
@@ -25,9 +25,14 @@ export class Menus {
     this.syncAudio();
     this.syncAutoFire();
     this.syncVehicles();
+    this.syncLoadout();
     this.syncHaptics();
     this.syncPaint();
     this.syncDaily();
+  }
+
+  uiSound(name) {
+    this.game.sfx?.[name]?.();
   }
 
   get screen() {
@@ -37,6 +42,7 @@ export class Menus {
   open(screen) {
     if (ROOT_SCREENS.includes(this.screen)) this.history.length = 0;
     this.history.push(this.screen);
+    this.uiSound('uiClick');
     this.show(screen);
   }
 
@@ -49,6 +55,7 @@ export class Menus {
     if (screen === 'garage') {
       this.syncPaint();
       this.syncVehicles();
+      this.syncLoadout();
     }
     if (screen === 'daily') this.syncDaily();
     if (screen === 'exit') this.game.exit();
@@ -56,6 +63,7 @@ export class Menus {
   }
 
   back() {
+    this.uiSound('uiClick');
     if (this.screen === 'exit') {
       this.home();
       return;
@@ -75,12 +83,25 @@ export class Menus {
   }
 
   syncAudio() {
-    const percent = Math.round(this.game.volume * 100);
-    this.ui.settings.patch({ volume: percent });
+    this.ui.settings.patch({
+      musicVolume: Math.round(this.game.musicVolume * 100),
+      effectsVolume: Math.round(this.game.effectsVolume * 100),
+      volume: Math.round(this.game.effectsVolume * 100),
+    });
   }
 
   syncAutoFire() {
     this.ui.settings.patch({ autoFire: this.game.autoFire });
+  }
+
+  setMusicVolume(percent) {
+    this.game.setMusicVolume(percent / 100);
+    this.syncAudio();
+  }
+
+  setEffectsVolume(percent) {
+    this.game.setEffectsVolume(percent / 100);
+    this.syncAudio();
   }
 
   setVolume(percent) {
@@ -89,6 +110,7 @@ export class Menus {
   }
 
   toggleAutoFire() {
+    this.uiSound('uiClick');
     this.game.setAutoFire(!this.game.autoFire);
     this.syncAutoFire();
   }
@@ -102,6 +124,7 @@ export class Menus {
   selectVehicle(id) {
     const vehicle = VEHICLES[id];
     const selected = this.game.selectVehicle(id);
+    this.uiSound(selected ? 'uiSelect' : 'uiError');
     this.syncVehicles();
     this.ui.garage.patch({
       vehicleHint: selected ? vehicle.ability : this.game.state !== 'title'
@@ -123,12 +146,63 @@ export class Menus {
     });
   }
 
+  selectWeapon(id) {
+    const weapon = WEAPONS[id];
+    if (!weapon) return;
+    const selected = this.game.selectWeapon(id);
+    this.uiSound(selected ? 'uiSelect' : 'uiError');
+    this.syncLoadout();
+    if (!selected) {
+      this.ui.garage.patch({
+        weaponHint: this.game.state !== 'title'
+          ? 'Choose your loadout before starting a raid.'
+          : `Need ${weapon.cost - this.game.garage.coins} more coins.`,
+      });
+    }
+  }
+
+  selectEquipment(id) {
+    const gear = EQUIPMENT[id];
+    if (!gear) return;
+    const selected = this.game.selectEquipment(id);
+    this.uiSound(selected ? 'uiSelect' : 'uiError');
+    this.syncLoadout();
+    if (!selected) {
+      this.ui.garage.patch({
+        gearHint: this.game.state !== 'title'
+          ? 'Choose your loadout before starting a raid.'
+          : `Need ${gear.cost - this.game.garage.coins} more coins.`,
+      });
+    }
+  }
+
+  syncLoadout() {
+    const garage = this.game.garage;
+    this.game.hud.updateGarage(garage);
+    this.ui.garage.patch({
+      weapons: Object.entries(WEAPONS).map(([id, weapon]) => ({
+        id, name: weapon.name, detail: weapon.detail,
+        selected: garage.selectedWeapon === id,
+        cost: garage.selectedWeapon === id ? 'EQUIPPED' : garage.ownedWeapons.has(id) ? 'EQUIP' : `${weapon.cost} COINS`,
+      })),
+      equipment: Object.entries(EQUIPMENT).map(([id, gear]) => ({
+        id, name: gear.name, detail: gear.detail,
+        selected: garage.selectedEquipment === id,
+        cost: garage.selectedEquipment === id ? 'EQUIPPED' : garage.ownedEquipment.has(id) ? 'EQUIP' : `${gear.cost} COINS`,
+      })),
+      weaponHint: WEAPONS[garage.selectedWeapon].detail,
+      gearHint: EQUIPMENT[garage.selectedEquipment].detail,
+    });
+  }
+
   selectPaint(id) {
     if (!this.game.isPaintUnlocked(id)) {
+      this.uiSound('uiError');
       this.syncPaint(id);
       return;
     }
     this.game.setPaint(id);
+    this.uiSound('uiSelect');
     this.syncPaint();
   }
 

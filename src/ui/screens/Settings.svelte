@@ -52,17 +52,32 @@
     <div class="menu-card settings-card">
       <div class="setting-row volume-row">
         <div class="setting-label">
-          <label for="volumeSlider">Volume</label
-          ><output id="volumeValue" for="volumeSlider">{$settings.volume}%</output>
+          <label for="musicSlider">Music</label
+          ><output id="musicValue" for="musicSlider">{$settings.musicVolume}%</output>
         </div>
         <input
           class="menu-range"
           type="range"
-          id="volumeSlider" oninput={(event) => actions.volume(Number(event.currentTarget.value))}
+          id="musicSlider" oninput={(event) => actions.music(Number(event.currentTarget.value))}
           min="0"
           max="100"
           step="5"
-          value={$settings.volume} style:--range-fill={`${$settings.volume}%`}
+          value={$settings.musicVolume} style:--range-fill={`${$settings.musicVolume}%`}
+        />
+      </div>
+      <div class="setting-row volume-row">
+        <div class="setting-label">
+          <label for="effectsSlider">Effects</label
+          ><output id="effectsValue" for="effectsSlider">{$settings.effectsVolume}%</output>
+        </div>
+        <input
+          class="menu-range"
+          type="range"
+          id="effectsSlider" oninput={(event) => actions.effects(Number(event.currentTarget.value))}
+          min="0"
+          max="100"
+          step="5"
+          value={$settings.effectsVolume} style:--range-fill={`${$settings.effectsVolume}%`}
         />
       </div>
       <div class="setting-row sound-row">

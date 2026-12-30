@@ -11,6 +11,7 @@ const MOTION = {
   barricade: { range: 10, arc: 0.4, spin: 5 },
   chevron: { range: 9, arc: 0.5, spin: 7 },
   roadblock: { range: 7, arc: 0.24, spin: 3 },
+  debris: { range: 6, arc: 0.5, spin: 10 },
 };
 
 function intact(barrier) {

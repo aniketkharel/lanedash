@@ -42,6 +42,8 @@ __pycache__/
 /desktop/*.zip
 /desktop/**/*.dmp
 /desktop/export_credentials.cfg
+/desktop/Sound FX Starter Pack Vol. 1
+/desktop/__MACOSX
 
 # Native prototype generated previews
 desktop/preview-test.png

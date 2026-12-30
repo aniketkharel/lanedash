@@ -19,6 +19,11 @@ const VARIANTS = {
   pursuer: { body: 0xf08b4f, roof: 0xffc08e },
   truck: { body: 0x9db88f, roof: 0xf2d69f },
   boss: { body: 0xe14b5e, roof: 0xff8b7c },
+  weaver: { body: 0x35c9c2, roof: 0xb9fff3 },
+  seeker: { body: 0x9b7bff, roof: 0xe6d7ff },
+  sniper: { body: 0x7c91c9, roof: 0xe8f0ff },
+  ravager: { body: 0x8b46c9, roof: 0xd9b4ff },
+  harbinger: { body: 0xd0a13e, roof: 0xffe2a0 },
 };
 
 // All four rigs share open wheels, a tubular chassis and visible suspension.
@@ -28,6 +33,11 @@ export function createBuggyParts(kind = 'player', { includeWheels = true } = {})
   const player = kind === 'player';
   const truck = kind === 'truck';
   const boss = kind === 'boss';
+  const weaver = kind === 'weaver';
+  const seeker = kind === 'seeker';
+  const sniper = kind === 'sniper';
+  const ravager = kind === 'ravager';
+  const harbinger = kind === 'harbinger';
   const parts = [];
 
   function add(geometry, color, { x = 0, y = 0, z = 0, rx = 0, rz = 0, slot, outline = true, threshold = 28 } = {}) {
@@ -165,7 +175,7 @@ export function createBuggyParts(kind = 'player', { includeWheels = true } = {})
   if (player) box(FRAME, 0.74, 0.22, 0.045, 0, BUGGY_RIG.plate.y, 2.19);
 
   // Small cage-mounted weapon; the heavy boss carries a larger rear-facing twin cannon.
-  if (!truck) {
+  if (!truck && !sniper && !harbinger) {
     box(FRAME, boss ? 0.79 : 0.59, 0.075, 0.56, 0, 1.45, 0.10);
     add(new THREE.CylinderGeometry(boss ? 0.32 : 0.23, boss ? 0.34 : 0.25, 0.105, 8), STEEL, { y: 1.53, z: 0.10 });
     box(DARK, boss ? 0.52 : 0.34, boss ? 0.29 : 0.17, 0.36, 0, boss ? 1.72 : 1.65, 0.04);
@@ -178,6 +188,50 @@ export function createBuggyParts(kind = 'player', { includeWheels = true } = {})
       rod([x, y, z + (boss ? -0.11 : 0.11)], [x, y, z], boss ? 0.12 : 0.075, DARK, 8);
       add(new THREE.CircleGeometry(boss ? 0.072 : 0.046, 8), INK_COLOR, { x, y, z: z + (boss ? 0.001 : -0.001), rx: boss ? 0 : Math.PI, outline: false });
     }
+  }
+  if (weaver) {
+    // Low rear wing and side fins read as a quick, fragile lane dancer.
+    box(STEEL, 0.98, 0.055, 0.22, 0, 1.36, 1.72);
+    for (const side of [-1, 1]) {
+      rod([side * 0.41, 1.28, 1.70], [side * 0.41, 1.48, 1.72], 0.045, palette.body);
+      box(palette.roof, 0.08, 0.18, 0.46, side * 0.57, 1.10, 0.72);
+    }
+  }
+  if (seeker) {
+    // Wide ram bar and searchlight make the lane-locking rammer obvious.
+    box(STEEL, 1.36, 0.17, 0.26, 0, 0.57, -2.18);
+    for (const side of [-1, 1]) rod([side * 0.50, 0.57, -2.18], [side * 0.40, 0.86, -1.96], 0.055, FRAME);
+    box(palette.roof, 0.50, 0.13, 0.30, 0, 1.83, 0.04);
+    box(COLORS.headlight, 0.18, 0.16, 0.08, 0, 1.83, -0.14, { outline: false });
+  }
+  if (ravager) {
+    // Wedge ram, twin horns and a low bonnet scoop mark the homing bruiser.
+    box(STEEL, 1.28, 0.22, 0.34, 0, 0.59, -2.16);
+    for (const side of [-1, 1]) {
+      rod([side * 0.52, 0.68, -2.06], [side * 0.66, 1.08, -2.46], 0.065, palette.roof, 6);
+      box(DARK, 0.22, 0.16, 0.62, side * 0.56, 1.16, 0.92);
+    }
+    box(palette.roof, 0.74, 0.10, 0.44, 0, 1.28, -1.22, { rx: -0.12 });
+  }
+  if (harbinger) {
+    // Twin artillery pods on the flanks sell the staggered crossfire pattern.
+    for (const side of [-1, 1]) {
+      box(DARK, 0.36, 0.38, 1.12, side * 0.60, 1.35, 0.34);
+      rod([side * 0.60, 1.42, -0.22], [side * 0.60, 1.42, -1.86], 0.08, STEEL, 8);
+      rod([side * 0.60, 1.42, -1.86], [side * 0.60, 1.42, -2.10], 0.115, palette.roof, 8);
+    }
+    box(FRAME, 0.84, 0.08, 0.62, 0, 1.55, 0.36);
+    box(palette.roof, 0.40, 0.12, 0.32, 0, 1.72, 0.28);
+  }
+  if (sniper) {
+    // Long rail cannon over a compact mount telegraphs the lane strike.
+    box(FRAME, 0.72, 0.075, 0.62, 0, 1.45, 0.10);
+    add(new THREE.CylinderGeometry(0.27, 0.29, 0.11, 8), STEEL, { y: 1.53, z: 0.10 });
+    box(DARK, 0.42, 0.24, 0.62, 0, 1.66, -0.08);
+    paint('roof', 0.30, 0.055, 0.50, 0, 1.80, -0.08);
+    rod([0, 1.66, -0.36], [0, 1.66, -2.36], 0.085, STEEL, 8);
+    rod([0, 1.66, -2.36], [0, 1.66, -2.66], 0.13, DARK, 8);
+    box(DARK, 0.20, 0.10, 0.20, 0, 1.84, -0.62);
   }
   return parts;
 }

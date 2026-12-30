@@ -3,6 +3,8 @@ import { TOUCH_STEERING } from './config.js';
 export const BEST_KEY = 'laneDash.best';
 export const MUTED_KEY = 'laneDash.muted';
 export const VOLUME_KEY = 'laneDash.volume';
+export const MUSIC_VOLUME_KEY = 'laneDash.musicVolume';
+export const EFFECTS_VOLUME_KEY = 'laneDash.effectsVolume';
 export const PAINT_KEY = 'laneDash.paint';
 export const TOUCH_KEY = 'laneDash.touchSensitivity';
 export const HAPTICS_KEY = 'laneDash.haptics';
@@ -91,6 +93,36 @@ export function saveVolume(value) {
   } catch {
     return;
   }
+}
+
+function loadChannelVolume(key, fallback) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw !== null) {
+      const value = Number(raw);
+      if (Number.isFinite(value) && value >= 0 && value <= 1) return value;
+    }
+    // Existing players had one shared volume control; start both channels there.
+    const legacy = Number(window.localStorage.getItem(VOLUME_KEY));
+    if (window.localStorage.getItem(VOLUME_KEY) !== null && Number.isFinite(legacy) && legacy >= 0 && legacy <= 1) return legacy;
+  } catch {}
+  return fallback;
+}
+
+export function loadMusicVolume() {
+  return loadChannelVolume(MUSIC_VOLUME_KEY, 0.25);
+}
+
+export function saveMusicVolume(value) {
+  try { window.localStorage.setItem(MUSIC_VOLUME_KEY, String(value)); } catch {}
+}
+
+export function loadEffectsVolume() {
+  return loadChannelVolume(EFFECTS_VOLUME_KEY, 0.35);
+}
+
+export function saveEffectsVolume(value) {
+  try { window.localStorage.setItem(EFFECTS_VOLUME_KEY, String(value)); } catch {}
 }
 
 export function loadPaint() {

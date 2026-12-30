@@ -166,6 +166,12 @@ export const OBSTACLES = {
   pursuer: { width: 1.68, height: 1.38, depth: 3.35, unlock: Infinity, pass: 12, closeCall: 30, smash: 90 },
   truck: { width: 1.9, height: 1.64, depth: 3.9, unlock: Infinity, pass: 15, closeCall: 35, smash: 150 },
   boss: { width: 2.05, height: 1.98, depth: 4.35, unlock: Infinity, pass: 20, closeCall: 45, smash: 300 },
+  weaver: { width: 1.52, height: 1.24, depth: 3.2, unlock: Infinity, pass: 10, closeCall: 25, smash: 70 },
+  seeker: { width: 1.72, height: 1.4, depth: 3.4, unlock: Infinity, pass: 13, closeCall: 32, smash: 100 },
+  sniper: { width: 1.66, height: 1.44, depth: 3.35, unlock: Infinity, pass: 12, closeCall: 28, smash: 85 },
+  ravager: { width: 1.78, height: 1.9, depth: 4.2, unlock: Infinity, pass: 22, closeCall: 48, smash: 320 },
+  harbinger: { width: 2.1, height: 2.0, depth: 4.4, unlock: Infinity, pass: 21, closeCall: 46, smash: 310 },
+  debris: { width: 1.4, height: 1.05, depth: 1.25, unlock: Infinity, pass: 6, closeCall: 15, smash: 25 },
 };
 
 export const STYLE = {

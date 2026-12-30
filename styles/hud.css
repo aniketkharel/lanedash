@@ -1061,3 +1061,63 @@
   .hud-bottom .speed-chip .speed-readout b { font-size: 11px; }
   .hud-bottom .speed-chip .speed-readout small { font-size: 6.5px; }
 }
+
+/* Biome weather layer (Svelte WeatherLayer): soft CSS streak particles, no JS frame work. */
+.weather-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  display: none;
+  pointer-events: none;
+  overflow: hidden;
+  filter: blur(1px);
+}
+.stage[data-state="playing"] .weather-layer,
+.stage[data-state="paused"] .weather-layer,
+.stage[data-state="draft"] .weather-layer { display: block; opacity: 0.58; }
+.stage[data-state="paused"] .weather-layer,
+.stage[data-state="draft"] .weather-layer { opacity: 0.24; }
+
+/* Frostline: pale ice streaks drifting diagonally down. */
+.weather-layer[data-weather="snow"] {
+  background-image:
+    radial-gradient(ellipse 0.45px 4px at 50% 50%, rgba(240, 252, 255, 0.9) 0 55%, transparent 78%),
+    radial-gradient(ellipse 0.55px 5.5px at 50% 50%, rgba(166, 226, 255, 0.58) 0 55%, transparent 78%);
+  background-size: 92px 132px, 192px 242px;
+  transform: rotate(5deg) scale(1.14);
+  animation: weather-snow 7s linear infinite;
+}
+/* Cinder Rift: warm ember streaks rising through the ash. */
+.weather-layer[data-weather="ash"] {
+  background-image:
+    radial-gradient(ellipse 0.45px 3.5px at 50% 50%, rgba(255, 146, 72, 0.84) 0 55%, transparent 78%),
+    radial-gradient(ellipse 0.55px 4.5px at 50% 50%, rgba(255, 205, 115, 0.54) 0 55%, transparent 78%);
+  background-size: 106px 122px, 206px 230px;
+  transform: rotate(12deg) scale(1.18);
+  animation: weather-ash 8.5s linear infinite;
+}
+/* Scrap Wasteland: long sand streaks skimming sideways through the dust haze. */
+.weather-layer[data-weather="dust"] {
+  background-image:
+    linear-gradient(180deg, rgba(255, 205, 150, 0.12), transparent 55%),
+    radial-gradient(ellipse 4px 0.45px at 50% 50%, rgba(255, 232, 190, 0.54) 0 55%, transparent 78%),
+    radial-gradient(ellipse 5.5px 0.55px at 50% 50%, rgba(255, 198, 132, 0.36) 0 55%, transparent 78%);
+  background-size: 100% 100%, 134px 102px, 242px 174px;
+  transform: rotate(-8deg) scale(1.2);
+  animation: weather-dust 9.5s linear infinite;
+}
+@keyframes weather-snow {
+  from { background-position: 0 0, 0 0; }
+  to { background-position: 0 132px, 0 242px; }
+}
+@keyframes weather-ash {
+  from { background-position: 0 0, 22px 0; }
+  to { background-position: 0 -122px, 22px -230px; }
+}
+@keyframes weather-dust {
+  from { background-position: 0 0, 0 0, 0 0; }
+  to { background-position: 0 0, 134px 0, 242px 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .weather-layer { animation: none !important; }
+}

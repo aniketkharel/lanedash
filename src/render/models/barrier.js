@@ -6,6 +6,7 @@ import { createChevronGeometry } from './chevron.js';
 import { createRoadblockGeometry } from './roadblock.js';
 import { createCargoGeometry, createFuelGeometry, createTyreGeometry } from './chainProps.js';
 import { createRaiderGeometry } from './raider.js';
+import { createDebrisGeometry } from './debris.js';
 import { getShadowGeometry, getShadowMaterial, getVertexToonMaterial } from './shared.js';
 import { createInkGeometry, createInkMesh } from '../ink.js';
 
@@ -41,6 +42,12 @@ export function createBarrierAssets() {
       pursuer: prepareVariant(createRaiderGeometry('pursuer'), 'pursuer'),
       truck: prepareVariant(createRaiderGeometry('truck'), 'truck'),
       boss: prepareVariant(createRaiderGeometry('boss'), 'boss'),
+      weaver: prepareVariant(createRaiderGeometry('weaver'), 'weaver'),
+      seeker: prepareVariant(createRaiderGeometry('seeker'), 'seeker'),
+      sniper: prepareVariant(createRaiderGeometry('sniper'), 'sniper'),
+      ravager: prepareVariant(createRaiderGeometry('ravager'), 'ravager'),
+      harbinger: prepareVariant(createRaiderGeometry('harbinger'), 'harbinger'),
+      debris: prepareVariant(createDebrisGeometry(), 'debris'),
     },
     fillMaterial: getVertexToonMaterial(),
     shadowGeometry: getShadowGeometry(),

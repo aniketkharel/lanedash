@@ -5,6 +5,23 @@ export function dailyDateKey(date = new Date()) {
   return date.toISOString().slice(0, 10);
 }
 
+export const STREAK_REWARD_EVERY = 3;
+export const STREAK_REWARD_COINS = 25;
+
+function previousDateKey(key) {
+  const date = new Date(`${key}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return dailyDateKey(date);
+}
+
+function carryStreak(saved, date) {
+  let streak = saved && Number.isFinite(saved.streak) ? Math.max(0, Math.floor(saved.streak)) : 0;
+  const bestStreak = saved && Number.isFinite(saved.bestStreak) ? Math.max(streak, Math.floor(saved.bestStreak)) : streak;
+  const lastStreakDate = saved && typeof saved.lastStreakDate === 'string' ? saved.lastStreakDate : '';
+  if (lastStreakDate && lastStreakDate !== date && lastStreakDate !== previousDateKey(date)) streak = 0;
+  return { streak, bestStreak, lastStreakDate };
+}
+
 export function dailySeedFor(key) {
   let hash = 2166136261;
   for (let i = 0; i < key.length; i += 1) {
@@ -83,6 +100,11 @@ export class DailyChallenges {
         saved.goals = goals;
         saveDailyState(saved);
       }
+      const carried = carryStreak(saved, date);
+      if (saved.streak !== carried.streak || saved.bestStreak !== carried.bestStreak || saved.lastStreakDate !== carried.lastStreakDate) {
+        Object.assign(saved, carried);
+        saveDailyState(saved);
+      }
       this.state = saved;
       return saved;
     }
@@ -92,6 +114,7 @@ export class DailyChallenges {
       seed,
       goals: pickDailyGoals(seed, date),
       bestScore: 0,
+      ...carryStreak(saved, date),
     };
     this.state = state;
     saveDailyState(state);
@@ -152,9 +175,31 @@ export class DailyChallenges {
     return { best: this.state.bestScore, previous: this.state.bestScore, isNewBest: false };
   }
 
+  recordDailyRun(expectedDate = null) {
+    this.state = this.ensureState();
+    const date = this.state.date;
+    const empty = { streak: this.state.streak ?? 0, bestStreak: this.state.bestStreak ?? 0, reward: 0, increased: false };
+    if (expectedDate && date !== expectedDate) return empty;
+    if (this.state.lastStreakDate === date) return empty;
+    const consecutive = this.state.lastStreakDate === previousDateKey(date);
+    this.state.streak = consecutive ? (this.state.streak ?? 0) + 1 : 1;
+    this.state.lastStreakDate = date;
+    this.state.bestStreak = Math.max(this.state.bestStreak ?? 0, this.state.streak);
+    const reward = this.state.streak % STREAK_REWARD_EVERY === 0 ? STREAK_REWARD_COINS : 0;
+    saveDailyState(this.state);
+    return { streak: this.state.streak, bestStreak: this.state.bestStreak, reward, increased: true };
+  }
+
   goalsForDisplay() {
     const state = this.refresh();
     const done = state.goals.filter((goal) => goal.done).length;
-    return { date: state.date, seed: state.seed, bestScore: state.bestScore, done, goals: state.goals.map((goal) => ({ ...goal })) };
+    const streak = state.streak ?? 0;
+    const milestone = streak > 0 && streak % STREAK_REWARD_EVERY === 0 && state.lastStreakDate === state.date;
+    const streakNext = milestone ? STREAK_REWARD_EVERY : STREAK_REWARD_EVERY - (streak % STREAK_REWARD_EVERY);
+    return {
+      date: state.date, seed: state.seed, bestScore: state.bestScore, done,
+      streak, bestStreak: state.bestStreak ?? 0, streakNext, streakReward: STREAK_REWARD_COINS,
+      goals: state.goals.map((goal) => ({ ...goal })),
+    };
   }
 }

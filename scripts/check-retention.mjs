@@ -2,13 +2,23 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { CAR_PAINTS, WORLD } from '../src/core/config.js';
-import { loadProfile } from '../src/core/storage.js';
+import { loadProfile, loadMusicVolume, loadEffectsVolume, loadVolume, saveMusicVolume, saveEffectsVolume } from '../src/core/storage.js';
 import { DailyChallenges, dailyDateKey, dailySeedFor } from '../src/game/daily.js';
 import { masteryRank, masteryTarget, RunObjective } from '../src/game/objectives.js';
 import { WaveDirector } from '../src/game/waveDirector.js';
 import { mulberry32 } from '../src/core/utils.js';
 import { Haptics } from '../src/ui/controllers/haptics.js';
+import { SFX_SPRITE } from '../src/audio/sfxManifest.js';
+import { stat } from 'node:fs/promises';
 
+
+const sfxStat = await stat(new URL('../public/audio/sfx.mp3', import.meta.url));
+assert(sfxStat.size < 180 * 1024, 'SFX sprite must stay compact for the PWA cache');
+assert(Object.keys(SFX_SPRITE.clips).length >= 25, 'SFX sprite should cover the main game and biome cues');
+for (const [name, clip] of Object.entries(SFX_SPRITE.clips)) {
+  assert(clip.duration >= 0.1 && clip.duration <= 1.5, `Unexpected trim duration for ${name}`);
+  assert(clip.start >= 0, `Invalid sprite offset for ${name}`);
+}
 
 const data = new Map();
 const documentEvents = {};
@@ -34,6 +44,16 @@ Object.defineProperty(globalThis, 'navigator', {
 
 // Existing saved profiles migrate without losing unlocks, medals, or scores.
 data.set('laneDash.profile', JSON.stringify({ closeCalls: 13, unlocked: ['mint', 'ember'], medals: { endless: { standard: 'gold' }, retired: { standard: 'silver' } } }));
+// Legacy single volume migrates into independent music and effects channels.
+data.set('laneDash.volume', '0.4');
+assert.equal(loadVolume(), 0.4);
+assert.equal(loadMusicVolume(), 0.4);
+assert.equal(loadEffectsVolume(), 0.4);
+saveMusicVolume(0.25);
+saveEffectsVolume(0.7);
+assert.equal(loadMusicVolume(), 0.25);
+assert.equal(loadEffectsVolume(), 0.7);
+
 const migrated = loadProfile();
 assert.equal(migrated.objectiveRuns, 0);
 assert.equal(migrated.objectivesCompleted, 0);
@@ -99,6 +119,27 @@ assert(daily.recordDailyScore(9999, firstDate).expired);
 assert.equal(daily.bestScore, 0);
 assert.notEqual(daily.seed, firstSeed);
 assert.deepEqual(daily.recordRun({ coins: 999 }, firstDate), []);
+
+const dailyBeforeStreak = data.get('laneDash.daily');
+data.delete('laneDash.daily');
+let streakNow = new Date('2027-01-10T12:00:00Z');
+const streakDaily = new DailyChallenges(() => streakNow);
+assert.equal(streakDaily.goalsForDisplay().streak, 0);
+let streakStep = streakDaily.recordDailyRun();
+assert.equal(streakStep.streak, 1);
+assert.equal(streakStep.reward, 0);
+assert.equal(streakDaily.recordDailyRun().increased, false, 'One streak step per UTC day');
+streakNow = new Date('2027-01-11T12:00:00Z');
+assert.equal(streakDaily.recordDailyRun().streak, 2);
+streakNow = new Date('2027-01-12T12:00:00Z');
+streakStep = streakDaily.recordDailyRun();
+assert.equal(streakStep.streak, 3);
+assert.equal(streakStep.reward, 25, 'Three-day streak pays the milestone reward');
+assert.equal(streakDaily.goalsForDisplay().bestStreak, 3);
+streakNow = new Date('2027-01-14T12:00:00Z');
+streakStep = streakDaily.recordDailyRun();
+assert.equal(streakStep.streak, 1, 'Missing a day resets the streak');
+if (dailyBeforeStreak === undefined) data.delete('laneDash.daily'); else data.set('laneDash.daily', dailyBeforeStreak);
 
 const seed = daily.seed;
 const left = new WaveDirector(mulberry32(seed), { fixedPickups: true });
@@ -263,7 +304,7 @@ console.log('Passed Scattershift wave reachability, projectile chains, hit cap, 
 
 // Raid progression and mechanics through the real Game entry points.
 const { GarageProgress, RogueRun, VEHICLES, RAID_SECONDS } = await import('../src/game/roguelite.js');
-const { planRaidEncounter, resetRaidBarrier, updatePursuer } = await import('../src/game/raidThreats.js');
+const { advanceBossAttack, isBossType, planRaidEncounter, RAIDER_TYPES, resetRaidBarrier, updatePursuer, updateSeeker, updateWeaver } = await import('../src/game/raidThreats.js');
 const garage = new GarageProgress(window.localStorage);
 const startingGarageCoins = garage.coins;
 garage.deposit(500);
@@ -290,6 +331,12 @@ game.setAutoFire(false);
 game.selectVehicle('outlaw');
 game.startRun();
 game.nextWaveTravel = Infinity;
+game.setMusicVolume(0.3);
+game.setEffectsVolume(0.65);
+assert.equal(game.musicVolume, 0.3);
+assert.equal(game.effectsVolume, 0.65);
+assert.equal(loadMusicVolume(), 0.3);
+assert.equal(loadEffectsVolume(), 0.65);
 assert.equal(game.ammo, 3);
 game.runTime = 7.99;
 game.updatePlaying(0.02);
@@ -302,13 +349,14 @@ for (const id of ['domino', 'blackHole', 'ricochet', 'jackpot', 'ghostDrive', 'a
   game.state = 'draft';
   assert(game.chooseUpgrade(id));
 }
-assert.equal(game.chains.maxHits, 6);
-assert.equal(game.chains.fuelRange, 12);
+assert.equal(game.chains.maxHits, 7, 'Domino plus Vortex adds a third base link');
+assert.equal(game.chains.fuelRange, 16, 'Black Hole plus Vortex widens the fuel pull');
+assert.equal(game.rogue.activeSynergies().length, 5, 'All six upgrades unlock every synergy pair');
 assert.equal(game.rogue.level('jackpot'), 1);
 game.rogue.offers = ['domino'];
 game.state = 'draft';
 game.chooseUpgrade('domino');
-assert.equal(game.chains.maxHits, 8);
+assert.equal(game.chains.maxHits, 9);
 
 // Fuel can pull hazards from two lanes away and earn garage coins through Jackpot.
 const fuel = game.spawnBarrier(0, -70, 'fuel');
@@ -352,6 +400,83 @@ const beforeAmmo = game.ammo;
 game.updateRaidCombat();
 assert.equal(game.ammo, beforeAmmo - 1);
 game.setAutoFire(false);
+
+// Synergy effects use the live combat loop.
+game.startRun();
+game.nextWaveTravel = Infinity;
+game.rogue.levels.afterburn = 1;
+game.rogue.levels.ghostDrive = 1;
+game.nitro.tryActivate();
+game.rogue.phaseTimer = 0;
+const phaseBurned = game.spawnBarrier(1, 0, 'cone');
+assert(!game.updateBarriers(1 / 60, 0, true), 'Phase Burn phases through hazards during nitro');
+assert(phaseBurned.ghost);
+game.nitro.abort();
+game.rogue.phaseTimer = 2;
+game.rogue.levels.ricochet = 1;
+game.ammo = 2;
+game.fireRound();
+assert.equal(game.ammo, 2, 'Wraith Rounds fire for free while phasing');
+game.rogue.levels.jackpot = 1;
+game.rogue.phaseTimer = 0;
+game.nitro.charges = 1;
+assert(game.nitro.tryActivate());
+game.rogue.wallet = 0;
+const goldTarget = game.spawnBarrier(0, -20, 'cone');
+game.smashBarrier(goldTarget);
+assert.equal(game.rogue.wallet, 2, 'Gold Rush pays extra coins for boosted smashes');
+game.nitro.abort();
+game.startRun();
+game.nextWaveTravel = Infinity;
+game.rogue.levels.ricochet = 1;
+game.rogue.levels.jackpot = 1;
+game.spawnBarrier(1, -22, 'cone');
+game.spawnBarrier(2, -44, 'cargo');
+game.fireRound();
+let trickCoins = 0;
+for (let frame = 0; frame < 65; frame += 1) {
+  game.updatePlaying(1 / 60);
+  trickCoins = Math.max(trickCoins, game.rogue.wallet);
+}
+assert(trickCoins >= 2, 'Trick Shot pays coins for ricochet bounces');
+
+// New raiders are scheduled and steer smoothly.
+const scheduled = new RogueRun();
+scheduled.reset(true);
+for (const [time, kind] of [[14, 'pursuer'], [18, 'weaver'], [22, 'truck'], [28, 'seeker'], [38, 'sniper'], [55, 'boss']]) {
+  const plan = { barriers: [{ lane: 0, z: -100, kind: 'cone' }], coinLane: 1, freeLanes: [1, 2] };
+  planRaidEncounter(scheduled, plan, time);
+  assert.equal(plan.barriers[0].kind, kind, `Expected ${kind} encounter at ${time}s`);
+}
+const weave = { type: 'weaver', active: true, x: 0, homeX: 0, z: -60, root: null };
+resetRaidBarrier(weave, { nextBoss: 55 });
+let lastWeaverX = weave.x;
+for (let frame = 0; frame < 240; frame += 1) {
+  updateWeaver(weave, 1 / 60);
+  assert(Math.abs(weave.x) <= WORLD.laneStep + 0.001);
+  assert(Math.abs(weave.x - lastWeaverX) <= 0.06, 'Weavers move smoothly across lanes');
+  lastWeaverX = weave.x;
+}
+const seeker = { type: 'seeker', active: true, x: WORLD.lanes[0], homeX: WORLD.lanes[0], z: -70, root: null };
+resetRaidBarrier(seeker, { nextBoss: 55 });
+let lastSeekerX = seeker.x;
+for (let frame = 0; frame < 240; frame += 1) {
+  updateSeeker(seeker, 1 / 60, WORLD.lanes[2]);
+  assert(Math.abs(seeker.x - lastSeekerX) <= 0.06, 'Seekers steer with capped lane speed');
+  lastSeekerX = seeker.x;
+}
+assert(Math.abs(seeker.x - WORLD.lanes[2]) < 0.25, 'Seekers line up with the player lane');
+const sniperRun = new RogueRun();
+sniperRun.reset(true);
+sniperRun.sniperCooldown = 0;
+const sniper = { type: 'sniper', active: true, hit: false, passed: false, x: WORLD.lanes[0], z: -40 };
+const sniperRun2 = new RogueRun();
+const sniperSpawns = [];
+for (let frame = 0; frame < 80; frame += 1) {
+  advanceBossAttack(sniperRun, [sniper], 1 / 60, 2, (lane, z, kind) => sniperSpawns.push({ lane, z, kind }));
+}
+assert.equal(sniperSpawns.length, 1, 'Snipers telegraph and drop a single lane strike');
+assert.deepEqual(sniperSpawns[0], { lane: 2, z: -30, kind: 'roadblock' });
 
 // All vehicle abilities apply at the run entry point.
 game.state = 'paused';
@@ -419,6 +544,181 @@ assert(!game.vehicleKit.mesh.visible);
 assert.equal(scene.scene.children.length, initialObjects);
 console.log('Passed raid upgrade pause, stacking, all vehicle abilities, ricochet, fuel pull, armour, phase, afterburn, auto fire, encounters, extraction and persistent garage wallet.');
 
+// Weapons, equipment, multi-phase bosses, biomes and environmental hazards.
+const { EQUIPMENT, WEAPONS } = await import('../src/game/roguelite.js');
+const { applyBiomeTheme, BIOMES, biomeForSeed } = await import('../src/game/biomes.js');
+const { BOSS_TYPES } = await import('../src/game/raidThreats.js');
+assert.equal(biomeForSeed(0), 'wasteland');
+assert.equal(biomeForSeed(1), 'frost');
+assert.equal(biomeForSeed(2), 'ember');
+const dayTheme = { sky1: 0x1d5fc9, sky2: 0x2f7fde, sky3: 0x4fa6ee, sky4: 0x7fc8f7, sky5: 0xb3e0fb, sky6: 0xfff0cf };
+const frostTheme = applyBiomeTheme(dayTheme, 'frost');
+assert.notEqual(frostTheme.sky1, dayTheme.sky1, 'Biomes recolour the sky theme');
+assert.equal(BIOMES.frost.hazard, 'ice');
+assert.equal(BIOMES.ember.weather, 'ash');
+
+const gearStore = new Map();
+const gearStorage = { getItem: key => gearStore.get(key) ?? null, setItem: (key, value) => gearStore.set(key, value) };
+const gearGarage = new GarageProgress(gearStorage);
+gearGarage.deposit(500);
+assert(gearGarage.selectWeapon('repeater'));
+assert(gearGarage.selectWeapon('railgun'));
+assert(gearGarage.selectEquipment('shieldCell'));
+assert(gearGarage.selectEquipment('auxNitro'));
+assert(gearGarage.selectEquipment('salvageClaw'));
+const gearReload = new GarageProgress(gearStorage);
+assert.equal(gearReload.selectedWeapon, 'railgun');
+assert.equal(gearReload.selectedEquipment, 'salvageClaw');
+assert(gearReload.selectEquipment('auxNitro'));
+assert.equal(gearReload.ownedWeapons.size, 3);
+assert.equal(gearReload.ownedEquipment.size, 4);
+assert.equal(gearReload.coins, 500 - WEAPONS.repeater.cost - WEAPONS.railgun.cost - EQUIPMENT.shieldCell.cost - EQUIPMENT.auxNitro.cost - EQUIPMENT.salvageClaw.cost);
+
+const originalGarage = game.garage;
+game.garage = gearReload;
+game.enterTitle();
+game.selectVehicle('outlaw');
+game.setAutoFire(false);
+game.startRun();
+game.nextWaveTravel = Infinity;
+assert.equal(game.weapon, 'railgun');
+assert.equal(game.equipment, 'auxNitro');
+assert.equal(game.ammo, 3);
+assert.equal(game.nitro.charges, 2, 'Aux Nitro adds a starting charge');
+const heavyTruck = game.spawnBarrier(1, -24, 'truck');
+game.fireRound();
+for (let frame = 0; frame < 60 && heavyTruck.health === 3; frame += 1) game.updatePlaying(1 / 60);
+assert.equal(heavyTruck.health, 1, 'Rail Slug deals two damage');
+
+assert(gearReload.selectWeapon('repeater'));
+assert(gearReload.selectEquipment('shieldCell'));
+game.startRun();
+game.nextWaveTravel = Infinity;
+assert.equal(game.weapon, 'repeater');
+assert.equal(game.equipment, 'shieldCell');
+assert.equal(game.ammo, 4, 'Pulse Repeater adds a starting round');
+assert.equal(game.scoring.shieldCharges, 1, 'Shield Cell adds a starting shield');
+assert.equal(game.nitro.charges, 1, 'Stock nitro without Aux Nitro');
+
+assert(gearReload.selectEquipment('salvageClaw'));
+game.startRun();
+game.nextWaveTravel = Infinity;
+game.rogue.wallet = 0;
+const salvageCone = game.spawnBarrier(0, -20, 'cone');
+game.smashBarrier(salvageCone);
+assert.equal(game.rogue.wallet, 1, 'Salvage Claw pays a coin per smash');
+
+// Daily runs keep the standard loadout.
+game.startDailyRun();
+assert.equal(game.weapon, 'standard');
+assert.equal(game.equipment, 'stock');
+
+// Boss archetypes cycle and enter phase two at half health.
+const bossSchedule = new RogueRun();
+bossSchedule.reset(true);
+for (const [time, kind] of [[55, 'boss'], [100, 'ravager'], [145, 'harbinger'], [190, 'boss']]) {
+  const plan = { barriers: [{ lane: 0, z: -100, kind: 'cone' }], coinLane: 1, freeLanes: [1, 2] };
+  planRaidEncounter(bossSchedule, plan, time);
+  assert.equal(plan.barriers[0].kind, kind, `Expected ${kind} boss at ${time}s`);
+  bossSchedule.bossActive = false;
+}
+assert.equal(BOSS_TYPES.length, 3);
+
+game.enterTitle();
+game.garage = originalGarage;
+game.selectVehicle('outlaw');
+game.setAutoFire(false);
+game.startRun();
+game.nextWaveTravel = Infinity;
+const bulwark = game.spawnBarrier(1, -40, 'boss');
+game.rogue.bossActive = true;
+game.rogue.bossAttackCooldown = 0;
+game.rogue.warningLane = -1;
+game.rogue.warningLanes = [];
+bulwark.health = 3;
+game.damageRaider(bulwark);
+assert.equal(bulwark.phase, 2, 'Bulwark enters phase two at half health');
+assert.equal(bulwark.health, 2);
+const bossSpawns = [];
+const spawnBossHazard = (lane, z, kind) => bossSpawns.push({ lane, z, kind });
+advanceBossAttack(game.rogue, game.barriers, 0.016, 1, spawnBossHazard);
+assert.equal(game.rogue.warningLanes.length, 2, 'Phase-two Bulwark telegraphs a twin-lane volley');
+advanceBossAttack(game.rogue, game.barriers, 1.1, 1, spawnBossHazard);
+assert.equal(bossSpawns.length, 2);
+assert(bossSpawns.every((item) => item.kind === 'tyre'), 'Phase-two Bulwark launches twin tyres');
+
+bulwark.active = false;
+const ravager = game.spawnBarrier(0, -50, 'ravager');
+ravager.phase = 2;
+ravager.trailCooldown = 0.01;
+game.rogue.bossActive = true;
+game.rogue.warningLane = -1;
+game.rogue.warningLanes = [];
+const ravagerSpawns = [];
+advanceBossAttack(game.rogue, game.barriers, 0.02, 0, (lane, z, kind) => ravagerSpawns.push({ lane, z, kind }));
+assert.equal(ravagerSpawns[0].kind, 'fuel', 'Phase-two Ravager leaves a fuel trail');
+ravager.active = false;
+
+// Biome-specific hazards and reactive roadside tanks.
+game.startRun();
+game.nextWaveTravel = Infinity;
+game.biomeId = 'wasteland';
+game.env.hazardAt = 0;
+game.updatePlaying(1 / 60);
+assert(game.env.debris.active, 'Wasteland schedules falling debris');
+game.env.debris.timer = 0;
+game.updatePlaying(1 / 60);
+const fallingDebris = game.barriers.find((barrier) => barrier.active && barrier.type === 'debris');
+assert(fallingDebris, 'Falling debris spawns a smashable rock');
+assert(fallingDebris.drop > 0, 'Debris drops in from above');
+
+game.startRun();
+game.nextWaveTravel = Infinity;
+game.biomeId = 'frost';
+game.env.hazardAt = 0;
+game.updatePlaying(1 / 60);
+const iceZone = game.env.ice.find((zone) => zone.active);
+assert(iceZone, 'Frost schedules a black ice patch');
+iceZone.z = 0;
+game.steering.x = WORLD.lanes[iceZone.lane];
+game.updateEnvironment(1 / 60, 0);
+assert(game.env.slipTime > 0, 'Driving over ice starts a low-grip slide');
+game.updateCar(1 / 60);
+assert(game.steering.traction < 1, 'Black ice lowers steering traction');
+
+game.startRun();
+game.nextWaveTravel = Infinity;
+game.biomeId = 'ember';
+game.env.hazardAt = 0;
+game.updatePlaying(1 / 60);
+const geyser = game.env.geysers.find((zone) => zone.active);
+assert(geyser, 'Ember schedules a magma vent');
+geyser.lane = 1;
+geyser.z = 0;
+geyser.armed = true;
+geyser.fuse = 0.01;
+game.steering.x = WORLD.lanes[1];
+game.updateEnvironment(0.05, 0);
+assert.equal(game.state, 'over', 'An erupting magma vent wipes out an unshielded car');
+
+game.startRun();
+game.nextWaveTravel = Infinity;
+game.rogue.wallet = 0;
+game.scoring.score = 0;
+assert(game.nitro.tryActivate());
+game.env.nextTankTravel = 0;
+game.updateEnvironment(1 / 60, 0);
+const tank = game.env.tanks.find((item) => item.active);
+assert(tank, 'Reactive roadside tank spawns outside the lanes');
+tank.z = 0;
+const tankCone = game.spawnBarrier(0, -2, 'cone');
+game.updateEnvironment(1 / 60, 0);
+assert(!tank.active && tank.reacted, 'Boosting past a tank detonates it');
+assert(tankCone.hit, 'Roadside blast smashes hazards in the adjacent lane');
+assert(game.rogue.wallet >= 2 && game.scoring.score > 0, 'Roadside blasts pay coins and score');
+game.nitro.abort();
+game.enterTitle();
+
 // Long-run smoke test: a lane-following test driver uses the same steering,
 // pickups, weapon cooldowns, collision and draft choices as a normal run.
 game.enterTitle();
@@ -440,18 +740,44 @@ for (const seed of [19, 48, 91]) {
     }
     if (game.state !== 'playing') break;
     for (const barrier of game.barriers) {
-      if (barrier.active && ['pursuer', 'truck', 'boss'].includes(barrier.type)) seen.add(barrier.type);
+      if (barrier.active && RAIDER_TYPES.includes(barrier.type)) seen.add(barrier.type);
     }
     if (previousWarning < 0 && game.rogue.warningLane >= 0) attacks += 1;
     previousWarning = game.rogue.warningLane;
-    const boss = game.barriers.find(barrier => barrier.active && !barrier.hit && !barrier.passed && barrier.type === 'boss');
-    const scores = WORLD.lanes.map(x => -Math.abs(x - game.steering.x) * 0.3);
+    const boss = game.barriers.find(barrier => barrier.active && !barrier.hit && !barrier.passed && isBossType(barrier.type));
+    const reaction = Math.max(22, game.speed * 0.85);
+    const currentLane = WORLD.lanes.reduce((best, x, index) => (
+      Math.abs(x - game.steering.x) < Math.abs(WORLD.lanes[best] - game.steering.x) ? index : best
+    ), 0);
+    const scores = WORLD.lanes.map(x => -Math.abs(x - game.steering.x) * 0.8);
     for (let lane = 0; lane < WORLD.lanes.length; lane += 1) {
       const x = WORLD.lanes[lane];
+      let danger = 0;
       for (const barrier of game.barriers) {
-        if (!barrier.active || barrier.hit || barrier.ghost || barrier.pursuit || barrier.passed || Math.abs(barrier.x - x) > 1.15) continue;
-        if (barrier.z > -Math.max(14, game.speed * 0.59) && barrier.z < 4) scores[lane] -= 1000;
-        else if (barrier.z > -45 && barrier.z < 0) scores[lane] -= 3;
+        if (!barrier.active || barrier.hit || barrier.ghost || barrier.pursuit || barrier.passed) continue;
+        if (barrier.z < -60 || barrier.z > 4) continue;
+        const moving = barrier.type === 'seeker' || barrier.type === 'weaver' || barrier.type === 'ravager';
+        const targets = [barrier.x];
+        if (barrier.type === 'seeker' || barrier.type === 'ravager') {
+          if (barrier.seekLane !== undefined) targets.push(barrier.seekLane);
+          targets.push(barrier.x + (barrier.seekVX ?? 0) * 0.6);
+        } else if (barrier.type === 'weaver') {
+          targets.push(WORLD.lanes[barrier.weaveLane ?? 1]);
+          targets.push(barrier.x + (barrier.weaveVX ?? 0) * 0.6);
+        }
+        for (const targetX of targets) {
+          if (Math.abs(targetX - x) > (barrier.type === 'ravager' ? 1.75 : 1.4)) continue;
+          if (barrier.z > -reaction && barrier.z < 4) {
+            danger = Math.max(danger, 1000 + 7000 / (1 + Math.max(0, -barrier.z)));
+          } else if (barrier.z > -55 && barrier.z < 0) scores[lane] -= moving ? 12 : 3;
+        }
+      }
+      if (danger) scores[lane] -= danger;
+      if (game.env) {
+        for (const zone of game.env.geysers) {
+          if (zone.active && zone.lane === lane && zone.z > -55 && zone.z < 8) scores[lane] -= zone.erupting ? 3200 : 1700;
+        }
+        if (game.env.debris.active && game.env.debris.lane === lane) scores[lane] -= 700;
       }
       for (const pickup of game.ammos) {
         if (pickup.active && Math.abs(pickup.x - x) < 0.5 && pickup.z > -40 && pickup.z < 2) scores[lane] += game.ammo < 4 ? 20 : 4;
@@ -459,10 +785,20 @@ for (const seed of [19, 48, 91]) {
       for (const coin of game.coins) {
         if (coin.active && !coin.missed && Math.abs(coin.x - x) < 0.5 && coin.z > -35 && coin.z < 2) scores[lane] += 2;
       }
-      if (boss && boss.z < -20 && boss.z > -90 && Math.abs(boss.x - x) < 0.5 && game.ammo > 0) scores[lane] += 28;
-      if (game.rogue.warningLane === lane) scores[lane] -= 20;
+      if (boss && game.ammo > 0 && boss.z < -22 && boss.z > -86) {
+        const bossLane = WORLD.lanes.reduce((best, laneX, index) => (
+          Math.abs(laneX - boss.x) < Math.abs(WORLD.lanes[best] - boss.x) ? index : best
+        ), 0);
+        if (bossLane === lane && (boss.type !== 'ravager' || boss.z < -44)) scores[lane] += 1800;
+      }
+      const warnLanes = game.rogue.warningLanes?.length ? game.rogue.warningLanes : game.rogue.warningLane >= 0 ? [game.rogue.warningLane] : [];
+      if (warnLanes.includes(lane)) scores[lane] -= 500;
     }
-    const lane = scores.indexOf(Math.max(...scores));
+    let lane = currentLane;
+    for (let index = 0; index < WORLD.lanes.length; index += 1) {
+      if (Math.abs(index - currentLane) > 1) continue;
+      if (scores[index] > scores[lane]) lane = index;
+    }
     game.steering.touchTarget = WORLD.lanes[lane];
     game.time += 1 / 30;
     game.updatePlaying(1 / 30);
@@ -471,7 +807,10 @@ for (const seed of [19, 48, 91]) {
   runResults.push({ seed, seconds: Math.floor(game.runTime), choices, enemies: [...seen], bosses: game.rogue.bosses, attacks, victory: game.rogue.victory });
 }
 console.log('Seeded raid driver results:', JSON.stringify(runResults));
-assert(runResults.some(run => run.choices >= 4 && run.enemies.length === 3 && run.bosses > 0), 'Expected the driver to reach repeated upgrades and convoy encounters');
+assert(runResults.some(run => run.choices >= 4 && run.enemies.length >= 5 && run.bosses > 0), 'Expected the driver to reach repeated upgrades and varied convoy encounters');
+for (const kind of ['weaver', 'seeker', 'sniper']) {
+  assert(runResults.some(run => run.enemies.includes(kind)), `Expected ${kind} encounters in seeded runs`);
+}
 assert(runResults.some(run => run.victory), 'Expected at least one full raid extraction through the normal frame loop');
 
 // The two visible barrels share a forward muzzle plane and the same collision path.

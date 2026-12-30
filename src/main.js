@@ -19,6 +19,7 @@ function init(ui, actions) {
   const hud = new Hud(ui);
   const backdrop = new Backdrop(skyCanvas);
   const sfx = new Sfx();
+  window.setTimeout(() => sfx.preload(), 350);
 
   let scene;
   try {
@@ -96,11 +97,15 @@ function init(ui, actions) {
     daily: () => game.startDailyRun(),
     contract: () => game.cycleContract(),
     volume: value => menus.setVolume(value),
+    music: value => menus.setMusicVolume(value),
+    effects: value => menus.setEffectsVolume(value),
     mute: () => menus.toggleMute(),
     haptics: () => menus.toggleHaptics(),
     autoFire: () => menus.toggleAutoFire(),
     vehicle: id => menus.selectVehicle(id),
     paint: id => menus.selectPaint(id),
+    weapon: id => menus.selectWeapon(id),
+    gear: id => menus.selectEquipment(id),
     steering: preset => {
       input.setTouchSteering(preset);
       ui.settings.patch({ steering: input.touchSteering });

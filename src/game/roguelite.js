@@ -8,6 +8,19 @@ export const VEHICLES = {
   juggernaut: { name: 'Juggernaut', cost: 140, paint: 'mint', ability: 'Absorb one collision every 25 s.' },
 };
 
+export const WEAPONS = {
+  standard: { name: 'Twin Carbines', cost: 0, cooldown: 0.28, damage: 1, speed: 1, shotRate: 1, detail: 'Balanced roof cannons.' },
+  repeater: { name: 'Pulse Repeater', cost: 50, cooldown: 0.19, damage: 1, speed: 1.12, shotRate: 1.16, detail: 'Faster fire rate with quicker rounds.' },
+  railgun: { name: 'Rail Slug', cost: 85, cooldown: 0.42, damage: 2, speed: 1.25, shotRate: 0.72, detail: 'Heavy slug deals 2 damage; slower cycle.' },
+};
+
+export const EQUIPMENT = {
+  stock: { name: 'Stock Frame', cost: 0, detail: 'No extra equipment.' },
+  shieldCell: { name: 'Shield Cell', cost: 40, detail: 'Start every raid with a shield charge.' },
+  auxNitro: { name: 'Aux Nitro', cost: 60, detail: 'Start every raid with +1 nitro charge.' },
+  salvageClaw: { name: 'Salvage Claw', cost: 55, detail: 'Every smash pays +1 garage coin.' },
+};
+
 export const UPGRADES = {
   ricochet: { name: 'Ricochet', symbol: '↗', detail: 'A hit sends a bolt into the next lane. More levels add bounces.' },
   domino: { name: 'Domino', symbol: '≋', detail: '+2 links to every destruction chain per level.' },
@@ -15,6 +28,29 @@ export const UPGRADES = {
   ghostDrive: { name: 'Ghost Drive', symbol: '◇', detail: 'Periodic phasing through hazards. More levels extend the phase.' },
   afterburn: { name: 'Afterburn', symbol: '⚡', detail: 'Boosting scorches hazards in your path and exhaust trail. More levels extend the flame.' },
   jackpot: { name: 'Jackpot', symbol: '✦', detail: 'Every linked destruction awards bonus coins per level.' },
+};
+
+export const SYNERGIES = {
+  vortex: {
+    name: 'Vortex', pair: ['domino', 'blackHole'],
+    detail: '+1 chain link and fuel blasts pull hazards from 4 m farther.',
+  },
+  wraithRounds: {
+    name: 'Wraith Rounds', pair: ['ghostDrive', 'ricochet'],
+    detail: 'Shoot for free while phasing; ricochets gain +1 bounce during a phase.',
+  },
+  trickShot: {
+    name: 'Trick Shot', pair: ['ricochet', 'jackpot'],
+    detail: '+1 ricochet bounce; every bounce pays +2 coins and bonus score.',
+  },
+  phaseBurn: {
+    name: 'Phase Burn', pair: ['afterburn', 'ghostDrive'],
+    detail: 'Nitro lets you phase through hazards that Afterburn misses.',
+  },
+  goldRush: {
+    name: 'Gold Rush', pair: ['afterburn', 'jackpot'],
+    detail: 'Smashes during nitro pay +2 garage coins and bonus score.',
+  },
 };
 
 export const RAID_SECONDS = 150;
@@ -29,13 +65,20 @@ export class GarageProgress {
     this.coins = Number.isFinite(saved.coins) ? Math.max(0, Math.floor(saved.coins)) : 0;
     this.owned = new Set(['outlaw', ...(Array.isArray(saved.owned) ? saved.owned.filter(id => Object.hasOwn(VEHICLES, id)) : [])]);
     this.selected = this.owned.has(saved.selected) ? saved.selected : 'outlaw';
+    this.ownedWeapons = new Set(['standard', ...(Array.isArray(saved.weapons) ? saved.weapons.filter(id => Object.hasOwn(WEAPONS, id)) : [])]);
+    this.selectedWeapon = this.ownedWeapons.has(saved.weapon) ? saved.weapon : 'standard';
+    this.ownedEquipment = new Set(['stock', ...(Array.isArray(saved.equipment) ? saved.equipment.filter(id => Object.hasOwn(EQUIPMENT, id)) : [])]);
+    this.selectedEquipment = this.ownedEquipment.has(saved.gear) ? saved.gear : 'stock';
     this.autoFire = typeof saved.autoFire === 'boolean' ? saved.autoFire : null;
   }
 
   save() {
     try {
       this.storage?.setItem(PROFILE_KEY, JSON.stringify({
-        coins: this.coins, owned: [...this.owned], selected: this.selected, autoFire: this.autoFire,
+        coins: this.coins, owned: [...this.owned], selected: this.selected,
+        weapons: [...this.ownedWeapons], weapon: this.selectedWeapon,
+        equipment: [...this.ownedEquipment], gear: this.selectedEquipment,
+        autoFire: this.autoFire,
       }));
     } catch {}
   }
@@ -49,6 +92,32 @@ export class GarageProgress {
       this.owned.add(id);
     }
     this.selected = id;
+    this.save();
+    return true;
+  }
+
+  selectWeapon(id) {
+    const weapon = WEAPONS[id];
+    if (!weapon) return false;
+    if (!this.ownedWeapons.has(id)) {
+      if (this.coins < weapon.cost) return false;
+      this.coins -= weapon.cost;
+      this.ownedWeapons.add(id);
+    }
+    this.selectedWeapon = id;
+    this.save();
+    return true;
+  }
+
+  selectEquipment(id) {
+    const gear = EQUIPMENT[id];
+    if (!gear) return false;
+    if (!this.ownedEquipment.has(id)) {
+      if (this.coins < gear.cost) return false;
+      this.coins -= gear.cost;
+      this.ownedEquipment.add(id);
+    }
+    this.selectedEquipment = id;
     this.save();
     return true;
   }
@@ -78,14 +147,20 @@ export class RogueRun {
     this.wallet = 0;
     this.banked = false;
     this.bosses = 0;
+    this.bossIndex = 0;
     this.victory = false;
     this.nextTruck = 22;
     this.nextPursuer = 14;
+    this.nextWeaver = 18;
+    this.nextSeeker = 28;
+    this.nextSniper = 38;
     this.nextBoss = 55;
     this.bossActive = false;
+    this.sniperCooldown = 1.4;
     this.finalBoss = false;
     this.bossAttackCooldown = 2;
     this.warningLane = -1;
+    this.warningLanes = [];
     this.warningTime = 0;
   }
 
@@ -136,7 +211,24 @@ export class RogueRun {
     return earned;
   }
 
-  get chainLimit() { return 4 + this.level('domino') * 2; }
-  get fuelRange() { return 7 + this.level('blackHole') * 5; }
+  get chainLimit() { return 4 + this.level('domino') * 2 + (this.hasSynergy('vortex') ? 1 : 0); }
+  get fuelRange() { return 7 + this.level('blackHole') * 5 + (this.hasSynergy('vortex') ? 4 : 0); }
   get magnetRange() { return this.enabled && this.vehicle === 'magnet' ? WORLD.laneStep * 1.6 : WORLD.pickupMagnetRange; }
+
+  hasSynergy(id) {
+    const synergy = SYNERGIES[id];
+    return Boolean(synergy) && synergy.pair.every(part => this.level(part) > 0);
+  }
+
+  activeSynergies() {
+    return Object.keys(SYNERGIES).filter(id => this.hasSynergy(id));
+  }
+
+  synergiesForOffer(id) {
+    if (!UPGRADES[id] || this.level(id) >= 3) return [];
+    return Object.entries(SYNERGIES)
+      .filter(([key, synergy]) => !this.hasSynergy(key) && synergy.pair.includes(id)
+        && synergy.pair.every(part => part === id || this.level(part) > 0))
+      .map(([key, synergy]) => ({ id: key, name: synergy.name, detail: synergy.detail }));
+  }
 }

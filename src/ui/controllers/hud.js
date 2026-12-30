@@ -3,7 +3,8 @@ import { HudEffects } from './effects.js';
 import { CONTRACTS } from '../../core/config.js';
 import { clamp } from '../../core/utils.js';
 import { PERK_TRACK } from '../../game/perks.js';
-import { RAID_SECONDS, UPGRADES, VEHICLES } from '../../game/roguelite.js';
+import { RAID_SECONDS, SYNERGIES, UPGRADES, VEHICLES } from '../../game/roguelite.js';
+import { BOSS_INFO, isBossType } from '../../game/raidThreats.js';
 
 const round = (value, digits = 3) => {
   const factor = 10 ** digits;
@@ -18,6 +19,10 @@ export class Hud {
 
   setCycle(phase) {
     this.ui.shell.patch({ cycle: phase });
+  }
+
+  setEnvironment(biome, weather) {
+    this.ui.shell.patch({ biome, weather });
   }
 
   flashEdge(tone = 'teal') { this.effects.flashEdge(tone); }
@@ -140,9 +145,12 @@ export class Hud {
 
   showDraft(run, choose) {
     this.ui.draft.patch({
-      offers: run.offers.map(id => ({ id, ...UPGRADES[id], level: run.level(id) + 1 })),
-      build: Object.entries(run.levels).filter(([, level]) => level > 0)
-        .map(([id, level]) => `${UPGRADES[id].name} ×${level}`).join(' · '),
+      offers: run.offers.map(id => ({ id, ...UPGRADES[id], level: run.level(id) + 1, synergies: run.synergiesForOffer(id) })),
+      build: [
+        ...Object.entries(run.levels).filter(([, level]) => level > 0)
+          .map(([id, level]) => `${UPGRADES[id].name} ×${level}`),
+        ...run.activeSynergies().map(id => `✦ ${SYNERGIES[id].name}`),
+      ].join(' · '),
       choose,
     });
   }
@@ -155,10 +163,15 @@ export class Hud {
     const next = Math.max(0, Math.ceil(run.nextDraft - time));
     const status = `${timer}  ·  ${run.wallet} COINS`;
     const upgrade = run.phaseTimer > 0 ? 'PHASING' : `UPGRADE IN ${next}s`;
-    const boss = barriers.find(barrier => barrier.active && !barrier.hit && !barrier.passed && barrier.type === 'boss');
+    const boss = barriers.find(barrier => barrier.active && !barrier.hit && !barrier.passed && isBossType(barrier.type));
     const pursuer = barriers.find(barrier => barrier.active && barrier.pursuit);
-    const threat = run.warningLane >= 0 ? `DODGE · ${['LEFT', 'MIDDLE', 'RIGHT'][run.warningLane]} LANE`
-      : boss ? `ARMOURED BOSS  ${boss.health}/${boss.maxHealth} HP` : pursuer ? 'PURSUER BEHIND YOU' : '';
+    const sniper = barriers.find(barrier => barrier.active && !barrier.hit && !barrier.passed && barrier.type === 'sniper');
+    const warningLanes = run.warningLanes?.length ? run.warningLanes : run.warningLane >= 0 ? [run.warningLane] : [];
+    const warningText = warningLanes.map(lane => ['LEFT', 'MIDDLE', 'RIGHT'][lane]).join(' + ');
+    const bossText = boss ? `${BOSS_INFO[boss.type].name}${boss.finalBoss ? ' FINAL' : ''} · P${boss.phase ?? 1} ${boss.health}/${boss.maxHealth} HP` : '';
+    const threat = warningLanes.length ? `DODGE · ${warningText}${warningLanes.length > 1 ? ' LANES' : ' LANE'}`
+      : boss ? bossText
+        : pursuer ? 'PURSUER BEHIND YOU' : sniper ? 'SNIPER LOCK' : '';
     this.ui.raid.patch({ time: status, upgrade, threat });
   }
 

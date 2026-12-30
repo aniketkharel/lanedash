@@ -1,5 +1,11 @@
 <script>
   let { shell, daily, actions } = $props();
+  let streakLabel = $derived($daily.streak === 1 ? '1 DAY STREAK' : `${$daily.streak} DAY STREAK`);
+  let streakNextLabel = $derived(
+    $daily.streakNext === 1
+      ? `Next reward tomorrow: +${$daily.streakReward} coins`
+      : `Next reward in ${$daily.streakNext} days: +${$daily.streakReward} coins`,
+  );
 </script>
 
 <section
@@ -30,6 +36,10 @@
         <div class="daily-best">
           <span>TODAY'S BEST</span><b id="dailyBest">{$daily.bestScore}</b>
         </div>
+      </div>
+      <div class="daily-streak" id="dailyStreak">
+        <strong>{streakLabel}</strong>
+        <span>Best {$daily.bestStreak} · {streakNextLabel}</span>
       </div>
       <ol class="daily-goals" id="dailyGoals">
         {#each $daily.goals as goal}

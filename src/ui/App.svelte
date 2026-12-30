@@ -10,6 +10,7 @@
   import Pause from './screens/Pause.svelte';
   import RaceHud from './components/RaceHud.svelte';
   import Effects from './components/Effects.svelte';
+  import WeatherLayer from './components/WeatherLayer.svelte';
   let { ui, actions } = $props();
   let { shell, race, raid, perk, settings, daily, draft, garage, result, contract, pause, install, effects } = $derived(ui);
 </script>
@@ -21,10 +22,14 @@
     data-state={$shell.state}
     data-overlay={$shell.overlay}
     data-cycle={$shell.cycle}
+    data-biome={$shell.biome}
+    data-weather={$shell.weather}
     aria-label="Scattershift game"
   >
     <canvas id="sky" class="layer layer-sky" aria-hidden="true"></canvas>
     <canvas id="game" class="layer layer-game" aria-hidden="true"></canvas>
+
+    <WeatherLayer weather={$shell.weather} />
 
     <Effects {effects} />
 
